@@ -751,6 +751,17 @@ extension DashLink: CBCentralManagerDelegate {
 }
 
 extension DashLink: CBPeripheralDelegate {
+    /// The dash dropped services while the link stayed up (the fake dash
+    /// restarting does this): the session's characteristics are gone, so
+    /// set up again from discovery.
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
+        MainActor.assumeIsolated {
+            guard isCurrent(peripheral) else { return }
+            log.add("services changed: \(invalidatedServices.map(\.uuid.uuidString).joined(separator: ", ")); setting up again")
+            beginDiscovery(peripheral)
+        }
+    }
+
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         MainActor.assumeIsolated {
             guard isCurrent(peripheral) else { return }
