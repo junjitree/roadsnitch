@@ -1,0 +1,40 @@
+# roadsnitch
+
+An iPhone app that drives the Bluetooth TFT dash of a Honda CBR650R: now-playing
+on the dash, playback from the handlebar buttons, and turn-by-turn screens.
+Spotify is the first music source; the pieces are built so other sources and
+features plug in.
+
+**Not affiliated with, endorsed by or supported by Honda.** It talks only to the
+dash's infotainment link, never to anything that changes how the bike runs, and
+never writes the dash's firmware updater. The dash holds one pairing at a time,
+so using roadsnitch replaces the official app until you reset the pairing.
+
+## Status
+
+Music (Spotify) works on the bike: now-playing, play/pause, next track, volume,
+with the phone locked, and reconnecting after the ignition. Navigation screens
+and the main menu are built and not yet tried on the bike. See
+[`docs/plan/00-index.md`](docs/plan/00-index.md) for the phases and
+[`docs/backlog.md`](docs/backlog.md) for what is open.
+
+## Layout
+
+- `crates/roadsnitch-proto`: the dash protocol, encoding only
+  ([`docs/protocol.md`](docs/protocol.md)).
+- `crates/roadsnitch-features`: music, navigation and the menu as dash screens
+  and button meanings.
+- `crates/roadsnitch-ios`: the C interface the iPhone app calls.
+- `crates/roadsnitch-linux`: a Linux tool for the bike link, and a fake dash for
+  testing the app without the bike.
+- `ios/`: the iPhone app (SwiftUI); built by GitHub Actions, no Mac needed.
+
+## Building
+
+Rust: `cargo test` at the root. The iPhone app: run the "iOS app" workflow; it
+produces an unsigned `.ipa` to sideload (for example with SideStore). Notes on
+installing are in [`docs/plan/07-iphone-app.md`](docs/plan/07-iphone-app.md).
+
+## License
+
+MIT; see [`LICENSE`](LICENSE).

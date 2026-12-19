@@ -1,0 +1,62 @@
+# Builds the iPhone app on a GitHub macOS runner, since no Mac is used for
+# development. On demand only (macOS minutes are scarce on a private repo):
+# start it from the Actions tab or with `gh workflow run ios.yml`, or push a
+# version tag. The result is an unsigned .ipa artifact; SideStore or AltStore
+# signs it with the rider's Apple ID when installing.
+name: iOS app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust library for iPhone
+        run: |
+          rustup update stable
+          rustup target add aarch64-apple-ios
+          cargo build --release -p roadsnitch-ios --target aarch64-apple-ios
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build the app, unsigned
+        working-directory: ios
+        env:
+          # Not a secret: Spotify client IDs ship inside every app.
+          SPOTIFY_CLIENT_ID: ${{ vars.SPOTIFY_CLIENT_ID }}
+          ROADSNITCH_LOG_SINK: ${{ vars.ROADSNITCH_LOG_SINK }}
+        run: |
+          xcodebuild -project Roadsnitch.xcodeproj -target Roadsnitch \
+            -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            SPOTIFY_CLIENT_ID="$SPOTIFY_CLIENT_ID" \
+            ROADSNITCH_LOG_SINK="$ROADSNITCH_LOG_SINK" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+
+      - name: Package as .ipa
+        working-directory: ios
+        run: |
+          mkdir Payload
+          cp -R build/Release-iphoneos/Roadsnitch.app Payload/
+          # Sideloaders re-sign every binary in place; the Spotify SDK
+          # ships its binary read-only, which makes that fail.
+          chmod -R u+w Payload
+          zip -qr Roadsnitch.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Roadsnitch-ipa
+          path: ios/Roadsnitch.ipa
+          if-no-files-found: error

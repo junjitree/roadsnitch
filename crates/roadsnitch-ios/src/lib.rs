@@ -1,0 +1,674 @@
+//! C interface the iPhone app links against. Its declarations are mirrored by
+//! hand in `ios/Roadsnitch/roadsnitch.h`; the tests check the header's
+//! numbered values against this file, so change both together.
+//!
+//! Ownership: every `RsBytes` / `RsBytesList` returned here is owned by the
+//! caller and must be released with its `_free` function exactly once. Input
+//! pointers are borrowed for the call only; a null pointer with length 0 is
+//! an empty buffer.
+
+use core::ffi::{CStr, c_char};
+use core::ptr;
+
+use roadsnitch_features::music::{self, Press, Track};
+use roadsnitch_features::navigation::{self, Guidance, Maneuver, Side};
+use roadsnitch_features::pages::{Outcome, Pages};
+use roadsnitch_proto::assignment;
+use roadsnitch_proto::gatt;
+use roadsnitch_proto::inbound::{self, Function};
+use roadsnitch_proto::screen::ScreenIds;
+use roadsnitch_proto::security::{self, KeyExchange, SessionKey};
+
+/// An owned byte buffer handed to Swift.
+#[repr(C)]
+pub struct RsBytes {
+    ptr: *mut u8,
+    len: usize,
+}
+
+impl RsBytes {
+    const EMPTY: RsBytes = RsBytes {
+        ptr: ptr::null_mut(),
+        len: 0,
+    };
+
+    fn new(bytes: Vec<u8>) -> Self {
+        if bytes.is_empty() {
+            return Self::EMPTY;
+        }
+        let boxed = bytes.into_boxed_slice();
+        let len = boxed.len();
+        RsBytes {
+            ptr: Box::into_raw(boxed).cast(),
+            len,
+        }
+    }
+}
+
+/// An owned list of byte buffers handed to Swift.
+#[repr(C)]
+pub struct RsBytesList {
+    items: *mut RsBytes,
+    len: usize,
+}
+
+impl RsBytesList {
+    fn new(list: Vec<Vec<u8>>) -> Self {
+        let items: Box<[RsBytes]> = list.into_iter().map(RsBytes::new).collect();
+        let len = items.len();
+        RsBytesList {
+            items: Box::into_raw(items).cast(),
+            len,
+        }
+    }
+}
+
+/// Release a buffer returned by this library.
+///
+/// # Safety
+/// `bytes` must come from this library and not have been freed before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_bytes_free(bytes: RsBytes) {
+    if !bytes.ptr.is_null() {
+        // SAFETY: built by `RsBytes::new` from a boxed slice of this length.
+        drop(unsafe { Box::from_raw(ptr::slice_from_raw_parts_mut(bytes.ptr, bytes.len)) });
+    }
+}
+
+/// Release a list returned by this library, with every buffer in it.
+///
+/// # Safety
+/// `list` must come from this library and not have been freed before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_bytes_list_free(list: RsBytesList) {
+    // SAFETY: built by `RsBytesList::new` from a boxed slice of this length.
+    let items = unsafe { Box::from_raw(ptr::slice_from_raw_parts_mut(list.items, list.len)) };
+    for bytes in items {
+        // SAFETY: each item is an `RsBytes` this library built, freed once here.
+        unsafe { roadsnitch_bytes_free(bytes) };
+    }
+}
+
+/// Borrow an input buffer.
+///
+/// # Safety
+/// `data` must be null with `len` 0, or valid for reads of `len` bytes for
+/// the duration of the call.
+unsafe fn input<'a>(data: *const u8, len: usize) -> &'a [u8] {
+    if data.is_null() || len == 0 {
+        &[]
+    } else {
+        // SAFETY: guaranteed by the caller as documented above.
+        unsafe { core::slice::from_raw_parts(data, len) }
+    }
+}
+
+/// Write an error description for the caller's log, if it asked for one.
+///
+/// # Safety
+/// `error_out` must be null or valid for writing one `RsBytes`.
+unsafe fn report(error_out: *mut RsBytes, error: impl core::fmt::Display) {
+    if !error_out.is_null() {
+        // SAFETY: guaranteed by the caller as documented above.
+        unsafe { error_out.write(RsBytes::new(error.to_string().into_bytes())) };
+    }
+}
+
+/// This library's version as a NUL-terminated string with static lifetime.
+/// The caller must not free it.
+#[unsafe(no_mangle)]
+pub extern "C" fn roadsnitch_version() -> *const c_char {
+    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
+}
+
+// --- GATT -----------------------------------------------------------------
+
+/// The services and characteristics the app uses, numbered as `RsUuid` in
+/// the header.
+const UUIDS: [(&str, u128); 9] = [
+    ("RS_UUID_SECURITY_SERVICE", gatt::security::SERVICE),
+    (
+        "RS_UUID_SECURITY_CONTROL_POINT",
+        gatt::security::CONTROL_POINT,
+    ),
+    ("RS_UUID_SECURITY_DATA_SOURCE", gatt::security::DATA_SOURCE),
+    ("RS_UUID_SECURITY_STATUS", gatt::security::STATUS),
+    ("RS_UUID_ASSIGNMENT_CONTROL", gatt::assignment::CONTROL),
+    (
+        "RS_UUID_DISPLAY_CAPABILITY",
+        gatt::vehicle::DISPLAY_CAPABILITY,
+    ),
+    ("RS_UUID_DATA_CONTROL_POINT", gatt::data::CONTROL_POINT),
+    ("RS_UUID_FUNCTION_SOURCE", gatt::data::FUNCTION_SOURCE),
+    ("RS_UUID_VEHICLE_SERVICE", gatt::vehicle::SERVICE),
+];
+
+/// Write the 16 big-endian bytes of UUID `which` (an `RsUuid`) to `out`.
+/// Returns false, writing nothing, for an unknown `which`.
+///
+/// # Safety
+/// `out` must be valid for writing 16 bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_uuid(which: u32, out: *mut u8) -> bool {
+    let Some((_, uuid)) = UUIDS.get(which as usize) else {
+        return false;
+    };
+    // SAFETY: guaranteed by the caller as documented above.
+    unsafe { ptr::copy_nonoverlapping(uuid.to_be_bytes().as_ptr(), out, 16) };
+    true
+}
+
+// --- Security ---------------------------------------------------------------
+
+/// An RSA key pair for one secure exchange with the dash.
+pub struct RsKeyExchange(KeyExchange);
+
+/// Generate a key pair (slow: RSA key generation). Returns null on failure,
+/// describing it in `error_out`. Free with `roadsnitch_kx_free`.
+///
+/// # Safety
+/// `error_out` must be null or valid for writing one `RsBytes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_kx_new(error_out: *mut RsBytes) -> *mut RsKeyExchange {
+    match KeyExchange::new(&mut rand::rng()) {
+        Ok(kx) => Box::into_raw(Box::new(RsKeyExchange(kx))),
+        Err(e) => {
+            // SAFETY: forwarded from this function's contract.
+            unsafe { report(error_out, e) };
+            ptr::null_mut()
+        }
+    }
+}
+
+/// Release a key pair from `roadsnitch_kx_new`.
+///
+/// # Safety
+/// `kx` must be null or come from `roadsnitch_kx_new`, not freed before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_kx_free(kx: *mut RsKeyExchange) {
+    if !kx.is_null() {
+        // SAFETY: guaranteed by the caller as documented above.
+        drop(unsafe { Box::from_raw(kx) });
+    }
+}
+
+/// The bytes to write to the Security ControlPoint to start pairing.
+///
+/// # Safety
+/// `kx` must be a live pointer from `roadsnitch_kx_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_kx_request(kx: *const RsKeyExchange) -> RsBytes {
+    // SAFETY: guaranteed by the caller as documented above.
+    let kx = unsafe { &*kx };
+    RsBytes::new(kx.0.request())
+}
+
+/// Decode the DataSource reply into the 16-byte session key, written to
+/// `key_out`. Returns false on failure, describing it in `error_out`.
+///
+/// # Safety
+/// `kx` must be live; `response` as for any input buffer; `key_out` valid
+/// for writing 16 bytes; `error_out` null or valid for one `RsBytes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_kx_session_key(
+    kx: *const RsKeyExchange,
+    response: *const u8,
+    response_len: usize,
+    key_out: *mut u8,
+    error_out: *mut RsBytes,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let (kx, response) = unsafe { (&*kx, input(response, response_len)) };
+    match kx.0.session_key(&mut rand::rng(), response) {
+        Ok(key) => {
+            // SAFETY: guaranteed by the caller as documented above.
+            unsafe { ptr::copy_nonoverlapping(key.0.as_ptr(), key_out, key.0.len()) };
+            true
+        }
+        Err(e) => {
+            // SAFETY: forwarded from this function's contract.
+            unsafe { report(error_out, e) };
+            false
+        }
+    }
+}
+
+/// Read a 16-byte session key.
+///
+/// # Safety
+/// `key` must be valid for reading 16 bytes.
+unsafe fn session_key(key: *const u8) -> SessionKey {
+    let mut bytes = [0u8; 16];
+    // SAFETY: guaranteed by the caller as documented above.
+    unsafe { ptr::copy_nonoverlapping(key, bytes.as_mut_ptr(), bytes.len()) };
+    SessionKey(bytes)
+}
+
+/// Whether the Security Status value says the dash's key slot is occupied.
+///
+/// # Safety
+/// `status` as for any input buffer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_is_secured(status: *const u8, len: usize) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    security::is_secured(unsafe { input(status, len) })
+}
+
+/// The bytes to write to the Security ControlPoint to prove we hold `key`.
+///
+/// # Safety
+/// `key` must be valid for reading 16 bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_validation_request(key: *const u8) -> RsBytes {
+    // SAFETY: guaranteed by the caller as documented above.
+    RsBytes::new(unsafe { session_key(key) }.validation_request())
+}
+
+/// Check the DataSource reply to a validation request. On success writes the
+/// dash's increment ID to `increment_out` and returns true; otherwise
+/// describes the failure in `error_out`.
+///
+/// # Safety
+/// `key` valid for 16 bytes; `reply` as for any input buffer;
+/// `increment_out` valid for one `u32`; `error_out` null or valid for one
+/// `RsBytes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_validation_result(
+    key: *const u8,
+    reply: *const u8,
+    reply_len: usize,
+    increment_out: *mut u32,
+    error_out: *mut RsBytes,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let (key, reply) = unsafe { (session_key(key), input(reply, reply_len)) };
+    match key.validation_result(reply) {
+        Ok(increment) => {
+            // SAFETY: guaranteed by the caller as documented above.
+            unsafe { increment_out.write(increment) };
+            true
+        }
+        Err(e) => {
+            // SAFETY: forwarded from this function's contract.
+            unsafe { report(error_out, e) };
+            false
+        }
+    }
+}
+
+// --- Assignments -----------------------------------------------------------
+
+/// The AssignmentControl setup writes, in order, without the final END.
+#[unsafe(no_mangle)]
+pub extern "C" fn roadsnitch_assignment_writes(register_colors: bool) -> RsBytesList {
+    RsBytesList::new(assignment::setup_writes(register_colors))
+}
+
+/// The write that ends the assignments.
+#[unsafe(no_mangle)]
+pub extern "C" fn roadsnitch_assignment_end() -> RsBytes {
+    RsBytes::new(assignment::END.to_vec())
+}
+
+/// Read an AssignmentControl notification: 1 if the dash accepted the write,
+/// 0 if it refused, -1 if the bytes are not an assignment result.
+///
+/// # Safety
+/// `result` as for any input buffer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_assignment_result(result: *const u8, len: usize) -> i32 {
+    // SAFETY: guaranteed by the caller as documented above.
+    match inbound::assignment_result(unsafe { input(result, len) }) {
+        Ok(r) => i32::from(r.ok()),
+        Err(_) => -1,
+    }
+}
+
+// --- Screens ---------------------------------------------------------------
+
+/// What the dash shows on one connection: the page (music, the main menu,
+/// …), the track for the music page, the route for the navigation page, and
+/// the screen-command request IDs.
+pub struct RsScreens {
+    track: Track,
+    route: Option<Guidance>,
+    pages: Pages,
+    ids: ScreenIds,
+}
+
+/// Start on the music page with an empty, paused track. Free with
+/// `roadsnitch_screens_free`.
+#[unsafe(no_mangle)]
+pub extern "C" fn roadsnitch_screens_new() -> *mut RsScreens {
+    Box::into_raw(Box::new(RsScreens {
+        track: Track {
+            app: String::new(),
+            title: String::new(),
+            artist: String::new(),
+            playing: false,
+        },
+        route: None,
+        pages: Pages::new(),
+        ids: ScreenIds::new(),
+    }))
+}
+
+/// Release state from `roadsnitch_screens_new`.
+///
+/// # Safety
+/// `screens` must be null or come from `roadsnitch_screens_new`, not freed
+/// before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_free(screens: *mut RsScreens) {
+    if !screens.is_null() {
+        // SAFETY: guaranteed by the caller as documented above.
+        drop(unsafe { Box::from_raw(screens) });
+    }
+}
+
+/// Read a C string; invalid UTF-8 is replaced rather than refused, since it
+/// only ends up on the dash.
+///
+/// # Safety
+/// `s` must be null or a valid NUL-terminated string.
+unsafe fn text(s: *const c_char) -> String {
+    if s.is_null() {
+        return String::new();
+    }
+    // SAFETY: guaranteed by the caller as documented above.
+    unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned()
+}
+
+/// Set the track the music page shows. Takes effect on the next screen write.
+///
+/// # Safety
+/// `screens` must be live; each string null or valid and NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_track(
+    screens: *mut RsScreens,
+    app: *const c_char,
+    title: *const c_char,
+    artist: *const c_char,
+    playing: bool,
+) {
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    // SAFETY: forwarded from this function's contract.
+    screens.track = unsafe {
+        Track {
+            app: text(app),
+            title: text(title),
+            artist: text(artist),
+            playing,
+        }
+    };
+}
+
+/// The DataCommunication ControlPoint writes that put the current page up on
+/// a dash with this display-capability byte, optionally asking the dash to
+/// switch to the app's screen.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_setup_writes(
+    screens: *mut RsScreens,
+    display_capability: u8,
+    switch: bool,
+) -> RsBytesList {
+    // SAFETY: guaranteed by the caller as documented above.
+    let RsScreens {
+        track,
+        route,
+        pages,
+        ids,
+    } = unsafe { &mut *screens };
+    RsBytesList::new(music::setup_writes_with(
+        ids,
+        display_capability,
+        switch,
+        |id| pages.screen(track, route.as_ref(), id),
+    ))
+}
+
+/// The write that redraws the current page.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_write(screens: *mut RsScreens) -> RsBytes {
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    let id = screens.ids.take();
+    RsBytes::new(
+        screens
+            .pages
+            .screen(&screens.track, screens.route.as_ref(), id),
+    )
+}
+
+/// `RsManeuver` values, as listed in the header.
+const MANEUVERS: [&str; 13] = [
+    "RS_MANEUVER_DEPART",
+    "RS_MANEUVER_STRAIGHT",
+    "RS_MANEUVER_MERGE",
+    "RS_MANEUVER_FERRY",
+    "RS_MANEUVER_TURN",
+    "RS_MANEUVER_SLIGHT_TURN",
+    "RS_MANEUVER_SHARP_TURN",
+    "RS_MANEUVER_UTURN",
+    "RS_MANEUVER_FORK",
+    "RS_MANEUVER_RAMP",
+    "RS_MANEUVER_ROUNDABOUT",
+    "RS_MANEUVER_ROUNDABOUT_EXIT",
+    "RS_MANEUVER_ARRIVE",
+];
+
+/// `RsSide` values, as listed in the header.
+const SIDES: [(&str, Option<Side>); 3] = [
+    ("RS_SIDE_NONE", None),
+    ("RS_SIDE_LEFT", Some(Side::Left)),
+    ("RS_SIDE_RIGHT", Some(Side::Right)),
+];
+
+/// Build a manoeuvre from its header codes; `None` for an unknown code or a
+/// manoeuvre that needs a side and got none.
+fn maneuver(kind: i32, side: i32, exit: u8) -> Option<Maneuver> {
+    let name = MANEUVERS.get(usize::try_from(kind).ok()?)?;
+    let side = SIDES.get(usize::try_from(side).ok()?)?.1;
+    let sided = |f: fn(Side) -> Maneuver| side.map(f);
+    match name.strip_prefix("RS_MANEUVER_")? {
+        "DEPART" => Some(Maneuver::Depart),
+        "STRAIGHT" => Some(Maneuver::Straight),
+        "MERGE" => Some(Maneuver::Merge),
+        "FERRY" => Some(Maneuver::Ferry),
+        "TURN" => sided(Maneuver::Turn),
+        "SLIGHT_TURN" => sided(Maneuver::SlightTurn),
+        "SHARP_TURN" => sided(Maneuver::SharpTurn),
+        "UTURN" => sided(Maneuver::UTurn),
+        "FORK" => sided(Maneuver::Fork),
+        "RAMP" => sided(Maneuver::Ramp),
+        "ROUNDABOUT" => side.map(|side| Maneuver::Roundabout {
+            side,
+            exit: (exit != 0).then_some(exit),
+        }),
+        "ROUNDABOUT_EXIT" => sided(Maneuver::RoundaboutExit),
+        "ARRIVE" => Some(Maneuver::Arrive(side)),
+        _ => None,
+    }
+}
+
+/// Set the route's next manoeuvre (an `RsManeuver`, an `RsSide`, and for
+/// roundabouts the exit number or 0), the metres to it and the road it leads
+/// onto. Takes effect on the next screen write. Returns false, leaving the
+/// route as it was, if the codes name no manoeuvre.
+///
+/// # Safety
+/// `screens` must be live; `road` null or valid and NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_route(
+    screens: *mut RsScreens,
+    kind: i32,
+    side: i32,
+    exit: u8,
+    distance_m: u32,
+    road: *const c_char,
+) -> bool {
+    let Some(maneuver) = maneuver(kind, side, exit) else {
+        return false;
+    };
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    screens.route = Some(Guidance {
+        maneuver,
+        distance_m,
+        // SAFETY: forwarded from this function's contract.
+        road: unsafe { text(road) },
+    });
+    true
+}
+
+/// No route is running any more. Takes effect on the next screen write.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_clear_route(screens: *mut RsScreens) {
+    // SAFETY: guaranteed by the caller as documented above.
+    unsafe { (*screens).route = None };
+}
+
+/// Act on a press on the current page: returns the command to run (an
+/// `RsPress`) or -1, and sets `redraw_out` when the page changed and must be
+/// sent again (after running the command, if there is one).
+///
+/// # Safety
+/// `screens` must be live; `redraw_out` valid for one `bool`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_press(
+    screens: *mut RsScreens,
+    function: i32,
+    redraw_out: *mut bool,
+) -> i32 {
+    // SAFETY: guaranteed by the caller as documented above.
+    let (screens, redraw_out) = unsafe { (&mut *screens, &mut *redraw_out) };
+    *redraw_out = false;
+    let Some(f) = u8::try_from(function)
+        .ok()
+        .and_then(|f| Function::try_from(f).ok())
+    else {
+        return -1;
+    };
+    match screens.pages.press(f, screens.route.is_some()) {
+        Outcome::Nothing => -1,
+        Outcome::Redraw => {
+            *redraw_out = true;
+            -1
+        }
+        Outcome::Music(press) => press_code(Command::Music(press)),
+        Outcome::Navigation(press) => {
+            // Ending leaves "End?" for the route's page.
+            *redraw_out = press == navigation::Press::End;
+            press_code(Command::Navigation(press))
+        }
+    }
+}
+
+/// `RsFunction` values, as listed in the header: the dash's function IDs.
+#[cfg(test)]
+const FUNCTIONS: [(&str, Function); 10] = [
+    ("RS_FUNCTION_PREVIOUS", Function::Previous),
+    ("RS_FUNCTION_NEXT", Function::Next),
+    ("RS_FUNCTION_BACK", Function::Back),
+    ("RS_FUNCTION_SELECT", Function::Select),
+    ("RS_FUNCTION_VOLUME_UP", Function::VolumeUp),
+    ("RS_FUNCTION_VOLUME_DOWN", Function::VolumeDown),
+    ("RS_FUNCTION_VOLUME_MUTE", Function::VolumeMute),
+    ("RS_FUNCTION_MENU", Function::Menu),
+    ("RS_FUNCTION_MODE_APP", Function::ModeApp),
+    ("RS_FUNCTION_MODE_DASH", Function::ModeDash),
+];
+
+/// Read a FunctionNotificationSource notification: the function ID (an
+/// `RsFunction`), or -1 if it names no known function.
+///
+/// # Safety
+/// `notification` as for any input buffer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_function(notification: *const u8, len: usize) -> i32 {
+    // SAFETY: guaranteed by the caller as documented above.
+    match inbound::button(unsafe { input(notification, len) }) {
+        Ok(f) => i32::from(f as u8),
+        Err(_) => -1,
+    }
+}
+
+/// A command from either feature's page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Command {
+    Music(Press),
+    Navigation(navigation::Press),
+}
+
+/// `RsPress` values, as listed in the header. `Press::Menu` is not here: the
+/// pages act on it themselves. Volume is one command whichever page asks.
+const PRESSES: [(&str, Command); 6] = [
+    ("RS_PRESS_VOLUME_UP", Command::Music(Press::VolumeUp)),
+    ("RS_PRESS_VOLUME_DOWN", Command::Music(Press::VolumeDown)),
+    (
+        "RS_PRESS_TOGGLE_PLAY_PAUSE",
+        Command::Music(Press::TogglePlayPause),
+    ),
+    ("RS_PRESS_NEXT_TRACK", Command::Music(Press::NextTrack)),
+    (
+        "RS_PRESS_REPEAT_MANEUVER",
+        Command::Navigation(navigation::Press::Repeat),
+    ),
+    (
+        "RS_PRESS_END_ROUTE",
+        Command::Navigation(navigation::Press::End),
+    ),
+];
+
+fn press_code(command: Command) -> i32 {
+    let command = match command {
+        Command::Navigation(navigation::Press::VolumeUp) => Command::Music(Press::VolumeUp),
+        Command::Navigation(navigation::Press::VolumeDown) => Command::Music(Press::VolumeDown),
+        other => other,
+    };
+    PRESSES
+        .iter()
+        .position(|(_, c)| *c == command)
+        .and_then(|i| i32::try_from(i).ok())
+        .unwrap_or(-1)
+}
+
+/// Read a DataCommunication ControlPoint receipt into its request ID and
+/// status. Returns false if the bytes are not a receipt.
+///
+/// # Safety
+/// `data` as for any input buffer; `id_out` and `status_out` valid for one
+/// byte each.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_receipt(
+    data: *const u8,
+    len: usize,
+    id_out: *mut u8,
+    status_out: *mut u8,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    match inbound::receipt(unsafe { input(data, len) }) {
+        Ok(r) => {
+            // SAFETY: guaranteed by the caller as documented above.
+            unsafe {
+                id_out.write(r.request_id);
+                status_out.write(r.status);
+            }
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests;

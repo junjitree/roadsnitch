@@ -1,0 +1,199 @@
+# Backlog
+
+- **Dash replacement pending:** the TFT is due for a warranty replacement. A new
+  unit could change firmware and behaviour; re-check findings after it is
+  swapped.
+- **Declined: iPhone PWA.** Safari has no Web Bluetooth, and Bluefy only works
+  while on screen, so it would die as soon as the phone is locked.
+- **Music source depends on the bridge.** ESP32 route: Apple Media Service
+  (AMS), the BLE service iOS offers accessories, gives title, artist and play
+  state and takes play/pause/next/volume commands, independent of which device
+  plays the audio. Confirmed in the desk test with Spotify on AirPods (phase
+  05); a helmet intercom is the same case. iPhone-app route: iOS does not expose
+  other apps' now-playing info, so Spotify needs its own adapter via the Spotify
+  iOS SDK (App Remote). Spotify Web API works from either but needs internet,
+  and Premium for control; fallback only.
+- **Hardware on hand:** the iPhone and a ThinkPad T14 laptop (portable, has
+  Bluetooth); no ESP32 or nRF52840 dongle. The T14 can stand in for the ESP32 at
+  the bike (BLE central to the dash) and at the desk (AMS client to the iPhone).
+  A desktop with a BLE adapter is at home and but cannot reach the bike.
+- **Navigation is the hardest later feature.** The Google Maps and Apple Maps
+  apps share live guidance only with CarPlay/Android Auto/Apple's own devices;
+  Google Maps' lock-screen Live Activity is not believed to reach accessories
+  through ANCS (unverified). Our route to Google's directions is Google's
+  Navigation SDK for iOS inside a phone app: its turn-by-turn data feed
+  (`GMSNavigatorListener` `didChangeNavInfo`, `GMSNavigationNavInfo`) is
+  documented for non-map displays and names two-wheelers. Billed per destination
+  with a monthly free allowance; check its terms before building. Needs a
+  Mac/Xcode and an Apple developer account. Notifications look feasible: ANCS is
+  available to a separate BLE device such as an ESP32.
+- **Single pairing slot on the TFT.** Our bridge replaces the official app
+  rather than running beside it: pairing it means "Reset Bluetooth pairing" on
+  the dash, and going back to the official app means resetting again. The bridge
+  must persist its session key (per bike MAC) across restarts, or every power
+  cycle would need a reset. During development, expect a reset each time we
+  switch between the official app and our own client. Unknown: whether the reset
+  also clears the TFT's classic Bluetooth pairing with the helmet intercom or
+  phone audio.
+- **Protocol crate tests check our reading of the protocol, not the dash.** Byte
+  layouts in its tests were written by hand from `docs/protocol.md`; only the
+  CRC has an outside reference (the CRC-16/ARC catalogue check value). The field
+  tests at the bike are the real check.
+- **`ams` auto-confirms every pairing request while it runs.** It registers as
+  BlueZ's default agent and accepts any incoming pairing (printing the code) so
+  the iPhone can pair without a desktop prompt. Fine for a desk test; a real
+  bridge must pair only on a deliberate rider action.
+- **AMS advertising and naming.** `ams` solicits the AMS UUID and names itself
+  "roadsnitch", but iOS lists it under the adapter's own name (the T14's
+  hostname) once known; a real bridge should set its GAP device name. iOS only
+  showed it under Other Devices after a Bluetooth off/on on the iPhone, twice;
+  unclear whether a fresh accessory needs that. Service Changed is not watched,
+  though the spec says AMS can come and go.
+- **Bridge board: ESP32-C6, not C3 or the original ESP32.** Needs LE-only
+  behaviour toward the iPhone: in the AMS desk test a dual-mode T14 got
+  reconnected without its LE services resolving, so AMS was never found; with
+  BR/EDR off (`btmgmt bredr off`) pairing, now-playing, control and automatic
+  reconnect all worked. Among LE-only chips, `roadsnitch-proto` and
+  `roadsnitch-ams` build for `riscv32imac-unknown-none-elf` (C6), but
+  `roadsnitch-proto` fails on `riscv32imc-unknown-none-elf` (C3): crypto-bigint
+  (via rsa) uses `alloc::sync::Arc`, which Rust provides only on targets with
+  atomics. The S3 (Xtensa, Espressif's toolchain) is untested. Only compiled,
+  not run: RSA-1024 key generation time and heap use on the chip are unmeasured.
+- **ESP32 box deferred, not declined.** The user chose the iPhone app route
+  (phase 07). The box would add what an app cannot: any player's now-playing via
+  AMS, notifications and caller names via ANCS, and playback that does not
+  depend on Spotify's SDK staying connected. Untested but desk-testable with
+  `roadsnitch-linux ams`: whether AMS play resumes Spotify after it has been
+  idle for a long time or closed by iOS. If built later, the app would feed
+  navigation to the box, since the dash has one key slot.
+- **No press reaches previous track.** No function ID is known that the dash
+  sends for it.
+- **Swift sequences the dash session; Rust only encodes.** The order of steps
+  (secure, capability, subscribe, assign, screens) is written twice: in
+  `roadsnitch-linux` (`show`) and in `DashLink.swift`. A sans-I/O session in
+  Rust would make it one copy; not done, to reach the bike sooner.
+- **iOS review loop (2 rounds) left these open.** Not fixed, LOW:
+  `DashLink.session` can set a stale status (e.g. "Validating…") between a
+  cancel and its next cancellation check; the `redraw` task is not tied to a
+  session, and a failed redraw drops a queued `redrawAgain`; `willRestoreState`
+  adopts a restored peripheral even when no dash is saved; `didDisconnect` calls
+  `connect` while Bluetooth is off (harmless, `poweredOn` reconnects); Spotify's
+  `didFailWith` after a successful authorization overwrites the status.
+  Unverified, need the phone or the bike: whether iOS reports
+  `didDisconnectPeripheral` when Bluetooth is switched off (the app now tears
+  down on any non-powered-on state either way); whether "Reset Bluetooth
+  pairing" on the dash drops the BLE link (a `needsRider` setup failure does not
+  retry by itself, so if it does not, the rider must toggle Bluetooth or
+  force-quit and relaunch the app; bringing the app forward does not restart
+  setup); whether the dash cares that screen request IDs keep counting across
+  reconnects (`RsMusic` lives for the app's lifetime, the Linux tool starts each
+  connection at 0); whether App Remote always answers a `connect`
+  (`SpotifyController.answerTimeout` is a chosen value, not measured; a failure
+  from an attempt the watchdog gave up on, arriving while a newer one is in
+  flight, is still taken as the newer one's); whether a jetsam-killed app is
+  relaunched in time by state restoration.
+- **SideStore installs over WireGuard; refresh by itself still unseen.**
+  SideStore 0.7.0-alpha (iloader's "SideStore (Stable)", iOS 27.2), 2026-12-20.
+  LocalDevVPN, the VPN its docs ask for, was pulled from the App Store around
+  2026-12-10 (its README), so the WireGuard route is the only one on a free
+  Apple ID. What made it work, from SideStore's help server as quoted in
+  SideStore issue #1826:
+  - WireGuard tunnel from Settings → User Customizations → Export WireGuard
+    Config (`127.0.0.1:51820`, allowed `10.7.0.1/32`);
+  - User Customizations → EMProxy (WireGuard) Server on, restart SideStore, then
+    Developer Options → Start EMProxy. Without EMProxy the tunnel sends and
+    never receives, and refreshes fail with `DeviceEndpointNotInitialized`;
+  - Connection Config: Use Local VPN off, Device IP `10.7.0.1`.
+
+  Sign-in then failed twice: `-45063` with on-device anisette, then an HTTP 503
+  from Apple. Fixed by the docs' "Login Errors" steps (on-device anisette off,
+  server "SideStore (new)", auto rotation off, Remote Server Sync, reset
+  `adi.pb`) plus, from user guide issue #1790, Client Info
+  `<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>`
+  instead of the synced `10.12.6;16G29`.
+
+  Roadsnitch then installed through SideStore's My Apps → +. After switching to
+  Tailscale and back the phone was unreachable again; what brought it back was
+  force-quitting SideStore, Start EMProxy, then toggling the VPN from iOS
+  Settings without leaving SideStore. EMProxy seems to stop while SideStore is
+  in the background (a guess from that). Not yet seen: a 7-day refresh done this
+  way. While WireGuard is on, Tailscale is off (one VPN at a time). The live
+  log's fallback to the receiver's home-network address does not help yet: on
+  the rider's network the Wi-Fi cannot open connections to the wired machines,
+  though they reach it; changing that is the rider's call on their own router.
+  iloader notes: the default anisette server (`mac-ani.jkcoxson.com`) returned
+  502, "iloader" (`ani.iloader.app`) worked; the first USB cable was
+  charge-only.
+
+- **Main menu unverified at the bike.** Built like the official app's
+  (`roadsnitch_features::pages`): music and navigation, up/down move, short
+  right opens, MENU goes back (and left on "No route"). Assumed, not seen: that
+  long press left in the app's mode arrives as MENU (function 8), as the
+  official app's tutorial describes. If it does nothing, the log shows what the
+  dash sent. Still open with navigation: whether the dash should also switch to
+  navigation by itself while a route is active. Mute (function 7) has never
+  reached the app.
+- **Navigation screens unverified, on the dash and the fake.** Built as
+  `roadsnitch_features::navigation` (see "Navigation screens" in
+  `docs/protocol.md`), checked only by tests; the demo route in the app has not
+  run. Our choices: the header names the road when known, distances are rounded
+  by our own steps and metric only, and "No route" is a menu screen with a back
+  arrow. Not done: timeouts (the confirmation could go home on its own), voice
+  for repeat (it only logs), lane guidance icons, and a redraw only when the
+  navigation page shows (each route step resends whatever page is up, as track
+  changes already do).
+- **Saved places: no API found.** Web search found no public API for Google
+  Maps' saved or starred places (2026-12-19); Google Takeout exports them as
+  GeoJSON, and Google's Data Portability API documents a schema for them,
+  whether a third-party app can use it here is unverified. The share sheet from
+  Google Maps covers picking a saved place without either.
+- **Fake dash not yet run with the iPhone.** `roadsnitch-linux fake-dash`
+  (docs/plan/08-fake-dash.md) was checked on a desktop without a phone. Unknown
+  until then: whether iOS accepts BlueZ's GATT server as is (properties, MTU,
+  service caching across slot switches), and what name the scan list shows.
+- **Volume uses an undocumented workaround.** `SystemVolume` moves the slider of
+  an `MPVolumeView` kept nearly transparent in the window. It worked at the bike
+  with the phone locked (2026-12-19), but Apple does not document it, so an iOS
+  update can break it; the log then says "no slider in MPVolumeView".
+- **Untested: a press App Remote fails is resent through iOS.**
+  `SpotifyController.remoteFailed` came from a lost press at the bike (Spotify
+  cut the direct link as the press arrived). It relies on App Remote calling
+  back with an error when the link drops mid-command; not yet seen happen. A
+  skip that went through and still reported failure would skip twice.
+- **Declined: switching the dash to the app's screen on connect.** Asking the
+  dash to show the app's screen (`0A`) suits events such as a ringing call
+  better than every connect. Offered to send it after setup; the rider prefers
+  the long press (2026-12-19).
+- **Spotify gaps after the bike.** Not tested: a pause of several minutes, and
+  previous through iOS. Known gap: right after iOS restarts Spotify, Spotify can
+  play for seconds before its servers list it; meanwhile the icon shows paused
+  and a pause press does nothing. Seen and harmless: when a press opens a closed
+  Spotify, its authorize screen may show (the Connect handoff in `openAndPlay`);
+  music starts anyway through the Web API play, so the rider can ignore it.
+- **Linux tool fixes untested at the bike.** `scan` now also matches the name
+  (`gatt::NAME_PREFIX`), and `Link::connect` scans until the dash is seen; only
+  the no-dash path was run (on a desktop). Before the fixes, `info` run beside
+  `bluetoothctl scan le` connected (41 characteristics) and then failed reading
+  SecurityStatus with ATT `0x0E` while another phone held the key slot.
+- **Press sound with the phone locked is untested.** `PressSound` plays over the
+  music (heard at the bike; whether the phone was locked then is not known); the
+  `audio` background mode is meant to let it play when a press wakes the app.
+  Also unchecked: whether our mixable audio session ever takes iOS's now-playing
+  slot, which would send MediaRemote's play/pause to us instead of Spotify
+  (presses kept reaching Spotify at the bike).
+- **Auto-handoff, still waiting.** Not settled at the bike: no one watched the
+  dash through a track ending on its own with the phone locked. Proposed: when
+  the app comes on screen, Spotify runs and App Remote is refused, run the
+  Connect handoff once by itself (`openAndPlay`'s `initiateSession` without the
+  play), so the direct link is up. Presses no longer need it (through iOS they
+  reach Spotify in about 10 ms); what it would still give is App Remote's pushed
+  player state, so a track that changes on its own reaches the dash at once,
+  where the Web API is only read after presses and polled while the app is on
+  screen. Decide after the bike: if the dash's title lags behind track changes
+  with the phone locked, add it; also check whether App Remote stays connected
+  with the phone locked at all. The rider agreed to wait (2026-12-19).
+- **Cold play in the background can start Apple Music.** When both apps were
+  closed, iOS has no now-playing app, and MediaRemote's play goes to Apple
+  Music. On screen the app avoids this (`openAndPlay`); in the background iOS
+  lets no app open another, so there is no fix known. Rider's workaround: start
+  Spotify before setting off.

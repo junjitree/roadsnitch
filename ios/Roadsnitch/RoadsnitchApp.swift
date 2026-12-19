@@ -1,0 +1,156 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+@main
+struct RoadsnitchApp: App {
+    @StateObject private var model = AppModel()
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView(
+                model: model, spotify: model.spotify, dash: model.dash, sound: model.sound,
+                demoRoute: model.demoRoute, log: model.log)
+                .onOpenURL { model.spotify.handle(url: $0) }
+                .background(SystemVolumeHost(volume: model.volume).frame(width: 1, height: 1).opacity(0.01))
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: model.spotify.connect()
+            case .background where !model.keepSpotifyInBackground: model.spotify.disconnect()
+            default: break
+            }
+        }
+    }
+}
+
+struct ContentView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var spotify: SpotifyController
+    @ObservedObject var dash: DashLink
+    @ObservedObject var sound: PressSound
+    @ObservedObject var demoRoute: DemoRoute
+    @ObservedObject var log: EventLog
+    @State private var importingSound = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Spotify") {
+                    VStack(alignment: .leading) {
+                        Text(spotify.title.isEmpty ? "Nothing playing" : spotify.title).font(.headline)
+                        Text(spotify.artist).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 40) {
+                        Button(action: spotify.previous) { Image(systemName: "backward.fill") }
+                        // One symbol for both: one that follows the state lags
+                        // behind the music while the state comes back.
+                        Button(action: spotify.togglePlayPause) { Image(systemName: "playpause.fill") }
+                        Button(action: spotify.next) { Image(systemName: "forward.fill") }
+                    }
+                    .buttonStyle(.borderless).font(.title)
+                    Button("Connect Spotify", action: spotify.authorize)
+                    Toggle("Stay connected in background (experiment)", isOn: $model.keepSpotifyInBackground)
+                    Text(spotify.status).font(.footnote).foregroundStyle(.secondary)
+                }
+
+                Section("Dash") {
+                    Picker("Talk to", selection: Binding(get: { dash.slot }, set: dash.use)) {
+                        ForEach(DashLink.Slot.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(dash.status)
+                    if dash.savedDash == nil || dash.scanning {
+                        Button(dash.scanning ? "Stop scanning" : "Scan for the dash") {
+                            dash.scanning ? dash.stopScan() : dash.startScan()
+                        }
+                        ForEach(dash.found) { found in
+                            Button {
+                                dash.choose(found)
+                            } label: {
+                                HStack {
+                                    Text(found.name)
+                                    if found.isDash { Text("DASH").font(.caption).bold() }
+                                    Spacer()
+                                    Text("\(found.rssi) dBm").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    } else {
+                        Button("Forget this \(dash.slot == .bike ? "bike" : "fake dash") and its key",
+                               role: .destructive, action: dash.forget)
+                    }
+                }
+
+                Section("Navigation") {
+                    if demoRoute.running {
+                        Button("Stop the demo route", action: demoRoute.stop)
+                    } else {
+                        Button("Play a demo route", action: demoRoute.start)
+                    }
+                }
+
+                Section("Button sound") {
+                    Toggle("Sound on handlebar presses", isOn: $sound.enabled)
+                    Button("Play it", action: sound.play)
+                    Button("Import a sound…") { importingSound = true }
+                    if sound.custom {
+                        Button("Use the default click", action: sound.useDefault)
+                    }
+                }
+                .fileImporter(isPresented: $importingSound, allowedContentTypes: [.audio]) { result in
+                    switch result {
+                    case .success(let url): sound.importSound(from: url)
+                    case .failure(let error): log.add("sound: import failed: \(error.localizedDescription)")
+                    }
+                }
+
+                Section {
+                    NavigationLink {
+                        LogView(log: log)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text("Log")
+                            Text(log.lines.last ?? "").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+
+                Section("Build") {
+                    Text("Rust library \(String(cString: roadsnitch_version()))")
+                    // SideStore and AltStore may change the bundle ID when
+                    // signing; Spotify's dashboard needs the one actually used.
+                    Text("Bundle ID: \(Bundle.main.bundleIdentifier ?? "?")")
+                    let sink = Bundle.main.object(forInfoDictionaryKey: "RoadsnitchLogSink") as? String ?? ""
+                    Text("Live log: \(sink.isEmpty ? "off" : sink)")
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+            .navigationTitle("roadsnitch")
+        }
+    }
+}
+
+/// The event log on its own screen, opened at the newest line.
+struct LogView: View {
+    @ObservedObject var log: EventLog
+    /// Lines shown; the whole log is in Share.
+    static let shownLines = 1000
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(log.lines.suffix(Self.shownLines).enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.caption2.monospaced()).textSelection(.enabled)
+                }
+            }
+            .padding(.horizontal)
+        }
+        .scrollIndicators(.visible)
+        .defaultScrollAnchor(.bottom)
+        .navigationTitle("Log")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ShareLink("Share all", item: log.text) }
+    }
+}

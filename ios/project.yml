@@ -1,0 +1,49 @@
+# XcodeGen spec: `xcodegen generate` (run in CI) turns this into
+# Roadsnitch.xcodeproj, which is not committed.
+name: Roadsnitch
+options:
+  bundleIdPrefix: com.junjitree
+  deploymentTarget:
+    iOS: '17.0'
+packages:
+  SpotifyiOS:
+    url: https://github.com/spotify/ios-sdk
+    exactVersion: 5.0.1
+targets:
+  Roadsnitch:
+    type: application
+    platform: iOS
+    sources:
+      - Roadsnitch
+    info:
+      path: Roadsnitch/Info.plist
+      properties:
+        CFBundleDisplayName: roadsnitch
+        UILaunchScreen: {}
+        # Spotify redirects back to roadsnitch://spotify-callback.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.junjitree.roadsnitch.spotify
+            CFBundleURLSchemes: [roadsnitch]
+        LSApplicationQueriesSchemes: [spotify]
+        SpotifyClientID: $(SPOTIFY_CLIENT_ID)
+        # host:port of tools/log-sink.py; empty turns live logs off.
+        RoadsnitchLogSink: $(ROADSNITCH_LOG_SINK)
+        NSBluetoothAlwaysUsageDescription:
+          roadsnitch talks to your motorcycle's dash over Bluetooth.
+        # bluetooth-central keeps the dash link (and so the app) alive with
+        # the phone locked; audio lets press sounds play then.
+        UIBackgroundModes: [bluetooth-central, audio]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.junjitree.roadsnitch
+        SWIFT_VERSION: '5.0'
+        SWIFT_OBJC_BRIDGING_HEADER: Roadsnitch/roadsnitch.h
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/../target/aarch64-apple-ios/release
+        OTHER_LDFLAGS: -lroadsnitch_ios
+        TARGETED_DEVICE_FAMILY: '1'
+        # Set by CI from the SPOTIFY_CLIENT_ID repository variable.
+        SPOTIFY_CLIENT_ID: ''
+        # Set by CI from the ROADSNITCH_LOG_SINK repository variable.
+        ROADSNITCH_LOG_SINK: ''
+    dependencies:
+      - package: SpotifyiOS

@@ -1,0 +1,73 @@
+import Foundation
+
+/// Wires the sources to the dash: track changes redraw the dash's music
+/// page and route steps its navigation page, and presses move between pages
+/// through the main menu and act on the page shown.
+@MainActor
+final class AppModel: ObservableObject {
+    let log = EventLog()
+    let spotify: SpotifyController
+    let dash: DashLink
+    let volume: SystemVolume
+    let sound: PressSound
+    let demoRoute = DemoRoute()
+
+    /// Experiment: Spotify asks apps to disconnect in the background; riding
+    /// with a locked phone needs the opposite. Off restores Spotify's advice.
+    @Published var keepSpotifyInBackground =
+        UserDefaults.standard.object(forKey: "keep-spotify-in-background") as? Bool ?? true
+    {
+        didSet { UserDefaults.standard.set(keepSpotifyInBackground, forKey: "keep-spotify-in-background") }
+    }
+
+    init() {
+        spotify = SpotifyController(log: log)
+        dash = DashLink(log: log)
+        volume = SystemVolume(log: log)
+        sound = PressSound(log: log)
+        log.add("roadsnitch, Rust library \(String(cString: roadsnitch_version()))")
+        spotify.onTrack = { [weak self] app, title, artist, playing in
+            self?.dash.show(app: app, title: title, artist: artist, playing: playing)
+        }
+        dash.onFunction = { [weak self] function in self?.handle(function) }
+        demoRoute.onStep = { [weak self] step, metres in
+            self?.dash.showRoute(step.maneuver, side: step.side, exit: step.exit, metres: metres, road: step.road)
+        }
+        demoRoute.onEnd = { [weak self] in self?.dash.clearRoute() }
+        // Woken in the background by the dash: fetch now-playing for its
+        // screen without waiting for the app to be opened.
+        dash.onReady = { [weak self] in self?.spotify.connect() }
+    }
+
+    private func handle(_ function: Int32) {
+        if function == Int32(RS_FUNCTION_MODE_APP.rawValue) {
+            // The rider switched the dash to the app: redraw.
+            dash.show(app: "Spotify", title: spotify.title, artist: spotify.artist, playing: !spotify.paused)
+            return
+        }
+        let (command, pageChanged) = dash.press(function)
+        guard let command else {
+            if pageChanged {
+                sound.play()
+            } else {
+                log.add("press \(function) does nothing on this page")
+            }
+            return
+        }
+        // Commands reconnect Spotify first if needed (SpotifyController).
+        switch command {
+        // The command before the sound: starting audio took about 25 ms at
+        // the bike.
+        case Int32(RS_PRESS_TOGGLE_PLAY_PAUSE.rawValue): spotify.togglePlayPause(); sound.play()
+        case Int32(RS_PRESS_NEXT_TRACK.rawValue): spotify.next(); sound.play()
+        case Int32(RS_PRESS_VOLUME_UP.rawValue): volume.up(); sound.play()
+        case Int32(RS_PRESS_VOLUME_DOWN.rawValue): volume.down(); sound.play()
+        case Int32(RS_PRESS_REPEAT_MANEUVER.rawValue):
+            log.add("repeat manoeuvre: no voice guidance yet")
+            sound.play()
+        case Int32(RS_PRESS_END_ROUTE.rawValue): demoRoute.stop(); sound.play()
+        default:
+            log.add("press \(function): unknown command \(command)")
+        }
+    }
+}

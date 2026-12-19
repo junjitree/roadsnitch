@@ -1,0 +1,822 @@
+import CoreBluetooth
+import Foundation
+
+/// The BLE link to the Honda TFT, run the way `roadsnitch-linux show` runs
+/// it (docs/protocol.md, "Connection sequence"): pair or validate, claim the
+/// buttons, put the app's current page up, then report presses. Everything sent
+/// and received goes to the event log.
+///
+/// Setup runs as a cancellable task; starting another, a disconnect, a
+/// Bluetooth power change, choosing a dash or forgetting it cancels it. Of
+/// each kind (read, write, subscribe, notification wait) at most one is
+/// pending per characteristic: a second is refused rather than allowed to
+/// replace the first. The current dash is matched by identifier, not object:
+/// Core Bluetooth does not document one object per device. Callbacks for any
+/// other device are logged at most, and a connection to one is dropped.
+///
+/// Main-actor isolated: Core Bluetooth is created with the main queue, so
+/// its callbacks arrive there too.
+@MainActor
+final class DashLink: NSObject, ObservableObject {
+    struct Found: Identifiable {
+        let peripheral: CBPeripheral
+        let name: String
+        let rssi: Int
+        /// Advertised the dash's security service.
+        let isDash: Bool
+        var id: UUID { peripheral.identifier }
+    }
+
+    enum LinkError: Error, CustomStringConvertible {
+        case timeout(String)
+        case missing(String)
+        case failed(String)
+        /// Retrying cannot help; the rider has to act on the dash.
+        case needsRider(String)
+
+        var description: String {
+            switch self {
+            case let .timeout(what): "timed out: \(what)"
+            case let .missing(what): "missing: \(what)"
+            case let .failed(what), let .needsRider(what): what
+            }
+        }
+    }
+
+    /// How long a read, write or expected reply may take, as in the Linux
+    /// tool (`link::REPLY_TIMEOUT`).
+    static let replyTimeout: Double = 3
+    /// How often to look again while CoreBluetooth's queue for writes
+    /// without response is full.
+    static let sendPoll: UInt64 = 10_000_000
+    /// After a failed setup, how long to wait before dropping the connection
+    /// so it reconnects and tries again.
+    static let retryDelay: Double = 10
+    /// Unclaimed notifications kept per characteristic; older ones are
+    /// dropped.
+    static let inboxLimit = 32
+    /// Failed validations in a row, across connections, before setup stops
+    /// and asks the rider to re-pair: a garbled reply decodes the same as a
+    /// refusal (`SessionKey::validation_result`), so one failure proves
+    /// nothing.
+    static let validationAttempts = 2
+    /// Session keys are 16 bytes (`roadsnitch.h`: `uint8_t key[16]`).
+    nonisolated static let keyLength = 16
+
+    /// Which dash the app talks to. Each remembers its own device and key,
+    /// so testing on the fake never replaces the bike: the bike advertises
+    /// only during its pairing window, so it could not be scanned for again.
+    enum Slot: String, CaseIterable, Identifiable {
+        case bike
+        /// `roadsnitch-linux fake-dash` on a computer (docs/plan/08-fake-dash.md).
+        case fake
+
+        var id: Self { self }
+        var title: String { self == .bike ? "Bike" : "Fake dash" }
+        /// The bike keeps the key it had before there were two.
+        fileprivate var savedKey: String { self == .bike ? "dash-peripheral-id" : "fake-dash-peripheral-id" }
+    }
+
+    private static let slotKey = "dash-slot"
+    private static let restoreID = "roadsnitch-dash"
+
+    private static func storedSlot() -> Slot {
+        UserDefaults.standard.string(forKey: slotKey).flatMap(Slot.init) ?? .bike
+    }
+
+    @Published private(set) var status = "Bluetooth starting…"
+    @Published private(set) var found: [Found] = []
+    @Published private(set) var scanning = false
+    @Published private(set) var ready = false
+    @Published private(set) var slot = DashLink.storedSlot()
+    @Published private(set) var savedDash = UserDefaults.standard.string(forKey: DashLink.storedSlot().savedKey)
+
+    /// Called with an `RsFunction` value for each press once ready.
+    var onFunction: ((Int32) -> Void)?
+    /// Called each time the app's page is up and presses will be reported.
+    var onReady: (() -> Void)?
+
+    private let log: EventLog
+    private var central: CBCentralManager!
+    private var peripheral: CBPeripheral?
+    private var characteristics: [CBUUID: CBCharacteristic] = [:]
+    private var servicesLeft = 0
+    private var sessionTask: Task<Void, Never>?
+    /// Bumped by each new setup and each teardown, so delayed work from an
+    /// older connection can tell it is stale.
+    private var generation = 0
+
+    private let screens = roadsnitch_screens_new()
+    private var displayCapability: UInt8 = 0
+    private var redrawing = false
+    private var validationFailures = 0
+    private var redrawAgain = false
+
+    // Pending operations, at most one per characteristic, each with a token
+    // so its timeout cannot end a later operation. A write response that
+    // arrives after its write timed out completes the next write on that
+    // characteristic if one is pending. Notifications that arrive with no
+    // waiter are logged and dropped before the next exchange; one arriving
+    // between that drop and the wait is taken as its reply.
+    private var reads: [CBUUID: (UUID, CheckedContinuation<Data, Error>)] = [:]
+    private var writes: [CBUUID: (UUID, CheckedContinuation<Void, Error>)] = [:]
+    private var subscriptions: [CBUUID: (UUID, CheckedContinuation<Void, Error>)] = [:]
+    private var waiters: [CBUUID: (UUID, CheckedContinuation<Data?, Error>)] = [:]
+    private var inbox: [CBUUID: [Data]] = [:]
+
+    init(log: EventLog) {
+        self.log = log
+        super.init()
+        central = CBCentralManager(
+            delegate: self, queue: nil,
+            options: [CBCentralManagerOptionRestoreIdentifierKey: Self.restoreID])
+    }
+
+    deinit { roadsnitch_screens_free(screens) }
+
+    // MARK: Choosing a dash
+
+    func startScan() {
+        guard central.state == .poweredOn else { return }
+        found.removeAll()
+        scanning = true
+        // Unfiltered: the dash may not advertise its services.
+        central.scanForPeripherals(withServices: nil)
+        log.add("scan started")
+    }
+
+    func stopScan() {
+        central.stopScan()
+        scanning = false
+    }
+
+    func choose(_ dash: Found) {
+        stopScan()
+        endSession(LinkError.failed("dash chosen"))
+        if let old = peripheral {
+            old.delegate = nil
+            if old.identifier != dash.id { central.cancelPeripheralConnection(old) }
+        }
+        UserDefaults.standard.set(dash.id.uuidString, forKey: slot.savedKey)
+        savedDash = dash.id.uuidString
+        validationFailures = 0
+        log.add("chose \(dash.name) \(dash.id)")
+        connect(dash.peripheral)
+        // Already connected (e.g. restored with no dash saved): no new
+        // didConnect will come, so set it up now.
+        if dash.peripheral.state == .connected { beginDiscovery(dash.peripheral) }
+    }
+
+    /// Talk to the other dash: drop this one's connection and reconnect to
+    /// the other's remembered device by identifier, with no scan.
+    func use(_ new: Slot) {
+        guard new != slot else { return }
+        stopScan()
+        endSession(LinkError.failed("switched to \(new.title)"))
+        if let old = peripheral {
+            old.delegate = nil
+            central.cancelPeripheralConnection(old)
+        }
+        peripheral = nil
+        slot = new
+        UserDefaults.standard.set(new.rawValue, forKey: Self.slotKey)
+        savedDash = UserDefaults.standard.string(forKey: new.savedKey)
+        validationFailures = 0
+        log.add("using the \(new.title.lowercased())")
+        if central.state == .poweredOn { reconnectSaved() }
+    }
+
+    /// Forget the chosen dash and its session key. The dash keeps its own
+    /// copy until "Reset Bluetooth pairing" on the dash. The other slot's
+    /// dash and key are kept.
+    func forget() {
+        let old = peripheral
+        peripheral = nil
+        endSession(LinkError.failed("forgotten"))
+        if let old {
+            old.delegate = nil
+            central.cancelPeripheralConnection(old)
+            KeyStore.forget(old.identifier)
+        }
+        UserDefaults.standard.removeObject(forKey: slot.savedKey)
+        validationFailures = 0
+        savedDash = nil
+        status = "No dash chosen"
+        log.add("forgot the dash and its key")
+    }
+
+    private func connect(_ p: CBPeripheral) {
+        peripheral = p
+        p.delegate = self
+        ready = false
+        status = "Connecting…"
+        // Pending until the dash is in range; iOS keeps trying.
+        central.connect(p)
+    }
+
+    private func reconnectSaved() {
+        guard let saved = savedDash, let id = UUID(uuidString: saved) else {
+            status = "No dash chosen: scan and pick it"
+            return
+        }
+        guard let p = central.retrievePeripherals(withIdentifiers: [id]).first else {
+            status = "Saved dash unknown to iOS: forget it, then scan again"
+            return
+        }
+        log.add("reconnecting to saved dash \(id)")
+        connect(p)
+    }
+
+    /// The chosen dash, whichever object Core Bluetooth handed this
+    /// callback.
+    private func isCurrent(_ p: CBPeripheral) -> Bool {
+        p.identifier == peripheral?.identifier
+    }
+
+    // MARK: Screens
+
+    /// Show this track on the dash's music page (now, if the link is ready
+    /// and the music page is up).
+    func show(app: String, title: String, artist: String, playing: Bool) {
+        roadsnitch_screens_set_track(screens, app, title, artist, playing)
+        redraw()
+    }
+
+    /// Show the route's next manoeuvre on the dash's navigation page: an
+    /// `RsManeuver`, an `RsSide`, a roundabout exit or 0, the metres to it
+    /// and the road it leads onto (empty if unknown).
+    func showRoute(_ maneuver: RsManeuver, side: RsSide, exit: UInt8, metres: UInt32, road: String) {
+        guard roadsnitch_screens_set_route(
+            screens, Int32(maneuver.rawValue), Int32(side.rawValue), exit, metres, road)
+        else {
+            log.add("route step refused: manoeuvre \(maneuver.rawValue), side \(side.rawValue)")
+            return
+        }
+        redraw()
+    }
+
+    /// No route any more: the navigation page says so.
+    func clearRoute() {
+        roadsnitch_screens_clear_route(screens)
+        redraw()
+    }
+
+    /// Act on a press on the page the dash shows. Returns the command it
+    /// asks for (an `RsPress`), if any, and whether the page changed; a
+    /// changed page is redrawn here.
+    func press(_ function: Int32) -> (command: Int32?, pageChanged: Bool) {
+        var pageChanged = false
+        let command = roadsnitch_screens_press(screens, function, &pageChanged)
+        if pageChanged { redraw() }
+        return (command >= 0 ? command : nil, pageChanged)
+    }
+
+    /// Send the current page, one write at a time: changes that arrive while
+    /// one is in flight collapse into a single redraw with the latest state.
+    private func redraw() {
+        guard ready else {
+            // Drawn once setup finishes.
+            redrawAgain = true
+            return
+        }
+        if redrawing {
+            redrawAgain = true
+            return
+        }
+        redrawing = true
+        Task { @MainActor in
+            defer { redrawing = false }
+            repeat {
+                redrawAgain = false
+                do {
+                    try await sendScreen(Rust.take(roadsnitch_screens_write(screens)))
+                } catch {
+                    log.add("screen update failed: \(error)")
+                    return
+                }
+            } while redrawAgain && ready
+        }
+    }
+
+    // MARK: The session
+
+    private func startSession() {
+        endSession(LinkError.failed("setup restarted"))
+        sessionTask = Task { @MainActor in await session() }
+    }
+
+    /// Cancel the session and fail every pending operation.
+    private func endSession(_ error: Error) {
+        sessionTask?.cancel()
+        sessionTask = nil
+        generation += 1
+        ready = false
+        failAllPending(error)
+    }
+
+    private func session() async {
+        do {
+            try await secure()
+            if let value = try? await read(RS_UUID_DISPLAY_CAPABILITY, "display capability") {
+                displayCapability = value.first ?? 0
+            } else {
+                try Task.checkCancellation()
+                displayCapability = 0x04
+                log.add("no display capability read; assuming screens only")
+            }
+            for id in [RS_UUID_ASSIGNMENT_CONTROL, RS_UUID_FUNCTION_SOURCE, RS_UUID_DATA_CONTROL_POINT] {
+                try await subscribe(id)
+            }
+            try await assign()
+            for write in Rust.take(roadsnitch_screens_setup_writes(screens, displayCapability, false)) {
+                try await sendScreen(write)
+            }
+            try Task.checkCancellation()
+            ready = true
+            status = "Ready: projecting"
+            log.add("ready")
+            // A track change during setup was not drawn yet.
+            if redrawAgain { redraw() }
+            onReady?()
+        } catch is CancellationError {
+            log.add("setup abandoned: the link changed")
+        } catch let LinkError.needsRider(message) {
+            status = message
+            log.add("setup stopped: \(message)")
+        } catch {
+            // Torn down meanwhile: the operation failed because of that.
+            guard !Task.isCancelled else {
+                log.add("setup abandoned: the link changed")
+                return
+            }
+            status = "Setup failed: \(error); retrying"
+            log.add("setup failed: \(error)")
+            retryLater()
+        }
+    }
+
+    /// Drop the connection after `retryDelay`, unless the link changed or
+    /// became ready meanwhile; the disconnect handler then reconnects.
+    private func retryLater() {
+        guard let p = peripheral else { return }
+        let started = generation
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(Self.retryDelay * 1_000_000_000))
+            guard isCurrent(p), generation == started, !ready, p.state == .connected else { return }
+            log.add("dropping the connection to retry setup")
+            central.cancelPeripheralConnection(p)
+        }
+    }
+
+    /// Pair if the dash's key slot is empty, else validate the saved key.
+    private func secure() async throws {
+        guard let peripheral else { throw LinkError.missing("peripheral") }
+        let slot = try await read(RS_UUID_SECURITY_STATUS, "security status")
+        let occupied = Rust.with(slot) { roadsnitch_is_secured($0, $1) }
+        let key: Data
+        if !occupied {
+            status = "Pairing…"
+            key = try await pair()
+            let saved = KeyStore.save(key, for: peripheral.identifier)
+            log.add(saved == errSecSuccess ? "session key saved" : "saving session key failed (\(saved))")
+        } else if let saved = KeyStore.load(peripheral.identifier), saved.count == Self.keyLength {
+            key = saved
+        } else {
+            throw LinkError.needsRider(
+                "the dash holds a key this app does not have: use General → \"Reset Bluetooth pairing\" on the dash")
+        }
+        status = "Validating…"
+        let request = key.withUnsafeBytes { Rust.take(roadsnitch_validation_request($0.bindMemory(to: UInt8.self).baseAddress)) }
+        try await write(RS_UUID_SECURITY_CONTROL_POINT, request, "validation request")
+        let reply = try await read(RS_UUID_SECURITY_DATA_SOURCE, "validation reply")
+        var increment: UInt32 = 0
+        var error = RsBytes(ptr: nil, len: 0)
+        let ok = key.withUnsafeBytes { k in
+            Rust.with(reply) {
+                roadsnitch_validation_result(k.bindMemory(to: UInt8.self).baseAddress, $0, $1, &increment, &error)
+            }
+        }
+        guard ok else {
+            let reason = Rust.message(error)
+            validationFailures += 1
+            guard validationFailures >= Self.validationAttempts else {
+                throw LinkError.failed("validation (\(reason))")
+            }
+            throw LinkError.needsRider(
+                "validation failed \(validationFailures) times (\(reason)): use General → \"Reset Bluetooth pairing\" on the dash, then Forget this dash and pick it again")
+        }
+        validationFailures = 0
+        log.add("validated (increment ID \(increment))")
+    }
+
+    /// Owns one `RsKeyExchange` and frees it; the pointer never leaves this
+    /// object, so it cannot outlive it. `@unchecked Sendable` because it is
+    /// created on a background task and then handed to the main actor whole;
+    /// nothing uses it from two threads at once.
+    private final class KeyPair: @unchecked Sendable {
+        private let pointer: OpaquePointer
+
+        init() throws {
+            var error = RsBytes(ptr: nil, len: 0)
+            guard let kx = roadsnitch_kx_new(&error) else {
+                throw LinkError.failed("key generation: \(Rust.message(error))")
+            }
+            pointer = kx
+        }
+
+        deinit { roadsnitch_kx_free(pointer) }
+
+        func request() -> Data { Rust.take(roadsnitch_kx_request(pointer)) }
+
+        func sessionKey(from response: Data) throws -> Data {
+            var key = Data(count: DashLink.keyLength)
+            var error = RsBytes(ptr: nil, len: 0)
+            let ok = key.withUnsafeMutableBytes { k in
+                Rust.with(response) {
+                    roadsnitch_kx_session_key(pointer, $0, $1, k.bindMemory(to: UInt8.self).baseAddress, &error)
+                }
+            }
+            guard ok else { throw LinkError.failed("key exchange: \(Rust.message(error))") }
+            return key
+        }
+    }
+
+    private func pair() async throws -> Data {
+        log.add("generating RSA key pair…")
+        // Generated off the main actor: RSA key generation is slow. The link
+        // may have changed meanwhile.
+        let keyPair = try await Task.detached { try KeyPair() }.value
+        try Task.checkCancellation()
+        try await write(RS_UUID_SECURITY_CONTROL_POINT, keyPair.request(), "key exchange")
+        let response = try await read(RS_UUID_SECURITY_DATA_SOURCE, "key exchange reply")
+        let key = try keyPair.sessionKey(from: response)
+        log.add("session key received (CRC ok)")
+        return key
+    }
+
+    /// Claim the handlebar buttons, logging the dash's answer to each write.
+    private func assign() async throws {
+        status = "Claiming buttons…"
+        var failures = 0
+        for write in Rust.take(roadsnitch_assignment_writes(true)) {
+            drain(RS_UUID_ASSIGNMENT_CONTROL)
+            try await self.write(RS_UUID_ASSIGNMENT_CONTROL, write, "assignment")
+            guard let result = try await nextNotification(RS_UUID_ASSIGNMENT_CONTROL) else {
+                log.add("  no assignment result in time")
+                continue
+            }
+            switch Rust.with(result, { roadsnitch_assignment_result($0, $1) }) {
+            case 1: break
+            case 0: failures += 1; log.add("  assignment refused")
+            default: log.add("  unreadable assignment result")
+            }
+        }
+        // No reply to wait for: the dash answered nothing on
+        // AssignmentControl at the bike.
+        try await write(RS_UUID_ASSIGNMENT_CONTROL, Rust.take(roadsnitch_assignment_end()), "assignment end")
+        if failures > 0 { log.add("warning: \(failures) assignment(s) refused") }
+    }
+
+    /// Send a screen command and log its receipt.
+    private func sendScreen(_ command: Data) async throws {
+        drain(RS_UUID_DATA_CONTROL_POINT)
+        try await write(RS_UUID_DATA_CONTROL_POINT, command, "screen")
+        guard let receipt = try await nextNotification(RS_UUID_DATA_CONTROL_POINT) else {
+            log.add("  no receipt in time")
+            return
+        }
+        var id: UInt8 = 0
+        var status: UInt8 = 0
+        if Rust.with(receipt, { roadsnitch_receipt($0, $1, &id, &status) }) {
+            log.add("  receipt id \(id) status \(status)")
+        }
+    }
+
+    // MARK: GATT operations
+
+    private func characteristic(_ id: RsUuid) throws -> CBCharacteristic {
+        let uuid = Rust.uuid(id)
+        guard let c = characteristics[uuid] else { throw LinkError.missing("characteristic \(uuid)") }
+        return c
+    }
+
+    private func read(_ id: RsUuid, _ what: String) async throws -> Data {
+        try Task.checkCancellation()
+        let c = try characteristic(id)
+        guard reads[c.uuid] == nil else { throw LinkError.failed("busy: read \(what)") }
+        let value: Data = try await withCheckedThrowingContinuation { cont in
+            let token = UUID()
+            reads[c.uuid] = (token, cont)
+            peripheral?.readValue(for: c)
+            expire(after: Self.replyTimeout) { [weak self] in
+                guard let self, let p = reads[c.uuid], p.0 == token else { return }
+                reads[c.uuid] = nil
+                p.1.resume(throwing: LinkError.timeout("read \(what)"))
+            }
+        }
+        log.add("← read \(what): \(value.hex)")
+        return value
+    }
+
+    /// Writes without response whenever the characteristic allows it. The dash answers a write with response there
+    /// with "writing is not permitted" (seen on AssignmentControl).
+    private func write(_ id: RsUuid, _ value: Data, _ what: String) async throws {
+        try Task.checkCancellation()
+        let c = try characteristic(id)
+        if c.properties.contains(.writeWithoutResponse) {
+            try await writeWithoutResponse(value, to: c, what)
+            return
+        }
+        guard writes[c.uuid] == nil else { throw LinkError.failed("busy: write \(what)") }
+        log.add("→ \(what): \(value.hex)")
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            let token = UUID()
+            writes[c.uuid] = (token, cont)
+            peripheral?.writeValue(value, for: c, type: .withResponse)
+            expire(after: Self.replyTimeout) { [weak self] in
+                guard let self, let p = writes[c.uuid], p.0 == token else { return }
+                writes[c.uuid] = nil
+                p.1.resume(throwing: LinkError.timeout("write \(what)"))
+            }
+        }
+    }
+
+    /// CoreBluetooth drops a write without response it cannot queue, and
+    /// truncates one over the limit, so both are checked first.
+    private func writeWithoutResponse(_ value: Data, to c: CBCharacteristic, _ what: String) async throws {
+        guard let peripheral else { throw LinkError.failed("no dash: write \(what)") }
+        let limit = peripheral.maximumWriteValueLength(for: .withoutResponse)
+        guard value.count <= limit else {
+            throw LinkError.failed("\(what) is \(value.count) bytes; the dash takes \(limit) without response")
+        }
+        let deadline = Date().addingTimeInterval(Self.replyTimeout)
+        while !peripheral.canSendWriteWithoutResponse {
+            guard Date() < deadline else { throw LinkError.timeout("write \(what)") }
+            try await Task.sleep(nanoseconds: Self.sendPoll)
+        }
+        log.add("→ \(what) (no response): \(value.hex)")
+        peripheral.writeValue(value, for: c, type: .withoutResponse)
+    }
+
+    private func subscribe(_ id: RsUuid) async throws {
+        try Task.checkCancellation()
+        let c = try characteristic(id)
+        guard subscriptions[c.uuid] == nil else { throw LinkError.failed("busy: subscribe \(c.uuid)") }
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            let token = UUID()
+            subscriptions[c.uuid] = (token, cont)
+            peripheral?.setNotifyValue(true, for: c)
+            expire(after: Self.replyTimeout) { [weak self] in
+                guard let self, let p = subscriptions[c.uuid], p.0 == token else { return }
+                subscriptions[c.uuid] = nil
+                p.1.resume(throwing: LinkError.timeout("subscribe \(c.uuid)"))
+            }
+        }
+        log.add("notifications on \(c.uuid)")
+    }
+
+    /// The next notification on a characteristic, or nil after the timeout.
+    /// Throws if the link goes down meanwhile.
+    private func nextNotification(_ id: RsUuid) async throws -> Data? {
+        try Task.checkCancellation()
+        let uuid = Rust.uuid(id)
+        if var queued = inbox[uuid], !queued.isEmpty {
+            let first = queued.removeFirst()
+            inbox[uuid] = queued
+            return first
+        }
+        guard waiters[uuid] == nil else { throw LinkError.failed("busy: waiting on \(uuid)") }
+        return try await withCheckedThrowingContinuation { cont in
+            let token = UUID()
+            waiters[uuid] = (token, cont)
+            expire(after: Self.replyTimeout) { [weak self] in
+                guard let self, let w = waiters[uuid], w.0 == token else { return }
+                waiters[uuid] = nil
+                w.1.resume(returning: nil)
+            }
+        }
+    }
+
+    /// Drop notifications nobody waited for, logging them as late.
+    private func drain(_ id: RsUuid) {
+        let uuid = Rust.uuid(id)
+        for late in inbox[uuid] ?? [] { log.add("  late notification \(late.hex)") }
+        inbox[uuid] = nil
+    }
+
+    private func expire(after seconds: Double, _ fire: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            fire()
+        }
+    }
+
+    private func failAllPending(_ error: Error) {
+        let (r, w, s, n) = (reads, writes, subscriptions, waiters)
+        reads.removeAll()
+        writes.removeAll()
+        subscriptions.removeAll()
+        waiters.removeAll()
+        inbox.removeAll()
+        for (_, p) in r { p.1.resume(throwing: error) }
+        for (_, p) in w { p.1.resume(throwing: error) }
+        for (_, p) in s { p.1.resume(throwing: error) }
+        for (_, p) in n { p.1.resume(throwing: error) }
+    }
+}
+
+extension DashLink: CBCentralManagerDelegate {
+    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        MainActor.assumeIsolated {
+            log.add("Bluetooth state \(central.state.rawValue)")
+            guard central.state == .poweredOn else {
+                // Connections are gone; iOS may not report them one by one.
+                endSession(LinkError.failed("Bluetooth unavailable"))
+                switch central.state {
+                case .unauthorized: status = "Bluetooth permission denied: allow it in Settings"
+                case .poweredOff: status = "Bluetooth is off"
+                default: status = "Bluetooth unavailable"
+                }
+                return
+            }
+            guard let p = peripheral else {
+                reconnectSaved()
+                return
+            }
+            // Restored by iOS, or back after Bluetooth was off.
+            if p.state == .connected {
+                p.delegate = self
+                log.add("already connected: setting up again")
+                beginDiscovery(p)
+            } else {
+                // Fetched again by identifier: a peripheral object from before
+                // a Bluetooth reset may be stale.
+                reconnectSaved()
+            }
+        }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
+        MainActor.assumeIsolated {
+            let restored = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+            log.add("restored by iOS with \(restored.count) peripheral(s)")
+            // Picked up in centralManagerDidUpdateState, which follows. Only
+            // this slot's dash: a connection to the other is dropped when it
+            // reports in (didConnect, "no longer chosen").
+            if let p = restored.first(where: { $0.identifier.uuidString == savedDash }) {
+                peripheral = p
+                p.delegate = self
+            }
+        }
+    }
+
+    nonisolated func centralManager(
+        _ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+        advertisementData: [String: Any], rssi RSSI: NSNumber
+    ) {
+        MainActor.assumeIsolated {
+            let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+            let entry = Found(
+                peripheral: peripheral,
+                name: peripheral.name ?? advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? "?",
+                rssi: RSSI.intValue,
+                isDash: services.contains(Rust.uuid(RS_UUID_SECURITY_SERVICE)))
+            if let i = found.firstIndex(where: { $0.id == entry.id }) {
+                found[i] = entry
+            } else {
+                found.append(entry)
+            }
+            found.sort { ($0.isDash ? 1 : 0, $0.rssi) > ($1.isDash ? 1 : 0, $1.rssi) }
+        }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        MainActor.assumeIsolated {
+            guard isCurrent(peripheral) else {
+                log.add("connected to a dash no longer chosen; dropping it")
+                central.cancelPeripheralConnection(peripheral)
+                return
+            }
+            if self.peripheral !== peripheral {
+                log.add("dash reported through another object; adopting it")
+                self.peripheral?.delegate = nil
+                self.peripheral = peripheral
+                peripheral.delegate = self
+            }
+            log.add("connected; write limit \(peripheral.maximumWriteValueLength(for: .withResponse)) bytes")
+            beginDiscovery(peripheral)
+        }
+    }
+
+    /// Start over on a connected dash: fresh per-connection state, then
+    /// service discovery, which starts the session when it completes.
+    private func beginDiscovery(_ p: CBPeripheral) {
+        endSession(LinkError.failed("setting up again"))
+        characteristics.removeAll()
+        servicesLeft = 0
+        status = "Discovering services…"
+        p.discoverServices(nil)
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        MainActor.assumeIsolated {
+            log.add("connect failed: \(error?.localizedDescription ?? "?")")
+            guard isCurrent(peripheral) else { return }
+            status = "Connect failed; retrying"
+            central.connect(peripheral)
+        }
+    }
+
+    nonisolated func centralManager(
+        _ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?
+    ) {
+        MainActor.assumeIsolated {
+            log.add("disconnected: \(error?.localizedDescription ?? "by request")")
+            guard isCurrent(peripheral) else { return }
+            endSession(LinkError.failed("disconnected"))
+            status = "Disconnected; waiting for the dash"
+            // Pending until the dash is back in range.
+            central.connect(peripheral)
+        }
+    }
+}
+
+extension DashLink: CBPeripheralDelegate {
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        MainActor.assumeIsolated {
+            guard isCurrent(peripheral) else { return }
+            let services = peripheral.services ?? []
+            if let error {
+                log.add("service discovery failed: \(error.localizedDescription)")
+            }
+            guard error == nil, !services.isEmpty else {
+                status = "No services found; retrying"
+                retryLater()
+                return
+            }
+            log.add("services: \(services.map(\.uuid.uuidString).joined(separator: ", "))")
+            servicesLeft = services.count
+            for s in services { peripheral.discoverCharacteristics(nil, for: s) }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        MainActor.assumeIsolated {
+            guard isCurrent(peripheral) else { return }
+            if let error {
+                log.add("characteristics of \(service.uuid) failed: \(error.localizedDescription)")
+            }
+            for c in service.characteristics ?? [] { characteristics[c.uuid] = c }
+            servicesLeft -= 1
+            guard servicesLeft == 0 else { return }
+            log.add("\(characteristics.count) characteristics")
+            startSession()
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
+        MainActor.assumeIsolated {
+            guard isCurrent(peripheral) else { return }
+            if let p = reads.removeValue(forKey: c.uuid) {
+                if let error { p.1.resume(throwing: error) } else { p.1.resume(returning: c.value ?? Data()) }
+                return
+            }
+            guard let value = c.value else { return }
+            if c.uuid == Rust.uuid(RS_UUID_FUNCTION_SOURCE) {
+                let function = Rust.with(value) { roadsnitch_function($0, $1) }
+                log.add("press \(value.hex) → function \(function)")
+                if ready { onFunction?(function) }
+                return
+            }
+            if let w = waiters.removeValue(forKey: c.uuid) {
+                log.add("← \(value.hex)")
+                w.1.resume(returning: value)
+                return
+            }
+            var queued = inbox[c.uuid, default: []]
+            queued.append(value)
+            if queued.count > Self.inboxLimit {
+                log.add("  dropping unclaimed notification \(queued.removeFirst().hex)")
+            }
+            inbox[c.uuid] = queued
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
+        MainActor.assumeIsolated {
+            guard isCurrent(peripheral) else { return }
+            guard let p = writes.removeValue(forKey: c.uuid) else { return }
+            if let error { p.1.resume(throwing: error) } else { p.1.resume() }
+        }
+    }
+
+    nonisolated func peripheral(
+        _ peripheral: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?
+    ) {
+        MainActor.assumeIsolated {
+            guard isCurrent(peripheral) else { return }
+            guard let p = subscriptions.removeValue(forKey: c.uuid) else { return }
+            if let error { p.1.resume(throwing: error) } else { p.1.resume() }
+        }
+    }
+}

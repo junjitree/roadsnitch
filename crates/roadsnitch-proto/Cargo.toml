@@ -1,0 +1,14 @@
+[package]
+name = "roadsnitch-proto"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+aes = "0.9.4"
+crc = { version = "3.4.0", default-features = false }
+ecb = { version = "0.2.1", features = ["alloc"] }
+rsa = { version = "0.10.0", default-features = false, features = ["hazmat"] }
+
+[dev-dependencies]
+rand = "0.10.5"

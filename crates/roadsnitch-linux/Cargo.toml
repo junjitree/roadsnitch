@@ -1,0 +1,14 @@
+[package]
+name = "roadsnitch-linux"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+bluer = { version = "0.17.4", features = ["bluetoothd"] }
+futures = "0.3.34"
+rand = "0.10.5"
+roadsnitch-ams = { version = "0.1.0", path = "../roadsnitch-ams" }
+roadsnitch-features = { version = "0.1.0", path = "../roadsnitch-features" }
+roadsnitch-proto = { version = "0.1.0", path = "../roadsnitch-proto" }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "time", "signal", "io-std", "io-util", "net", "sync"] }

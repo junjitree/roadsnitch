@@ -1,0 +1,189 @@
+# 07 — iPhone app
+
+Decided: the bridge is an iPhone app talking to the TFT directly, like the
+official app. The ESP32 box is deferred (see the backlog); it may come later as
+an add-on.
+
+Order: Spotify on the dash first, then Apple Music, then navigation.
+
+Limits of this route, accepted: an iOS app cannot see other apps' now-playing or
+notifications, so only players with their own SDK work (Spotify, Apple Music via
+MusicKit / `MPMusicPlayerController`); no notifications or caller names.
+
+## Music
+
+- Spotify through Spotify's iOS SDK (App Remote): now-playing for the dash,
+  play/pause and next track from handlebar presses (the music page's mapping; no
+  press reaches previous track, see the backlog). Needs a Spotify developer app
+  (client ID, redirect URI).
+- Known risk: Spotify's SDK README asks apps to disconnect App Remote when they
+  go to the background, and says music must be playing when connecting or iOS
+  suspends Spotify. So a handlebar press after Spotify has been idle, or while
+  our app is backgrounded, may do nothing until the phone is taken out. Untested
+  whether a backgrounded app (kept awake by the dash link) can hold the
+  connection anyway; that is the key test once the dash link is in the app. The
+  official app likely has the same weakness.
+- Built: `SpotifyController` (now-playing, previous / play-pause / next).
+  Authorizes through `SPTSessionManager` (PKCE, no server) and keeps the session
+  with its refresh token in the Keychain, so a background relaunch by the dash
+  can renew access and reconnect without the phone in hand. A press while
+  disconnected reconnects first, then runs (only the latest such press, and none
+  if Spotify gives no answer). On the phone 2026-12-19: authorizing,
+  now-playing, the app's playback buttons, and reconnecting after a force-quit
+  of roadsnitch without authorizing again (the Keychain session, renewed in the
+  background) all work. Limit, seen in the live log: App Remote connects only to
+  a Spotify session that our app opened through Connect Spotify; once Spotify is
+  swiped away or ended by iOS, every connect fails at once until Connect Spotify
+  is tapped again. Answered by a Web API fallback (`SpotifyWebAPI`, needs
+  Premium and a network): when App Remote is not connected, presses go through
+  Spotify's servers and now-playing is polled. Verified 2026-12-19 with Spotify
+  reopened by hand: play/pause worked, about 0.25 s from press to sent. Polling
+  only runs while iOS lets the app run, so with the phone locked a track change
+  Spotify makes on its own reaches the dash at the next press or wake, not at
+  once (unverified at the bike). Pausing: iOS suspends a paused Spotify in the
+  background within seconds (the Web API listed no devices about 7 s after a
+  pause; with App Remote connected, Spotify cut the link about 30 s after a
+  pause, app on screen). Neither App Remote nor the Web API can wake it.
+
+  Order of routes for a press (`SpotifyController.perform`): App Remote if
+  connected; iOS (`viaSystem`, local) if iOS reports no network, or if Spotify
+  was seen with a player within `runningWindow`; else the Web API. Through iOS
+  the press reaches Spotify about 10 ms after it is made (log 2026-12-19, every
+  press), against about 125 ms to send over the Web API plus Spotify's relay to
+  the phone; it also resumes after a pause without the Web API's "not running"
+  and the switch to Spotify it caused. Now-playing is read back from the Web API
+  1 and 3 s after (`runningReadDelays`). Two routes start a Spotify that is not
+  running, for a press that the Web API finds so
+  (`SpotifyController.webCommand`):
+  - App on screen (`openAndPlay`): the Connect handoff, Spotify app only
+    (`.clientOnly`), which opens Spotify and returns to the app, plus a Web API
+    play on the phone once Spotify's servers list it. Verified 2026-12-19 with
+    Spotify closed by hand and after a 32 s pause: listed after about 1 s,
+    playing about 2 s after the press, back in the app; the Web API play is what
+    started the music, the handoff reported nothing back. Spotify flashes its
+    handoff screen (an X) on the way.
+  - In the background, as dash presses arrive (`viaSystem`): the command goes
+    through iOS's private MediaRemote framework, as the lock screen's buttons do
+    (`MediaRemote`); iOS wakes or relaunches Spotify. When Spotify is not
+    running, play/pause is sent as play, not a toggle: a second press while
+    Spotify starts must not undo the first, and iOS will not say what plays (it
+    answered "not playing" while Spotify played), so the app cannot choose; a
+    pause in the seconds after iOS restarted Spotify, before its servers list
+    it, does nothing. With no network (any failure to reach Spotify's servers,
+    token renewal included), play/pause is sent as iOS's toggle, since Spotify
+    may be playing; unverified on the phone. Verified from the app on screen
+    (Spotify suspended, and closed); not verified from the background with the
+    phone locked. Caveat: iOS sends it to the app that played last; when iOS has
+    lost track of Spotify (both apps closed), play starts Apple Music. iOS does
+    not tell the app which app that is
+    (`MRMediaRemoteGetNowPlayingApplicationDisplayID` answered "none" right
+    after Spotify paused), so this cannot be checked first.
+
+  Tried and dropped: resuming on the phone by device ID alone (only helps in the
+  seconds before suspension); App Remote's `authorizeAndPlayURI` (plays, but its
+  login step ends in Spotify's web login page in the browser); opening Spotify
+  by its `spotify:` link (works, but leaves the rider in Spotify). Private API:
+  fine sideloaded, never on the App Store. Setup:
+  1. Spotify developer dashboard: create an app with redirect URI
+     `roadsnitch://spotify-callback`, iOS SDK enabled, and the bundle ID the app
+     shows on screen: iloader appends the free account's team ID, giving
+     `com.junjitree.roadsnitch.<TEAMID>` for the user's Apple ID.
+  2. Set the repository variable `SPOTIFY_CLIENT_ID` (not a secret; client IDs
+     ship inside apps) and run the iOS workflow.
+
+- Our own app stays reachable while locked: Core Bluetooth's `bluetooth-central`
+  background mode wakes it on dash notifications, and state restoration
+  relaunches it after iOS ends it (not after the rider swipes it away).
+- Apple Music afterwards, through Apple's own framework.
+
+## Dash link
+
+Works on the bike (field test, 2026-12-19; `DashLink.swift`, Rust via
+`crates/roadsnitch-ios`): pick the dash, pair during the dash's "PROCEEDING"
+window after a pairing reset, claim the buttons, put up the music screen and
+redraw it on Spotify changes. Verified with the phone locked: play/pause, next,
+volume (up/down, through `SystemVolume`), and reconnecting by itself after an
+ignition cycle, about 4 s from connect to the screen. The saved key survived
+reinstalling the app. Titles in Japanese render. The rider switches the dash to
+the app's screen with a long press; with the engine off the dash's own battery
+warning covers it first. Presses as the music page in `docs/protocol.md`: Back =
+play/pause, Select = next, Previous/Next (up/down) = volume. The session key is
+kept in the Keychain, readable after first unlock. Every GATT exchange goes to
+an on-screen log, shareable from the phone.
+
+Still open from the bike:
+
+- Whether iOS bonded at the link layer; the app does not log it.
+- Whether the dash's title keeps up when a track changes on its own with the
+  phone locked (see the auto-handoff entry in the backlog).
+
+## Live log
+
+The app also streams its log lines over Tailscale (`LogUplink.swift`) to the
+address in the `ROADSNITCH_LOG_SINK` repository variable, set at build time;
+leave the variable unset to turn it off. The receiver, `tools/log-sink.py`, runs
+on a machine on the tailnet, for example as a systemd user service that starts
+on boot. Lines sent while the receiver is down are lost; the on-screen log keeps
+them.
+
+The variable may list several addresses, comma-separated, tried in order with a
+short connect timeout, e.g. `100.64.0.1:8766,192.168.1.10:8766`: the receiver's
+Tailscale address, then its home-network one. The second is for home, when
+SideStore's WireGuard tunnel is on: iOS runs one VPN at a time, so Tailscale is
+off then, and the lines cross the home network unencrypted. Give the receiver
+the same addresses.
+
+## Navigation
+
+Turn-by-turn from Google's Navigation SDK for iOS. The Google Maps app itself
+shares guidance only with CarPlay/Android Auto, and CarPlay needs Apple-licensed
+hardware.
+
+### What it does
+
+- **Pick a destination** three ways:
+  - search with Google's Places API (autocomplete, text search);
+  - receive a place or directions link shared from the Google Maps app (share
+    sheet);
+  - favourites imported once from a Google Takeout export of saved places.
+- **Navigate** with the Navigation SDK; read the turn-by-turn data feed
+  (`GMSNavigatorListener` `didChangeNavInfo`, `GMSNavigationNavInfo` /
+  `GMSNavigationStepInfo`: maneuver, distances, road name, lanes, roundabout
+  exit, ETA).
+- **Map each step onto dash screens**: pick the TFT's built-in arrow / lane
+  icon, text within its 30-byte limit, nav colours (green).
+- **Get it to the dash** over the same link as music.
+
+### Built so far
+
+The dash side, without Google: `roadsnitch_features::navigation` draws The
+guidance screen (manoeuvre icon, distance, end and repeat buttons) and its
+"End?" confirmation, the main menu's navigation item opens it, and "No route"
+shows when nothing runs. The app's "Play a demo route" button plays a made-up
+route through it, for the fake dash and the bike. Next: the Navigation SDK as
+the source, feeding the same `DashLink.showRoute`.
+
+## Before starting
+
+- Bike link code, decided: `roadsnitch-proto` stays the one implementation and
+  is linked into the app as a Rust static library (`crates/roadsnitch-ios`,
+  device only), behind a small hand-written C interface (no UniFFI). Swift does
+  the UI, Core Bluetooth and Spotify. `roadsnitch-proto` already builds for
+  `aarch64-apple-ios` from Linux; linking into an app is unverified.
+- CI builds: the repo is private, so GitHub's macOS runner minutes are limited
+  on a free plan; check the current allowance.
+- Build and install without paying Apple, in use: build on GitHub's macOS
+  runners (no Mac needed), install over USB from the T14 with iloader ("Import
+  IPA") on a free Apple ID, and repeat that weekly before the 7-day signature
+  runs out. Installed this way 2026-12-19. SideStore now connects over WireGuard
+  and signs in (see the backlog), so refreshing may not need the cable for much
+  longer. Fallback: a paid developer account (99 USD/year), with this iPhone
+  registered on it (signature valid a year).
+- Read the Navigation SDK and Places API terms: that displaying guidance on a
+  third-party display is allowed, and current free allowances (billing is per
+  destination; 2025 announcement said 1,000/month free; Places priced per SKU).
+- Check what a shared Google Maps directions link contains (stops expected;
+  dragged route shape probably not).
+- Not verified: whether Google Maps' lock-screen Live Activity reaches
+  accessories via ANCS. If it did, it would be a no-app fallback; testable from
+  the T14 like the AMS desk test.

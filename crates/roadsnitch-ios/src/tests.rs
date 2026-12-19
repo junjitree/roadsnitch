@@ -1,0 +1,306 @@
+use std::collections::HashMap;
+use std::ffi::CString;
+
+use super::*;
+
+const HEADER: &str = include_str!("../../../ios/Roadsnitch/roadsnitch.h");
+
+/// `NAME = value,` lines from the header's enums.
+fn header_values() -> HashMap<String, i64> {
+    HEADER
+        .lines()
+        .filter_map(|line| {
+            let (name, value) = line.trim().trim_end_matches(',').split_once(" = ")?;
+            Some((name.to_string(), value.parse().ok()?))
+        })
+        .collect()
+}
+
+fn take(bytes: RsBytes) -> Vec<u8> {
+    let out = if bytes.ptr.is_null() {
+        Vec::new()
+    } else {
+        // SAFETY: a live buffer from this library.
+        unsafe { core::slice::from_raw_parts(bytes.ptr, bytes.len) }.to_vec()
+    };
+    // SAFETY: freed once, here.
+    unsafe { roadsnitch_bytes_free(bytes) };
+    out
+}
+
+fn take_list(list: RsBytesList) -> Vec<Vec<u8>> {
+    // SAFETY: a live list from this library.
+    let items = unsafe { core::slice::from_raw_parts(list.items, list.len) };
+    let out = items
+        .iter()
+        .map(|b| {
+            if b.ptr.is_null() {
+                Vec::new()
+            } else {
+                // SAFETY: a live buffer inside the list.
+                unsafe { core::slice::from_raw_parts(b.ptr, b.len) }.to_vec()
+            }
+        })
+        .collect();
+    // SAFETY: freed once, here, with its items.
+    unsafe { roadsnitch_bytes_list_free(list) };
+    out
+}
+
+#[test]
+fn version_is_a_c_string() {
+    // SAFETY: roadsnitch_version returns a static NUL-terminated string.
+    let version = unsafe { CStr::from_ptr(roadsnitch_version()) };
+    assert_eq!(version.to_str(), Ok(env!("CARGO_PKG_VERSION")));
+}
+
+#[test]
+fn header_numbers_match_rust() {
+    let values = header_values();
+    let mut checked = 0;
+    for (i, (name, _)) in UUIDS.iter().enumerate() {
+        assert_eq!(values.get(*name), Some(&(i as i64)), "{name}");
+        checked += 1;
+    }
+    for (i, (name, _)) in PRESSES.iter().enumerate() {
+        assert_eq!(values.get(*name), Some(&(i as i64)), "{name}");
+        checked += 1;
+    }
+    for (i, name) in MANEUVERS.iter().enumerate() {
+        assert_eq!(values.get(*name), Some(&(i as i64)), "{name}");
+        checked += 1;
+    }
+    for (i, (name, _)) in SIDES.iter().enumerate() {
+        assert_eq!(values.get(*name), Some(&(i as i64)), "{name}");
+        checked += 1;
+    }
+    for (name, function) in FUNCTIONS {
+        assert_eq!(values.get(name), Some(&i64::from(function as u8)), "{name}");
+        checked += 1;
+    }
+    // Every numbered header value is one of the above, so none is left
+    // unchecked.
+    assert_eq!(checked, values.len());
+}
+
+#[test]
+fn uuids_are_big_endian() {
+    let mut out = [0u8; 16];
+    // SAFETY: `out` holds 16 bytes.
+    assert!(unsafe { roadsnitch_uuid(0, out.as_mut_ptr()) });
+    assert_eq!(u128::from_be_bytes(out), gatt::security::SERVICE);
+    // SAFETY: as above.
+    assert!(!unsafe { roadsnitch_uuid(UUIDS.len() as u32, out.as_mut_ptr()) });
+}
+
+#[test]
+fn assignments_match_proto() {
+    assert_eq!(
+        take_list(roadsnitch_assignment_writes(true)),
+        assignment::setup_writes(true)
+    );
+    assert_eq!(take(roadsnitch_assignment_end()), assignment::END);
+    let accepted = [0x01, 0x01, 0x00, 0x01];
+    let refused = [0x01, 0x01, 0x00, 0x02, 0x03];
+    // SAFETY: the arrays are valid for their lengths.
+    unsafe {
+        assert_eq!(roadsnitch_assignment_result(accepted.as_ptr(), 4), 1);
+        assert_eq!(roadsnitch_assignment_result(refused.as_ptr(), 5), 0);
+        assert_eq!(roadsnitch_assignment_result(ptr::null(), 0), -1);
+    }
+}
+
+#[test]
+fn validation_matches_proto() {
+    let key = [7u8; 16];
+    // SAFETY: `key` holds 16 bytes.
+    let request = take(unsafe { roadsnitch_validation_request(key.as_ptr()) });
+    assert_eq!(request, SessionKey(key).validation_request());
+
+    let mut increment = 0;
+    let mut error = RsBytes::EMPTY;
+    let bad = [0x09];
+    // SAFETY: valid buffers and out-pointers.
+    let ok = unsafe {
+        roadsnitch_validation_result(key.as_ptr(), bad.as_ptr(), 1, &mut increment, &mut error)
+    };
+    assert!(!ok);
+    assert!(!take(error).is_empty(), "a failure is described");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "RSA key generation is too slow under Miri")]
+fn key_exchange_request_and_rejection() {
+    let mut error = RsBytes::EMPTY;
+    // SAFETY: `error` is a valid out-pointer.
+    let kx = unsafe { roadsnitch_kx_new(&mut error) };
+    assert!(!kx.is_null());
+    // SAFETY: `kx` is live until freed below.
+    let request = take(unsafe { roadsnitch_kx_request(kx) });
+    assert_eq!(request.len(), 1 + security::RSA_BITS / 8);
+    assert_eq!(request[0], 0x02);
+
+    let rejected = [0x05];
+    let mut key = [0u8; 16];
+    // SAFETY: live `kx`, valid buffers and out-pointers.
+    let ok = unsafe {
+        roadsnitch_kx_session_key(kx, rejected.as_ptr(), 1, key.as_mut_ptr(), &mut error)
+    };
+    assert!(!ok);
+    assert!(!take(error).is_empty(), "a failure is described");
+    // SAFETY: freed once.
+    unsafe { roadsnitch_kx_free(kx) };
+}
+
+#[test]
+fn screens_match_features() {
+    let screens = roadsnitch_screens_new();
+    let (app, title, artist) = (
+        CString::new("Spotify").unwrap(),
+        CString::new("roadsnitch test").unwrap(),
+        CString::new("press a button").unwrap(),
+    );
+    // SAFETY: live `screens`, NUL-terminated strings.
+    unsafe {
+        roadsnitch_screens_set_track(screens, app.as_ptr(), title.as_ptr(), artist.as_ptr(), true);
+    }
+    let track = Track {
+        app: "Spotify".into(),
+        title: "roadsnitch test".into(),
+        artist: "press a button".into(),
+        playing: true,
+    };
+    let mut ids = ScreenIds::new();
+    // SAFETY: live `screens`.
+    let setup = take_list(unsafe { roadsnitch_screens_setup_writes(screens, 0x07, false) });
+    assert_eq!(setup, music::setup_writes(&mut ids, &track, 0x07, false));
+    // The redraw continues the request IDs.
+    // SAFETY: live `screens`.
+    let redraw = take(unsafe { roadsnitch_screens_write(screens) });
+    assert_eq!(redraw, music::screen(&track).encode(ids.take()));
+    // SAFETY: freed once.
+    unsafe { roadsnitch_screens_free(screens) };
+}
+
+#[test]
+fn presses_and_receipts() {
+    let select = [0x04];
+    // SAFETY: valid buffer.
+    let function = unsafe { roadsnitch_function(select.as_ptr(), 1) };
+    assert_eq!(function, 4);
+
+    let screens = roadsnitch_screens_new();
+    let mut redraw = true;
+    // SAFETY: live `screens`, valid out-pointer.
+    let press = unsafe { roadsnitch_screens_press(screens, function, &mut redraw) };
+    assert_eq!(press, press_code(Command::Music(Press::NextTrack)));
+    assert!(!redraw);
+    // SAFETY: as above.
+    unsafe {
+        assert_eq!(
+            roadsnitch_screens_press(screens, 9, &mut redraw),
+            -1,
+            "mode switch is no press"
+        );
+        assert_eq!(roadsnitch_screens_press(screens, -1, &mut redraw), -1);
+        assert!(!redraw);
+        // Menu leaves the music page: nothing to run, the page to redraw.
+        assert_eq!(roadsnitch_screens_press(screens, 8, &mut redraw), -1);
+        assert!(redraw);
+        // On the menu, Back plays nothing.
+        assert_eq!(roadsnitch_screens_press(screens, 3, &mut redraw), -1);
+        assert!(!redraw);
+        roadsnitch_screens_free(screens);
+    }
+
+    let receipt = [0x01, 0x05, 0x01];
+    let (mut id, mut status) = (0, 0);
+    // SAFETY: valid buffer and out-pointers.
+    assert!(unsafe { roadsnitch_receipt(receipt.as_ptr(), 3, &mut id, &mut status) });
+    assert_eq!((id, status), (5, 1));
+}
+
+#[test]
+fn every_maneuver_code_is_read() {
+    let right = 2;
+    let all: Vec<_> = (0..MANEUVERS.len() as i32)
+        .map(|kind| maneuver(kind, right, 3))
+        .collect();
+    assert!(all.iter().all(Option::is_some), "{all:?}");
+    for (i, a) in all.iter().enumerate() {
+        assert!(!all[..i].contains(a), "{a:?} read from two codes");
+    }
+    assert_eq!(maneuver(4, 0, 0), None, "a turn needs a side");
+    assert_eq!(maneuver(12, 0, 0), Some(Maneuver::Arrive(None)));
+    assert_eq!(
+        maneuver(10, 1, 0),
+        Some(Maneuver::Roundabout {
+            side: Side::Left,
+            exit: None
+        })
+    );
+    assert_eq!(maneuver(MANEUVERS.len() as i32, right, 0), None);
+    assert_eq!(maneuver(-1, right, 0), None);
+    assert_eq!(maneuver(4, 3, 0), None);
+}
+
+#[test]
+fn route_through_the_c_interface() {
+    let screens = roadsnitch_screens_new();
+    let road = CString::new("Main St").unwrap();
+    let mut redraw = false;
+    let guidance = Guidance {
+        maneuver: Maneuver::Turn(Side::Left),
+        distance_m: 120,
+        road: "Main St".into(),
+    };
+    // SAFETY: live `screens`, NUL-terminated road, valid out-pointer.
+    unsafe {
+        assert!(!roadsnitch_screens_set_route(
+            screens,
+            4,
+            0,
+            0,
+            120,
+            road.as_ptr()
+        ));
+        assert!(roadsnitch_screens_set_route(
+            screens,
+            4,
+            1,
+            0,
+            120,
+            road.as_ptr()
+        ));
+        // Menu, down to navigation, open it.
+        for f in [8, 2, 4] {
+            assert_eq!(roadsnitch_screens_press(screens, f, &mut redraw), -1);
+            assert!(redraw);
+        }
+        let shown = take(roadsnitch_screens_write(screens));
+        assert_eq!(shown[2..], navigation::screen(&guidance, 0)[2..]);
+        let code = |c| press_code(c);
+        assert_eq!(
+            roadsnitch_screens_press(screens, 4, &mut redraw),
+            code(Command::Navigation(navigation::Press::Repeat))
+        );
+        assert!(!redraw);
+        assert_eq!(
+            roadsnitch_screens_press(screens, 1, &mut redraw),
+            code(Command::Music(Press::VolumeUp)),
+            "volume is the same command on every page"
+        );
+        // Back asks, select confirms.
+        assert_eq!(roadsnitch_screens_press(screens, 3, &mut redraw), -1);
+        assert!(redraw);
+        assert_eq!(
+            roadsnitch_screens_press(screens, 4, &mut redraw),
+            code(Command::Navigation(navigation::Press::End))
+        );
+        assert!(redraw);
+        roadsnitch_screens_clear_route(screens);
+        let shown = take(roadsnitch_screens_write(screens));
+        assert_eq!(shown[2..], navigation::idle_screen(0)[2..]);
+        roadsnitch_screens_free(screens);
+    }
+}

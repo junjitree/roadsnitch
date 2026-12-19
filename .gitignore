@@ -1,0 +1,14 @@
+# Third-party app packages and anything derived from them stay local.
+/apk/
+/decompiled/
+*.apk
+*.apks
+*.xapk
+
+# Rust build output
+/target/
+/ios/Roadsnitch.xcodeproj/
+/ios/Roadsnitch/Info.plist
+/ios/build/
+/ios/Payload/
+/ios/Roadsnitch.ipa
