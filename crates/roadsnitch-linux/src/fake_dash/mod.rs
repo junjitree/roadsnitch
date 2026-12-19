@@ -29,7 +29,7 @@ use tokio::sync::{Mutex, mpsc};
 
 use self::state::Dash;
 use self::web::Event;
-use crate::{Result, keystore};
+use crate::{Result, keystore, pairing};
 
 /// What the app sees in a scan. Not the bike's name: the app finds a dash
 /// by the advertised security service, and the scan list shows this
@@ -309,6 +309,12 @@ pub async fn run(listen: SocketAddr) -> Result<()> {
     let session = bluer::Session::new().await?;
     let adapter = session.default_adapter().await?;
     adapter.set_powered(true).await?;
+    // BlueZ itself reads the phone's services on connect; iOS answers that
+    // with a pairing request, and without an agent BlueZ refuses it and
+    // drops the link a few seconds later, before the app gets anywhere.
+    let was_pairable = adapter.is_pairable().await?;
+    adapter.set_pairable(true).await?;
+    let _agent = session.register_agent(pairing::agent()).await?;
 
     let key_path = keystore::fake_dash_path()?;
     let key = keystore::load_from(&key_path)?;
@@ -350,6 +356,10 @@ pub async fn run(listen: SocketAddr) -> Result<()> {
             },
             _ = tokio::signal::ctrl_c() => break,
         }
+    }
+    // Leave the adapter as open as we found it.
+    if !was_pairable {
+        adapter.set_pairable(false).await?;
     }
     Ok(())
 }
