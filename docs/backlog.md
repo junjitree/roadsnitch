@@ -92,7 +92,7 @@
   from an attempt the watchdog gave up on, arriving while a newer one is in
   flight, is still taken as the newer one's); whether a jetsam-killed app is
   relaunched in time by state restoration.
-- **SideStore installs over WireGuard; refresh by itself still unseen.**
+- **SideStore: a LAN loopback at home, WireGuard away; 7-day refresh unseen.**
   SideStore 0.7.0-alpha (iloader's "SideStore (Stable)", iOS 27.2), 2026-12-20.
   LocalDevVPN, the VPN its docs ask for, was pulled from the App Store around
   2026-12-10 (its README), so the WireGuard route is the only one on a free
@@ -112,18 +112,26 @@
   `<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>`
   instead of the synced `10.12.6;16G29`.
 
-  RoadSnitch then installed through SideStore's My Apps → +. After switching to
-  Tailscale and back the phone was unreachable again; what brought it back was
-  force-quitting SideStore, Start EMProxy, then toggling the VPN from iOS
-  Settings without leaving SideStore. EMProxy seems to stop while SideStore is
-  in the background (a guess from that). Not yet seen: a 7-day refresh done this
-  way. While WireGuard is on, Tailscale is off (one VPN at a time). The live
-  log's fallback to the receiver's home-network address does not help yet: on
-  the rider's network the Wi-Fi cannot open connections to the wired machines,
-  though they reach it; changing that is the rider's call on their own router.
-  iloader notes: the default anisette server (`mac-ani.jkcoxson.com`) returned
-  502, "iloader" (`ani.iloader.app`) worked; the first USB cable was
-  charge-only.
+  RoadSnitch then installed through SideStore's My Apps → +. EMProxy seems to
+  stop while SideStore is in the background (a guess from having to force-quit
+  SideStore, Start EMProxy and toggle the VPN before every refresh), so that
+  route is now only the fallback away from home.
+
+  At home (2026-12-20) refreshes go without any VPN on the phone, after Lan
+  Tian's "Using SideStore without StosVPN across your LAN": the router has a
+  static route for `10.7.0.1/32` to a Linux host on the wired network, and that
+  host swaps source and destination of each packet to `10.7.0.1` and sends it
+  back, so the phone reaches its own device services. One nftables rule in a
+  `filter` chain at priority `raw`
+  (`ip daddr 10.7.0.1 ip daddr set ip saddr ip saddr set 10.7.0.1 notrack`; the
+  write-up's `nat` chain at -350 is refused on the host's kernel), with
+  `ip_forward` on and ICMP redirects off. Seen working across VLANs: from
+  another machine on the Wi-Fi, ping and TCP to `10.7.0.1` come back from
+  `10.7.0.1`; then SideStore's Health Check and refresh worked with WireGuard
+  off and Tailscale on. Not yet seen: a 7-day refresh. Remove the route and the
+  host rule when sideloading is no longer needed. iloader notes: the default
+  anisette server (`mac-ani.jkcoxson.com`) returned 502, "iloader"
+  (`ani.iloader.app`) worked; the first USB cable was charge-only.
 
 - **Main menu unverified at the bike.** Built like the official app's
   (`roadsnitch_features::pages`): music and navigation, up/down move, short
@@ -207,4 +215,6 @@
   permit from the home Wi-Fi to the log receiver's home-network address, TCP
   8766, above the rule that otherwise blocks Wi-Fi devices from the wired
   machines (2026-12-20). Delete it once development no longer needs it; the app
-  then falls back to Tailscale only, as before.
+  then falls back to Tailscale only, as before. With refreshes going through the
+  LAN loopback, Tailscale stays on at home, so the permit now matters only when
+  WireGuard is back on.
