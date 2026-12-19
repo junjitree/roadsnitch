@@ -141,18 +141,44 @@ hardware.
 
 ### What it does
 
-- **Pick a destination** three ways:
-  - search with Google's Places API (autocomplete, text search);
-  - receive a place or directions link shared from the Google Maps app (share
-    sheet);
-  - favourites imported once from a Google Takeout export of saved places.
-- **Navigate** with the Navigation SDK; read the turn-by-turn data feed
+As close to the Google Maps app as an app of our own can get:
+
+- **Pick a destination:**
+  - search with live suggestions and recent places, through MapKit's
+    `MKLocalSearchCompleter` / `MKLocalSearch` (free; Google's Places API would
+    be a second billed product);
+  - favourites kept in RoadSnitch (home, work, starred places);
+  - a place or directions link shared from the Google Maps app (share sheet),
+    which also covers Google's saved places, since no API reads them.
+- **Preview** the route: time, distance, alternatives, then Start.
+- **Navigate** with the Navigation SDK: Google's routing, traffic and rerouting;
+  voice prompts; guidance with the phone locked. Read the turn-by-turn data feed
   (`GMSNavigatorListener` `didChangeNavInfo`, `GMSNavigationNavInfo` /
   `GMSNavigationStepInfo`: maneuver, distances, road name, lanes, roundabout
   exit, ETA).
 - **Map each step onto dash screens**: pick the TFT's built-in arrow / lane
   icon, text within its 30-byte limit, nav colours (green).
-- **Get it to the dash** over the same link as music.
+- **Get it to the dash** over the same link as music, switching the dash to
+  navigation when a route starts.
+
+### Google key and cost
+
+Decided 2026-12-20:
+
+- **Each user brings their own API key**, pasted once into the app's settings
+  and kept in the Keychain. No key is built into the app: the IPA is a public
+  release, and a key inside it can be read out in a minute and used with any
+  bundle ID claimed, so nothing would limit what it ran up.
+- The key needs a Google Cloud project with billing, the "Navigation SDK" and
+  "Maps SDK for iOS" APIs, and should be restricted to those two and to the
+  app's bundle ID.
+- Pricing, from Google's pricing page (2026-12-20): Navigation Request is billed
+  per destination set, 1,000 a month free, then $25 per 1,000; starting guidance
+  and reroutes are not billed. Maps SDK map loads are free without a map ID.
+- The Navigation SDK's quotas cannot be lowered ("Adjustable: No" in the
+  console), so there is no hard cap on Google's side. The app counts
+  destinations and refuses past a daily limit the user sets, which guards
+  against our own bugs; a budget alert only emails.
 
 ### Built so far
 
@@ -181,9 +207,8 @@ the source, feeding the same `DashLink.showRoute`.
   `https://github.com/junjitree/roadsnitch/releases/latest/download/source.json`.
   Fallback: a paid developer account (99 USD/year), with this iPhone registered
   on it (signature valid a year).
-- Read the Navigation SDK and Places API terms: that displaying guidance on a
-  third-party display is allowed, and current free allowances (billing is per
-  destination; 2025 announcement said 1,000/month free; Places priced per SKU).
+- Read the Maps Platform terms: that displaying guidance on a third-party
+  display is allowed.
 - Check what a shared Google Maps directions link contains (stops expected;
   dragged route shape probably not).
 - Not verified: whether Google Maps' lock-screen Live Activity reaches
