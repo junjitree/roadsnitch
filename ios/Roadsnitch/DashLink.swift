@@ -21,8 +21,10 @@ final class DashLink: NSObject, ObservableObject {
     struct Found: Identifiable {
         let peripheral: CBPeripheral
         let name: String
-        let rssi: Int
-        /// Advertised the dash's security service.
+        /// Nil for a peripheral the phone is already connected to, which a
+        /// scan does not report.
+        let rssi: Int?
+        /// Offers the dash's security service.
         let isDash: Bool
         var id: UUID { peripheral.identifier }
     }
@@ -140,9 +142,15 @@ final class DashLink: NSObject, ObservableObject {
         guard central.state == .poweredOn else { return }
         found.removeAll()
         scanning = true
+        // iOS leaves peripherals it is already connected to out of a scan,
+        // e.g. a laptop running the fake dash that is also paired with the
+        // phone for something else; ask for those directly.
+        for p in central.retrieveConnectedPeripherals(withServices: [Rust.uuid(RS_UUID_SECURITY_SERVICE)]) {
+            found.append(Found(peripheral: p, name: p.name ?? "?", rssi: nil, isDash: true))
+        }
         // Unfiltered: the dash may not advertise its services.
         central.scanForPeripherals(withServices: nil)
-        log.add("scan started")
+        log.add("scan started, \(found.count) already connected")
     }
 
     func stopScan() {
@@ -686,7 +694,8 @@ extension DashLink: CBCentralManagerDelegate {
             } else {
                 found.append(entry)
             }
-            found.sort { ($0.isDash ? 1 : 0, $0.rssi) > ($1.isDash ? 1 : 0, $1.rssi) }
+            // Already connected sorts as nearest.
+            found.sort { ($0.isDash ? 1 : 0, $0.rssi ?? 0) > ($1.isDash ? 1 : 0, $1.rssi ?? 0) }
         }
     }
 

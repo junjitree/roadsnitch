@@ -72,7 +72,7 @@ struct ContentView: View {
                                     Text(found.name)
                                     if found.isDash { Text("DASH").font(.caption).bold() }
                                     Spacer()
-                                    Text("\(found.rssi) dBm").foregroundStyle(.secondary)
+                                    Text(found.rssi.map { "\($0) dBm" } ?? "connected").foregroundStyle(.secondary)
                                 }
                             }
                         }
