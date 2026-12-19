@@ -17,35 +17,58 @@
            padding: .5rem .8rem; font: inherit; cursor: pointer; }
   button:hover { background: #383838; } button:active { background: #4a4a4a; }
 
-  /* The TFT: the dash's own half on the left, the app's panel on the right. */
-  #tft { position: relative; aspect-ratio: 5 / 3; max-height: 60vh; background: #000;
-         border: 6px solid #222; border-radius: 1.2rem; display: grid;
-         grid-template-columns: 1fr 1.1fr; overflow: hidden; }
-  #own { display: grid; place-items: center; color: #555; font-size: 1.1rem; text-align: center; }
-  #own b { font-size: 3.5rem; color: #777; display: block; }
-  #indicators { position: absolute; top: .4rem; left: .6rem; display: flex; gap: .4rem; }
-  #indicators span { font-size: .75rem; background: #333; padding: .1rem .4rem; border-radius: .3rem; }
-  #panel { display: flex; flex-direction: column; min-width: 0; }
-  #panel.idle { display: grid; place-items: center; color: #555; text-align: center; padding: 1rem; }
-  .header { padding: .5rem .8rem; font-weight: 600; font-size: 1.2rem; white-space: nowrap;
-            overflow: hidden; text-overflow: ellipsis; min-height: 1.5rem; }
-  .body { flex: 1; position: relative; display: grid; min-height: 0; }
-  .live { grid-template-columns: 4.5rem 1fr 4.5rem; }
-  .action { display: flex; flex-direction: column; align-items: center; justify-content: center;
-            gap: .3rem; font-size: 1.4rem; }
-  .content { display: flex; flex-direction: column; align-items: center; justify-content: center;
-             gap: .4rem; padding: .5rem; min-width: 0; text-align: center; }
-  .line { font-size: 1.15rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .icon { font-size: 2.2rem; }
-  .unknown { font-size: .8rem; border: 1px dashed currentColor; padding: .2rem .4rem; border-radius: .3rem; }
-  .arrow { position: absolute; font-size: 1.3rem; }
-  .arrow.up { top: .3rem; left: 50%; translate: -50% 0; }
-  .arrow.down { bottom: .3rem; left: 50%; translate: -50% 0; }
-  .arrow.left { left: .5rem; top: 50%; translate: 0 -50%; }
-  .arrow.right { right: .5rem; top: 50%; translate: 0 -50%; }
-  .menu .content { padding: 2.2rem 2.5rem; }
-  #popup { position: absolute; left: 0; right: 0; bottom: 0; padding: .6rem 1rem;
-           display: flex; gap: .6rem; align-items: center; font-size: 1.1rem; }
+  /* The TFT, laid out like the bike's (from photos of a CBR650R): its own
+     gauges fill the screen, and the app gets a card right of the speed, above
+     the odometer. Positions are fractions of the screen. Popups run as a bar
+     across the bottom. */
+  #tft { position: relative; aspect-ratio: 1.75; max-height: 62vh; background: #000;
+         border: 10px solid #1a1a1a; border-radius: 1.2rem; overflow: hidden;
+         container-type: size; font-weight: 600; color: #ddd; }
+  #tft > * { position: absolute; }
+  #icons { left: 7%; top: 3%; display: flex; gap: 2cqw; font-size: 4cqh; color: #ccc; }
+  #clock { right: 4%; top: 3%; background: #c9d3e0; color: #111; padding: 0 1cqw;
+           border-radius: .3rem; font-size: 5cqh; }
+  #gearbox { left: 5%; top: 24%; width: 9%; height: 15%; background: #2bb04a; color: #fff;
+             display: grid; place-items: center; font-size: 10cqh; border-radius: .2rem; }
+  #fuel { left: 4%; top: 45%; width: 7%; height: 33%; background: #c9d3e0; color: #111;
+          border-radius: .2rem; font-size: 3.5cqh; display: flex; flex-direction: column;
+          justify-content: space-between; align-items: center; padding: .3cqh 0; box-sizing: border-box; }
+  #rev { left: 17%; top: 13%; width: 40%; aspect-ratio: 1; border: 4.5cqh solid #4a5263;
+         border-radius: 50%; border-left-color: transparent; border-bottom-color: transparent;
+         rotate: -100deg; box-sizing: border-box; }
+  #speed { left: 51%; top: 30%; width: 15%; text-align: center; font-size: 26cqh; line-height: 1; color: #fff; }
+  #speed small { display: block; font-size: 5cqh; }
+  #odo { left: 48%; top: 80%; width: 47%; height: 13%; background: #c9d3e0; color: #111;
+         display: flex; align-items: center; gap: 4cqw; padding: 0 2cqw; box-sizing: border-box;
+         border-radius: .2rem; font-size: 3.5cqh; }
+  #odo b { font-size: 8cqh; }
+
+  /* The app's card. */
+  #panel { left: 66%; top: 29%; width: 30%; height: 49%; display: flex; flex-direction: column;
+           min-width: 0; }
+  #panel.idle { display: grid; place-items: center; text-align: center; color: #555;
+                border: 1px dashed #333; font-size: 3cqh; font-weight: 400; padding: 1cqh; }
+  .header { text-align: center; font-size: 4.5cqh; padding: .4cqh 0; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; min-height: 5cqh; }
+  .body { flex: 1; position: relative; display: flex; flex-direction: column; min-height: 0; }
+  .content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+             gap: 1cqh; min-width: 0; min-height: 0; text-align: center; overflow: hidden; }
+  .live .content { margin: 0 4% 2%; }
+  .line { font-size: 4.5cqh; max-width: 94%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .icon { font-size: 18cqh; line-height: 1; }
+  .unknown { font-size: 3cqh; border: 1px dashed currentColor; padding: .2cqh .5cqw; border-radius: .3rem; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: 22%; margin: 0 4% 4%; }
+  .action { display: flex; align-items: center; justify-content: space-between; padding: 0 1cqw;
+            font-size: 4cqh; }
+  .action .main { flex: 1; text-align: center; font-size: 5cqh; }
+  .arrow { position: absolute; font-size: 3cqh; }
+  .arrow.up { top: .5cqh; left: 50%; translate: -50% 0; }
+  .arrow.down { bottom: .5cqh; left: 50%; translate: -50% 0; }
+  .arrow.left { left: .8cqw; top: 50%; translate: 0 -50%; }
+  .arrow.right { right: .8cqw; top: 50%; translate: 0 -50%; }
+  #popup { left: 0; right: 0; bottom: 0; padding: 1.5cqh 3cqw; display: flex; gap: 2cqw;
+           align-items: center; font-size: 7cqh; }
+  #popup .line { font-size: 7cqh; }
 
   /* The handlebar. */
   #bar { display: flex; gap: 2rem; align-items: center; flex-wrap: wrap; }
@@ -68,8 +91,13 @@
     <button id="reset" title="Like the dash's &quot;Reset Bluetooth pairing&quot;">Reset pairing</button>
   </div>
   <div id="tft">
-    <div id="indicators"></div>
-    <div id="own"><div><b>88</b>the dash's own screen</div></div>
+    <div id="icons"><span title="Bluetooth">ᛒ▯</span><span id="indicators"></span></div>
+    <div id="clock">12:00</div>
+    <div id="gearbox">N</div>
+    <div id="fuel"><span>F</span><span>⛽</span><span>E</span></div>
+    <div id="rev"></div>
+    <div id="speed">0<small>km/h</small></div>
+    <div id="odo"><span>TOTAL</span><b>0</b><span>km</span></div>
     <div id="panel" class="idle"></div>
     <div id="popup" hidden></div>
   </div>
@@ -157,11 +185,15 @@ function content(s, bg) {
   return add(c, icon(s.contentIcon, "icon"), line(s.line1), line(s.line2));
 }
 
-function action(a) {
+// One half of the live screen's button row: the small direction arrow sits
+// on the outer edge, the action's own icon in the middle.
+function action(a, side) {
   const box = el("div", "action");
   if (!a) return box;
   box.style.background = a.bg;
-  return add(box, icon(a.glyph, ""), icon(a.content, ""));
+  const arrow = icon(a.glyph, "");
+  const main = icon(a.content, "main");
+  return side === "left" ? add(box, arrow, main) : add(box, main, arrow);
 }
 
 function drawPanel(panel, s, showingApp) {
@@ -169,14 +201,15 @@ function drawPanel(panel, s, showingApp) {
   if (!showingApp || !s) {
     panel.className = "idle";
     panel.textContent = showingApp ? "app mode, nothing sent yet"
-                                   : "the dash shows its own screen — long ◀ switches to the app";
+                                   : "the dash's own screen — long ◀ switches to the app";
     return;
   }
   panel.className = "";
   const body = el("div", "body " + s.kind);
   body.style.background = s.bodyBg;
   if (s.kind === "live") {
-    add(body, action(s.left), content(s, s.contentBg), action(s.right));
+    add(body, content(s, s.contentBg),
+        add(el("div", "actions"), action(s.left, "left"), action(s.right, "right")));
   } else {
     add(body, content(s));
     for (const dir of ["up", "down", "left", "right"]) {
@@ -209,7 +242,8 @@ async function poll() {
       const paired = document.getElementById("paired");
       paired.textContent = s.paired ? "holding a key" : "key slot empty";
       paired.className = "pill " + (s.paired ? "on" : "");
-      document.getElementById("indicators").replaceChildren(...s.indicators.map(n => el("span", "", n)));
+      document.getElementById("indicators").replaceChildren(
+        ...s.indicators.map(n => el("span", "", glyphFor(n) ?? n)));
       drawPanel(document.getElementById("panel"), s.screen, s.showingApp);
       drawPopup(document.getElementById("popup"), s.popup);
       const log = document.getElementById("log");
@@ -220,6 +254,8 @@ async function poll() {
   } catch (e) {
     document.getElementById("conn").textContent = "fake dash not running";
   }
+  document.getElementById("clock").textContent =
+    new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   setTimeout(poll, 250);
 }
 
