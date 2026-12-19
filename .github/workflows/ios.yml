@@ -36,7 +36,8 @@ jobs:
         env:
           # Not a secret: Spotify client IDs ship inside every app.
           SPOTIFY_CLIENT_ID: ${{ vars.SPOTIFY_CLIENT_ID }}
-          ROADSNITCH_LOG_SINK: ${{ vars.ROADSNITCH_LOG_SINK }}
+          # A secret so the public run log does not show the addresses.
+          ROADSNITCH_LOG_SINK: ${{ secrets.ROADSNITCH_LOG_SINK }}
         run: |
           xcodebuild -project Roadsnitch.xcodeproj -target Roadsnitch \
             -configuration Release -sdk iphoneos \

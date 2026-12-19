@@ -43,7 +43,7 @@ targets:
         TARGETED_DEVICE_FAMILY: '1'
         # Set by CI from the SPOTIFY_CLIENT_ID repository variable.
         SPOTIFY_CLIENT_ID: ''
-        # Set by CI from the ROADSNITCH_LOG_SINK repository variable.
+        # Set by CI from the ROADSNITCH_LOG_SINK repository secret.
         ROADSNITCH_LOG_SINK: ''
     dependencies:
       - package: SpotifyiOS
