@@ -6,7 +6,6 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use bluer::adv::{Advertisement, Type};
-use bluer::agent::Agent;
 use bluer::{Adapter, Address, Uuid};
 use futures::StreamExt;
 use roadsnitch_ams::{
@@ -17,6 +16,7 @@ use tokio::time::sleep;
 
 use crate::Result;
 use crate::link::Link;
+use crate::pairing::agent;
 
 const LOCAL_NAME: &str = "roadsnitch";
 const POLL: Duration = Duration::from_secs(1);
@@ -25,32 +25,6 @@ const POLL: Duration = Duration::from_secs(1);
 const PAIR_AFTER: Duration = Duration::from_secs(5);
 
 const HELP: &str = "commands: p = play/pause, n = next, b = previous, + / - = volume, q = quit";
-
-/// Confirms every pairing request while the command runs, printing the code
-/// so it can be checked against the iPhone's. Registered as the default agent
-/// because BlueZ sends incoming pairing requests only to that one.
-fn agent() -> Agent {
-    Agent {
-        request_default: true,
-        request_confirmation: Some(Box::new(|req| {
-            Box::pin(async move {
-                println!(
-                    "pairing request from {}: code {:06} (should match the iPhone)",
-                    req.device, req.passkey
-                );
-                Ok(())
-            })
-        })),
-        request_authorization: Some(Box::new(|req| {
-            Box::pin(async move {
-                println!("accepting just-works pairing from {}", req.device);
-                Ok(())
-            })
-        })),
-        authorize_service: Some(Box::new(|_| Box::pin(async { Ok(()) }))),
-        ..Default::default()
-    }
-}
 
 pub async fn run() -> Result<()> {
     let session = bluer::Session::new().await?;

@@ -5,6 +5,7 @@ mod ams;
 mod fake_dash;
 mod keystore;
 mod link;
+mod pairing;
 mod session;
 
 use std::collections::HashSet;
