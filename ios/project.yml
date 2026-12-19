@@ -19,6 +19,9 @@ targets:
       path: Roadsnitch/Info.plist
       properties:
         CFBundleDisplayName: roadsnitch
+        # SideStore tells builds apart by these; CI sets both per run.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         # Spotify redirects back to roadsnitch://spotify-callback.
         CFBundleURLTypes:
@@ -41,6 +44,8 @@ targets:
         LIBRARY_SEARCH_PATHS: $(SRCROOT)/../target/aarch64-apple-ios/release
         OTHER_LDFLAGS: -lroadsnitch_ios
         TARGETED_DEVICE_FAMILY: '1'
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: '0'
         # Set by CI from the SPOTIFY_CLIENT_ID repository variable.
         SPOTIFY_CLIENT_ID: ''
         # Set by CI from the ROADSNITCH_LOG_SINK repository secret.

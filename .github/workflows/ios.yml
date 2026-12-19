@@ -1,8 +1,9 @@
 # Builds the iPhone app on a GitHub macOS runner, since no Mac is used for
-# development. On demand only (macOS minutes are scarce on a private repo):
-# start it from the Actions tab or with `gh workflow run ios.yml`, or push a
-# version tag. The result is an unsigned .ipa artifact; SideStore or AltStore
-# signs it with the rider's Apple ID when installing.
+# development. On demand: start it from the Actions tab or with
+# `gh workflow run ios.yml`, or push a version tag. The result is an unsigned
+# .ipa; SideStore or AltStore signs it with the rider's Apple ID when
+# installing. A run on main also publishes it as a release with a SideStore
+# source, read from releases/latest/download/source.json.
 name: iOS app
 
 on:
@@ -11,7 +12,8 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: read
+  # write: the release step creates a tag and a release.
+  contents: write
 
 jobs:
   build:
@@ -42,6 +44,8 @@ jobs:
           xcodebuild -project Roadsnitch.xcodeproj -target Roadsnitch \
             -configuration Release -sdk iphoneos \
             SYMROOT="$PWD/build" \
+            MARKETING_VERSION="0.1.${{ github.run_number }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             SPOTIFY_CLIENT_ID="$SPOTIFY_CLIENT_ID" \
             ROADSNITCH_LOG_SINK="$ROADSNITCH_LOG_SINK" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
@@ -61,3 +65,15 @@ jobs:
           name: Roadsnitch-ipa
           path: ios/Roadsnitch.ipa
           if-no-files-found: error
+
+      - name: Publish as a release with a SideStore source
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Roadsnitch.ipa"
+          python3 -I tools/altstore-source.py ios/Roadsnitch.ipa "$url" source.json
+          gh release create "$TAG" ios/Roadsnitch.ipa source.json \
+            --target "$GITHUB_SHA" --title "Build ${{ github.run_number }}" \
+            --notes "Unsigned build of $GITHUB_SHA, for SideStore or AltStore."

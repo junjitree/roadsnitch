@@ -173,12 +173,14 @@ the source, feeding the same `DashLink.showRoute`.
 - CI builds: the repo is private, so GitHub's macOS runner minutes are limited
   on a free plan; check the current allowance.
 - Build and install without paying Apple, in use: build on GitHub's macOS
-  runners (no Mac needed), install over USB from the T14 with iloader ("Import
-  IPA") on a free Apple ID, and repeat that weekly before the 7-day signature
-  runs out. Installed this way 2026-12-19. SideStore now connects over WireGuard
-  and signs in (see the backlog), so refreshing may not need the cable for much
-  longer. Fallback: a paid developer account (99 USD/year), with this iPhone
-  registered on it (signature valid a year).
+  runners (no Mac needed); a run on main publishes a release and a SideStore
+  source (`tools/altstore-source.py`, version `0.1.<run number>`). SideStore,
+  installed once over USB with iloader on a free Apple ID, installs and
+  refreshes over WireGuard (see the backlog), weekly before the 7-day signature
+  runs out. Source URL:
+  `https://github.com/junjitree/roadsnitch/releases/latest/download/source.json`.
+  Fallback: a paid developer account (99 USD/year), with this iPhone registered
+  on it (signature valid a year).
 - Read the Navigation SDK and Places API terms: that displaying guidance on a
   third-party display is allowed, and current free allowances (billing is per
   destination; 2025 announcement said 1,000/month free; Places priced per SKU).

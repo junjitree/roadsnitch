@@ -32,8 +32,11 @@ and the main menu are built and not yet tried on the bike. See
 ## Building
 
 Rust: `cargo test` at the root. The iPhone app: run the "iOS app" workflow; it
-produces an unsigned `.ipa` to sideload (for example with SideStore). Notes on
-installing are in [`docs/plan/07-iphone-app.md`](docs/plan/07-iphone-app.md).
+produces an unsigned `.ipa` to sideload. Builds from `main` are released with a
+SideStore/AltStore source at
+`https://github.com/junjitree/roadsnitch/releases/latest/download/source.json`.
+Notes on installing are in
+[`docs/plan/07-iphone-app.md`](docs/plan/07-iphone-app.md).
 
 ## License
 
