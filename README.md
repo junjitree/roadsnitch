@@ -1,4 +1,4 @@
-# roadsnitch
+# RoadSnitch
 
 An iPhone app that drives the Bluetooth TFT dash of a Honda CBR650R: now-playing
 on the dash, playback from the handlebar buttons, and turn-by-turn screens.
@@ -8,7 +8,7 @@ features plug in.
 **Not affiliated with, endorsed by or supported by Honda.** It talks only to the
 dash's infotainment link, never to anything that changes how the bike runs, and
 never writes the dash's firmware updater. The dash holds one pairing at a time,
-so using roadsnitch replaces the official app until you reset the pairing.
+so using RoadSnitch replaces the official app until you reset the pairing.
 
 ## Status
 

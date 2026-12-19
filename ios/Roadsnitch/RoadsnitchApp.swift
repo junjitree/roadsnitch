@@ -127,7 +127,7 @@ struct ContentView: View {
                 }
                 .font(.footnote).foregroundStyle(.secondary)
             }
-            .navigationTitle("roadsnitch")
+            .navigationTitle("RoadSnitch")
         }
     }
 }

@@ -18,7 +18,7 @@ targets:
     info:
       path: Roadsnitch/Info.plist
       properties:
-        CFBundleDisplayName: roadsnitch
+        CFBundleDisplayName: RoadSnitch
         # SideStore tells builds apart by these; CI sets both per run.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

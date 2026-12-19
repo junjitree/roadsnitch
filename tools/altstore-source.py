@@ -38,7 +38,7 @@ def source(ipa: pathlib.Path, download_url: str) -> dict:
     info = info_plist(ipa)
     privacy = {k: v for k, v in info.items() if k.endswith("UsageDescription")}
     return {
-        "name": "roadsnitch",
+        "name": "RoadSnitch",
         "apps": [
             {
                 "name": info.get("CFBundleDisplayName", info["CFBundleName"]),

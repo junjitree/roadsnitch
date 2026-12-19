@@ -112,7 +112,7 @@
   `<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>`
   instead of the synced `10.12.6;16G29`.
 
-  Roadsnitch then installed through SideStore's My Apps → +. After switching to
+  RoadSnitch then installed through SideStore's My Apps → +. After switching to
   Tailscale and back the phone was unreachable again; what brought it back was
   force-quitting SideStore, Start EMProxy, then toggling the VPN from iOS
   Settings without leaving SideStore. EMProxy seems to stop while SideStore is
