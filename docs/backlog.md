@@ -197,3 +197,8 @@
   Music. On screen the app avoids this (`openAndPlay`); in the background iOS
   lets no app open another, so there is no fix known. Rider's workaround: start
   Spotify before setting off.
+- **Delete the private `roadsnitch-archive` repo.** The project's history before
+  open-sourcing (2026-12-20) lives there, private. The rider asked to delete it
+  once the public repo was fine, then to leave it for later; deleting needs
+  `gh auth refresh -h github.com -s delete_repo` first. The research notes from
+  it are kept locally in the gitignored `decompiled/roadsnitch-notes/`.
