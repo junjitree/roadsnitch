@@ -141,24 +141,33 @@
   dash sent. Still open with navigation: whether the dash should also switch to
   navigation by itself while a route is active. Mute (function 7) has never
   reached the app.
-- **Navigation screens unverified, on the dash and the fake.** Built as
+- **Navigation screens unverified at the bike.** Built as
   `roadsnitch_features::navigation` (see "Navigation screens" in
-  `docs/protocol.md`), checked only by tests; the demo route in the app has not
-  run. Our choices: the header names the road when known, distances are rounded
-  by our own steps and metric only, and "No route" is a menu screen with a back
-  arrow. Not done: timeouts (the confirmation could go home on its own), voice
-  for repeat (it only logs), lane guidance icons, and a redraw only when the
-  navigation page shows (each route step resends whatever page is up, as track
-  changes already do).
+  `docs/protocol.md`); the app's demo route ran on the fake dash (2026-12-20):
+  menu → Navigation, guidance, "End?" all behaved. Our choices: the header names
+  the road when known, distances are rounded by our own steps and metric only,
+  and "No route" is a menu screen with a back arrow. Not done: timeouts (the
+  confirmation could go home on its own), voice for repeat (it only logs), lane
+  guidance icons, and a redraw only when the navigation page shows (each route
+  step resends whatever page is up, as track changes already do).
 - **Saved places: no API found.** Web search found no public API for Google
   Maps' saved or starred places (2026-12-19); Google Takeout exports them as
   GeoJSON, and Google's Data Portability API documents a schema for them,
   whether a third-party app can use it here is unverified. The share sheet from
   Google Maps covers picking a saved place without either.
-- **Fake dash not yet run with the iPhone.** `roadsnitch-linux fake-dash`
-  (docs/plan/08-fake-dash.md) was checked on a desktop without a phone. Unknown
-  until then: whether iOS accepts BlueZ's GATT server as is (properties, MTU,
-  service caching across slot switches), and what name the scan list shows.
+- **Fake dash with the iPhone (2026-12-20).** Works after two fixes in
+  `roadsnitch-linux`: it registers the pairing agent (without one BlueZ refused
+  iOS's pairing request and dropped the link every few seconds), and the agent
+  refuses classic profiles (otherwise iOS routed audio to the laptop). The scan
+  list shows the laptop's name. Restarting the fake dash keeps the link up but
+  replaces its services; build 4 of the app sets up again on
+  `didModifyServices`, not yet seen working on the phone (before it, the app had
+  to be force-quit). The page now follows the bike's TFT layout from photos.
+- **Spotify authorization lost on the first SideStore install.** After moving
+  from the cable-installed build to the SideStore one, the app said "Not
+  authorized" until Connect Spotify was tapped again. Not investigated: whether
+  the token is lost on every update (a Keychain access group tied to the signing
+  team would do that) or only on that switch of signer.
 - **Volume uses an undocumented workaround.** `SystemVolume` moves the slider of
   an `MPVolumeView` kept nearly transparent in the window. It worked at the bike
   with the phone locked (2026-12-19), but Apple does not document it, so an iOS
