@@ -202,3 +202,9 @@
   once the public repo was fine, then to leave it for later; deleting needs
   `gh auth refresh -h github.com -s delete_repo` first. The research notes from
   it are kept locally in the gitignored `decompiled/roadsnitch-notes/`.
+- **Remove the temporary Wi-Fi → log receiver router rule.** For development
+  with SideStore's WireGuard tunnel on (Tailscale off), the rider's router got a
+  permit from the home Wi-Fi to the log receiver's home-network address, TCP
+  8766, above the rule that otherwise blocks Wi-Fi devices from the wired
+  machines (2026-12-20). Delete it once development no longer needs it; the app
+  then falls back to Tailscale only, as before.
