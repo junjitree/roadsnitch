@@ -886,6 +886,13 @@ extension SpotifyController: SPTAppRemoteDelegate {
         MainActor.assumeIsolated {
             connecting = false
             status = error.map { "Disconnected: \($0.localizedDescription)" } ?? "Disconnected"
+            if error != nil {
+                // Spotify dropped the link: it may have been closed, so the
+                // next press asks Spotify's servers instead of trusting that
+                // it runs. A swiped-away Spotify took a toggle through iOS
+                // as "running" and Apple Music played (2026-12-20).
+                lastSeenRunning = nil
+            }
             startPolling()
         }
     }
