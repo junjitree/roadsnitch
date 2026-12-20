@@ -47,8 +47,32 @@ final class GoogleNavigation: NSObject, ObservableObject {
     @Published private(set) var destination: Place?
     /// Guidance is running, as opposed to a route only being previewed.
     @Published private(set) var guiding = false
-    /// The previewed route's time and distance, for the screen.
-    @Published private(set) var summary = ""
+    /// What is left of the route, for the screen: previewed, then live.
+    struct Remaining: Equatable {
+        let seconds: TimeInterval
+        let metres: CLLocationDistance
+
+        /// "25 min".
+        var time: String {
+            Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+        }
+
+        /// "11 km · 11:24 PM": the distance and the arrival time.
+        var detail: String {
+            Measurement(value: metres, unit: UnitLength.meters).formatted(
+                .measurement(width: .abbreviated, usage: .road))
+                + " · " + Date.now.addingTimeInterval(seconds).formatted(date: .omitted, time: .shortened)
+        }
+    }
+
+    @Published private(set) var remaining: Remaining?
+    /// Voice guidance is off; the dash and the map still guide.
+    @Published var muted = UserDefaults.standard.bool(forKey: "nav-muted") {
+        didSet {
+            UserDefaults.standard.set(muted, forKey: "nav-muted")
+            applyVoice()
+        }
+    }
     @Published private(set) var recents: [Place]
     @Published var motorcycleRoutes = UserDefaults.standard.bool(forKey: "nav-two-wheeler") {
         didSet { UserDefaults.standard.set(motorcycleRoutes, forKey: "nav-two-wheeler") }
@@ -234,16 +258,18 @@ final class GoogleNavigation: NSObject, ObservableObject {
         let time = navigator.timeToNextDestination
         let distance = navigator.distanceToNextDestination
         guard time.isFinite, distance.isFinite, distance < CLLocationDistanceMax else { return }
-        summary =
-            Duration.seconds(time).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)) + " · "
-            + Measurement(value: distance, unit: UnitLength.meters).formatted(
-                .measurement(width: .abbreviated, usage: .road))
+        remaining = Remaining(seconds: time, metres: distance)
+    }
+
+    private func applyVoice() {
+        session?.navigator?.voiceGuidance = muted ? .silent : .alertsAndGuidance
     }
 
     /// Start guidance on the previewed route: the dash and the voice begin.
     func go() {
         guard destination != nil, !guiding, let session, let navigator = session.navigator else { return }
         guiding = true
+        applyVoice()
         navigator.isGuidanceActive = true
         if let provider = session.roadSnappedLocationProvider {
             provider.allowsBackgroundLocationUpdates = true
@@ -287,7 +313,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         let hadRoute = destination != nil
         destination = nil
         guiding = false
-        summary = ""
+        remaining = nil
         if hadRoute {
             status = "Route ended"
             log.add("navigation: route ended")
@@ -329,8 +355,11 @@ extension GoogleNavigation: GMSNavigatorListener {
         let (maneuver, side, exit) = Self.dash(step)
         let metres = UInt32(clamping: Int(max(0, navInfo.distanceToCurrentStepMeters).rounded()))
         let road = step.simpleRoadName.isEmpty ? step.fullRoadName : step.simpleRoadName
+        let left = Remaining(
+            seconds: navInfo.timeToFinalDestinationSeconds, metres: navInfo.distanceToFinalDestinationMeters)
         Task { @MainActor in
             guard guiding, arrivalTask == nil else { return }
+            if left != remaining { remaining = left }
             onStep?(maneuver, side, exit, metres, road)
         }
     }

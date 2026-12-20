@@ -36,9 +36,9 @@ struct NavigationScreen: View {
     private static let cornerRadius: CGFloat = 20
     /// Results offered under the search bar while typing.
     private static let dropdownRows = 5
-    /// Room left for Google's card of time and distance, which it draws at
-    /// the bottom of the map while guiding. A guess at its height.
-    private static let footerClearance: CGFloat = 130
+    /// The route card's height above the bottom safe area, which the map
+    /// keeps its own marks and the route clear of.
+    private static let routeCard: CGFloat = 92
 
     private var phase: Phase {
         navigation.destination == nil ? .search : navigation.guiding ? .guiding : .preview
@@ -58,7 +58,8 @@ struct NavigationScreen: View {
 
     var body: some View {
         GeometryReader { screen in
-            let card = phase != .search || pinned.isEmpty || typing ? 0 : screen.size.height * Self.cardShare
+            let list = phase != .search || pinned.isEmpty || typing ? 0 : screen.size.height * Self.cardShare
+            let card = phase == .search ? list : Self.routeCard
             ZStack(alignment: .bottom) {
                 NavigationMap(
                     navigation: navigation, phase: phase,
@@ -71,8 +72,12 @@ struct NavigationScreen: View {
                 switch phase {
                 case .search:
                     if card > 0 { results.frame(height: card) }
-                case .preview: preview
-                case .guiding: controls
+                case .preview: route.frame(height: card)
+                case .guiding:
+                    VStack(alignment: .trailing, spacing: 12) {
+                        controls
+                        route.frame(height: card)
+                    }
                 }
             }
         }
@@ -233,56 +238,72 @@ struct NavigationScreen: View {
         }
     }
 
-    /// Before the start: the route's time and distance, and the choice.
-    private var preview: some View {
+    /// With a route, as a maps app has it: the time left, large, with the
+    /// distance and arrival time under it, and the action on the right:
+    /// Start (or Cancel) for a preview, Exit while guiding.
+    private var route: some View {
         card {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(navigation.summary.isEmpty ? "Route ready" : navigation.summary)
-                    .font(.title3.weight(.semibold))
-                HStack(spacing: 12) {
-                    Button(action: navigation.go) {
-                        Label("Start", systemImage: "location.north.fill")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(navigation.remaining?.time ?? "Route ready")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(Theme.green)
+                    if let remaining = navigation.remaining {
+                        Text(remaining.detail).font(.subheadline).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(Theme.background)
-                    Button("Cancel", action: navigation.stop).foregroundStyle(Theme.red).padding(.horizontal, 8)
+                }
+                Spacer()
+                if phase == .preview {
+                    Button("Cancel", action: navigation.stop).foregroundStyle(.secondary)
+                    pill("Start", Theme.blue, action: navigation.go)
+                } else {
+                    pill("Exit", Theme.red, action: navigation.stop)
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 20)
+            .frame(maxHeight: .infinity)
         }
     }
 
-    /// While guiding, above Google's card: leave the route on the left, see
-    /// all of it on the right.
+    private func pill(_ title: String, _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.headline)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 12)
+                .background(color, in: Capsule())
+        }
+        .foregroundStyle(Theme.background)
+    }
+
+    /// While guiding, down the right edge above the card: the whole route
+    /// or back to the rider, and the voice on or off.
     private var controls: some View {
-        HStack {
-            Button(action: navigation.stop) {
-                Label("Exit", systemImage: "xmark")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Theme.red, in: Capsule())
-            }
-            .foregroundStyle(Theme.background)
-            Spacer()
+        VStack(spacing: 12) {
             // One button both ways, in place of Google's own re-centre.
-            Button {
+            round(overview ? "location.north.fill" : "point.topleft.down.to.point.bottomright.curvepath") {
                 overview.toggle()
-            } label: {
-                Image(systemName: overview ? "location.north.fill" : "point.topleft.down.to.point.bottomright.curvepath")
-                    .font(.title3)
-                    .frame(width: 28, height: 28)
-                    .padding(10)
-                    .background(Theme.surface, in: Circle())
             }
-            .foregroundStyle(.primary)
             .accessibilityLabel(overview ? "Follow me" : "Route overview")
+            round(navigation.muted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
+                navigation.muted.toggle()
+            }
+            .foregroundStyle(navigation.muted ? Theme.red : Theme.text)
+            .accessibilityLabel(navigation.muted ? "Turn the voice on" : "Turn the voice off")
         }
         .shadow(radius: 3)
-        .padding(.horizontal, 12)
-        .padding(.bottom, Self.footerClearance)
+        .padding(.trailing, 12)
+    }
+
+    private func round(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.title3)
+                .frame(width: 28, height: 28)
+                .padding(12)
+                .background(Theme.surface, in: Circle())
+        }
+        .foregroundStyle(.primary)
     }
 
     private func rows(_ results: [PlaceSearch.Result], pick: @escaping (PlaceSearch.Result) -> Void) -> some View {
@@ -401,6 +422,8 @@ private struct NavigationMap: UIViewRepresentable {
             // The screen's own button switches between the route and the
             // rider, so Google's re-centre button would be a second one.
             map.settings.isRecenterButtonEnabled = false
+            // The screen draws its own card of time, distance and arrival.
+            map.settings.isNavigationFooterEnabled = false
             map.settings.compassButton = true
             map.isTrafficEnabled = true
             // Night colours at any hour: the app is dark, and so is the
