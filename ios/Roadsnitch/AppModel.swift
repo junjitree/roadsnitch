@@ -27,6 +27,7 @@ final class AppModel: ObservableObject {
         volume = SystemVolume(log: log)
         sound = PressSound(log: log)
         navigation = GoogleNavigation(log: log)
+        spotify.volume = volume
         log.add("roadsnitch, Rust library \(String(cString: roadsnitch_version()))")
         spotify.onTrack = { [weak self] app, title, artist, playing in
             self?.dash.show(app: app, title: title, artist: artist, playing: playing)

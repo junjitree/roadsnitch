@@ -167,12 +167,16 @@
   already playing does not restart it. Seen on build 32 with Spotify closed: the
   song started twice, Spotify's own resume and then the playlist sent 2.5 s
   later; `SpotifyController.carriesOn` now also runs after the start, untested.
-  Picking a different playlist than the one Spotify resumes still plays those
-  seconds of the old one first. Unverified at the bike: the page on the TFT, and
-  what sets "Now playing" apart from the playlists (the rider asked for it to be
-  more distinct): its own header, the music page's dark orange
-  (`Color::OrangeDark`) for the header, and `Icon::ACTIVE_MUSIC`, an icon ID
-  taken from the official app that this app had not drawn before. On build 28
+  So that a different playlist than the one Spotify resumes is not heard for
+  those seconds, the start is silent: `SystemVolume.silence` turns the volume
+  down and `SpotifyController.play` puts it back when the playlist is sent or
+  the start fails. Untested, including whether the slider moves from a locked
+  phone as it does for volume presses. If the app is ended in those seconds the
+  volume stays at zero until the rider turns it up. Unverified at the bike: the
+  page on the TFT, and what sets "Now playing" apart from the playlists (the
+  rider asked for it to be more distinct): its own header, the music page's dark
+  orange (`Color::OrangeDark`) for the header, and `Icon::ACTIVE_MUSIC`, an icon
+  ID taken from the official app that this app had not drawn before. On build 28
   the re-authorization failed once with the lost token request (-1005, see the
   authorization entry), so the session never got the playlist scopes and the
   list stayed empty; `SpotifyController.authorize` now holds a background task

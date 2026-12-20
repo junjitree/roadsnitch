@@ -112,6 +112,8 @@ final class SpotifyController: NSObject, ObservableObject {
         guard let data = UserDefaults.standard.data(forKey: SpotifyController.playlistsKey) else { return [] }
         return (try? JSONDecoder().decode([SpotifyWebAPI.Playlist].self, from: data)) ?? []
     }()
+    /// Silences the phone while a closed Spotify starts for a playlist.
+    var volume: SystemVolume?
     /// Called with the playlists' names when the list changes.
     var onPlaylists: (([String]) -> Void)?
 
@@ -659,7 +661,11 @@ final class SpotifyController: NSObject, ObservableObject {
             log.add("Spotify: not active; starting it for the playlist")
         }
         // Spotify resumes what it last played; the playlist replaces that
-        // once the phone is listed and can be addressed.
+        // once the phone is listed and can be addressed. Silent until then,
+        // so the rider does not hear seconds of the wrong music; the volume
+        // comes back however this ends.
+        let unsilence = volume?.silence()
+        defer { unsilence?() }
         if UIApplication.shared.applicationState == .active {
             openAndPlay()
         } else {
@@ -674,6 +680,8 @@ final class SpotifyController: NSObject, ObservableObject {
                 if try await carriesOn(playlist, token: token) { return }
                 try await web.play(context: playlist.uri, on: phone.id, token: token)
                 log.add("Spotify (web): playlist sent to \(phone.name) after \(Int(Date().timeIntervalSince(started))) s")
+                // Let the playlist take over before the volume comes back.
+                try? await Task.sleep(nanoseconds: UInt64(Self.settleDelay * 1_000_000_000))
                 return
             }
             try? await Task.sleep(nanoseconds: UInt64(Self.listingPoll * 1_000_000_000))

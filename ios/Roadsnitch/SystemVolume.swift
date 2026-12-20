@@ -20,12 +20,32 @@ final class SystemVolume {
     func up() { change(by: Self.step) }
     func down() { change(by: -Self.step) }
 
-    private func change(by delta: Float) {
+    /// Turns the volume all the way down. The closure returned puts it back
+    /// where it was; nil if it was already silent or cannot be moved.
+    func silence() -> (() -> Void)? {
+        guard let slider, slider.value > 0 else { return nil }
+        let before = slider.value
+        set(0, on: slider)
+        return { [weak self] in
+            guard let self, let slider = self.slider else { return }
+            self.set(before, on: slider)
+        }
+    }
+
+    private var slider: UISlider? {
         guard let slider = view.subviews.compactMap({ $0 as? UISlider }).first else {
             log.add("volume: no slider in MPVolumeView; this iOS does not allow the workaround")
-            return
+            return nil
         }
-        let value = min(max(slider.value + delta, 0), 1)
+        return slider
+    }
+
+    private func change(by delta: Float) {
+        guard let slider else { return }
+        set(min(max(slider.value + delta, 0), 1), on: slider)
+    }
+
+    private func set(_ value: Float, on slider: UISlider) {
         slider.setValue(value, animated: false)
         slider.sendActions(for: .valueChanged)
         log.add("volume: \(Int((value * 100).rounded())) %")
