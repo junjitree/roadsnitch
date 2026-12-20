@@ -17,17 +17,16 @@
   Bluetooth); no ESP32 or nRF52840 dongle. The T14 can stand in for the ESP32 at
   the bike (BLE central to the dash) and at the desk (AMS client to the iPhone).
   A desktop with a BLE adapter is at home and but cannot reach the bike.
-- **App colour scheme: Tokyo Night, written and never compiled (2026-12-20).**
-  The rider chose it and took the recommendations: the "night" variant, dark
-  always (`Theme.swift`, `themed()`); the log screen coloured per kind of line
+- **App colour scheme: Tokyo Night, seen by nobody yet (2026-12-20).** The rider
+  chose it and took the recommendations: the "night" variant, dark always
+  (`Theme.swift`, `themed()`); the log screen coloured per kind of line
   (`Theme.log`); the dash's own colours (`PALETTE` in `roadsnitch-proto`) left
   alone until looked at on the TFT in daylight; Google's route map left on its
-  own day and night colours. Applied to the main screen, the log and the route
-  map's bars. Not applied yet: the place search (`PlaceSearch.swift` still uses
-  the system background and red), and `Theme.green` and `Theme.yellow` for good
-  and failing statuses, which are plain strings today. No CI build has compiled
-  it and nobody has seen it; how the two-level `foregroundStyle` reads on
-  buttons and section headers is a guess.
+  own day and night colours. Applied to the main screen, the log, the route
+  map's bars and the place search. Not applied yet: `Theme.green` and
+  `Theme.yellow` for good and failing statuses, which are plain strings today.
+  Compiled on CI only; how the two-level `foregroundStyle` reads on buttons and
+  section headers is a guess.
 - **Route map in the app, built and not run (2026-12-20).** The rider's
   complaint about the official app: taking the phone out shows only the turn the
   dash already shows. `RouteMap.swift` shows Google's navigation map attached to
@@ -46,15 +45,20 @@
   guidance after "End route" (`GoogleNavigation.stop` ran, per the log); whether
   that was one prompt finishing or new ones is not established. Place search
   (`PlaceSearch.swift`) now pins its results on a full-screen Apple map, with
-  the search bar across the top, the results full-screen while typing and in a
-  card at the bottom otherwise (the rider called an earlier panel layout very
-  bad; this one is unseen), and a pick is confirmed with a "Route to" button,
-  where it used to start a route (and a billed destination) on the first tap; it
-  uses `MKLocalSearch` per pause in typing in place of the completer, compiled
-  on CI only, with result quality for half-typed names unseen. Unknown: whether
-  closing the map disturbs guidance (Google's reference says neither way),
-  whether the map bills separately from the destination, and how the screen
-  behaves when the app is reopened mid-route.
+  the search bar across the top, the first results (or the recent places) in a
+  dropdown under it while typing and all results in a card at the bottom
+  otherwise; recent places are not pinned until picked, at the rider's request.
+  Under the bar are "Home" and "Work" pills the rider asked to see: placeholders
+  in `PlaceSearchView.shortcuts` that do nothing, with no saved place behind
+  them yet. The rider rejected two earlier layouts (a translucent panel, then
+  results covering the screen while typing); this one is unseen, and a pick is
+  confirmed with a "Route to" button, where it used to start a route (and a
+  billed destination) on the first tap; it uses `MKLocalSearch` per pause in
+  typing in place of the completer, compiled on CI only, with result quality for
+  half-typed names unseen. Unknown: whether closing the map disturbs guidance
+  (Google's reference says neither way), whether the map bills separately from
+  the destination, and how the screen behaves when the app is reopened
+  mid-route.
 - **Google navigation built, not yet run on the phone (2026-12-20).**
   `GoogleNavigation` (Navigation SDK 11.4.0, headless session) and `PlaceSearch`
   (MapKit) compile on CI; nothing has been seen working. Check on the phone: the
