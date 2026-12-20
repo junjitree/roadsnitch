@@ -75,6 +75,14 @@ final class SpotifyController: NSObject, ObservableObject {
     /// A press is starting a Spotify that was not running; until it shows
     /// up on Spotify's servers, the dash says so and its presses wait.
     @Published private(set) var starting = false
+    /// A press could not start Spotify from the background: from a locked
+    /// phone iOS starts it for no command, and a second play went to Apple
+    /// Music (2026-12-20). Until Spotify is seen, background presses only
+    /// check whether the rider has opened it.
+    @Published private(set) var closed = false
+    /// Presses from the dash reach Spotify only once it is opened on the
+    /// phone; with the app on screen, `openAndPlay` can open it.
+    var waitsForSpotify: Bool { closed && UIApplication.shared.applicationState != .active }
     /// Shown on the dash in place of the track while set.
     private var note: (title: String, detail: String)?
 
@@ -304,6 +312,7 @@ final class SpotifyController: NSObject, ObservableObject {
                 show(title: title, artist: artist, playing: false, via: "web, no player")
                 return false
             }
+            seen()
             show(title: player.title, artist: player.artist, playing: player.playing, via: "web")
             lastSeenRunning = Date()
             return true
@@ -318,14 +327,26 @@ final class SpotifyController: NSObject, ObservableObject {
     /// Run a command over App Remote if connected, else through iOS if there
     /// is no network or Spotify was seen running moments ago, else over the
     /// Web API (trying App Remote again for next time), else once App Remote
-    /// connects.
+    /// connects. While Spotify waits to be opened, a press from the
+    /// background goes nowhere unless Spotify's servers list it again.
     private func perform(_ command: Command) {
         log.add("press: \(command)")
-        if note != nil, !starting {
-            // "Didn't start" stays up only until the next press.
-            note = nil
-            publish()
+        if waitsForSpotify {
+            Task {
+                // `readPlayer` clears `closed` once Spotify is listed.
+                if await readPlayer() {
+                    route(command)
+                } else {
+                    log.add("press ignored: Spotify is closed; open it on the phone")
+                }
+            }
+            return
         }
+        route(command)
+    }
+
+    /// The routes in order, as `perform` describes them.
+    private func route(_ command: Command) {
         if connected {
             remote(command)
         } else if !online {
@@ -575,8 +596,10 @@ final class SpotifyController: NSObject, ObservableObject {
             note = nil
             log.add("Spotify: started after \(Int(Date().timeIntervalSince(sentAt))) s")
         } else {
-            note = ("Spotify didn't start", "Press play to try again")
-            log.add("Spotify: not listed \(Int(Self.startingWindow)) s after play; giving up")
+            // Another play from a locked phone would go to Apple Music.
+            closed = true
+            note = ("Open Spotify on phone", "then press play")
+            log.add("Spotify: not listed \(Int(Self.startingWindow)) s after play; waiting for it to be opened")
             paused = true
         }
         publish()
@@ -593,6 +616,16 @@ final class SpotifyController: NSObject, ObservableObject {
         if let error {
             status = "Command failed: \(error.localizedDescription)"
         }
+    }
+
+    /// Spotify is running: presses go to it again, and the dash shows the
+    /// track.
+    private func seen() {
+        guard closed else { return }
+        closed = false
+        note = nil
+        log.add("Spotify: running again")
+        publish()
     }
 
     /// Send what the dash should show: the note if there is one, else the
@@ -647,6 +680,11 @@ extension SpotifyController: SPTSessionManagerDelegate {
                 renewing = false
                 pending = nil
                 status = "Authorization failed: \(error.localizedDescription)"
+                // "Error 1" only says authorization failed; Spotify puts the
+                // reason in the underlying error.
+                if let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError {
+                    log.add("Spotify: authorization failure cause: \(underlying.domain) \(underlying.code): \(underlying.localizedDescription) \(underlying.userInfo)")
+                }
                 finishRenewal(.failure(error))
             }
         }
@@ -658,6 +696,7 @@ extension SpotifyController: SPTAppRemoteDelegate {
         MainActor.assumeIsolated {
             connecting = false
             status = "Connected"
+            seen()
             renewedAfterFailure = false
             lastRemoteFailure = nil
             stopPolling()

@@ -67,6 +67,16 @@ final class AppModel: ObservableObject {
             log.add("press \(function): ignored while Spotify starts")
             return
         }
+        if music.contains(command), spotify.waitsForSpotify {
+            // No sound: the press only goes through if the rider has opened
+            // Spotify meanwhile, and the dash says to.
+            if command == Int32(RS_PRESS_TOGGLE_PLAY_PAUSE.rawValue) {
+                spotify.togglePlayPause()
+            } else {
+                spotify.next()
+            }
+            return
+        }
         // Commands reconnect Spotify first if needed (SpotifyController).
         switch command {
         // The command before the sound: starting audio took about 25 ms at

@@ -34,7 +34,9 @@
 - **"Starting Spotify..." unverified on the dash.** Build 15: when a press finds
   Spotify not running on its servers, in the background, the music page says so
   and play/pause and next are ignored until Spotify is listed or
-  `startingWindow` passes. Check that the dash renders it, and that a Spotify
+  `startingWindow` passes, then "Open Spotify on phone" holds background presses
+  until Spotify is listed (build 16). Check that the dash renders both, that
+  opening Spotify by hand then lets the next press through, and that a Spotify
   only suspended after a pause (also no player on the servers) shows it only
   briefly.
 - **Background play may not start Spotify while guidance runs.** 2026-12-20,
@@ -191,7 +193,12 @@
   from the cable-installed build to the SideStore one, the app said "Not
   authorized" until Connect Spotify was tapped again. Not investigated: whether
   the token is lost on every update (a Keychain access group tied to the signing
-  team would do that) or only on that switch of signer.
+  team would do that) or only on that switch of signer. Related, 2026-12-20,
+  after eight reinstalls in a day: the on-screen handoff (`openAndPlay`) showed
+  Spotify's authorize screen instead of the quick "X" and stayed in Spotify,
+  each time ending in "Authorization failed" (error 1, once `invalid_grant`);
+  music still played through the Web API backup. Tapping Agree cleared it on
+  2026-12-19. Build 16 logs Spotify's underlying error for the cause.
 - **Volume uses an undocumented workaround.** `SystemVolume` moves the slider of
   an `MPVolumeView` kept nearly transparent in the window. It worked at the bike
   with the phone locked (2026-12-19), but Apple does not document it, so an iOS
