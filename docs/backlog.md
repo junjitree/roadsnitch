@@ -17,6 +17,16 @@
   Bluetooth); no ESP32 or nRF52840 dongle. The T14 can stand in for the ESP32 at
   the bike (BLE central to the dash) and at the desk (AMS client to the iPhone).
   A desktop with a BLE adapter is at home and but cannot reach the bike.
+- **App colour scheme: Tokyo Night, chosen by the rider, not built
+  (2026-12-20).** Proposed and not yet confirmed in detail: the "night" variant,
+  dark always; background `#1a1b26`, rows and cards `#24283b`, text `#c0caf5`,
+  secondary text `#565f89`, tint `#7aa2f7`, destructive and search pins
+  `#f7768e`, good states `#9ece6a`, warnings `#e0af68`. Open for the rider:
+  night or storm; whether the log screen gets terminal-style colours per kind of
+  line; whether the dash's own colours (`PALETTE` in `roadsnitch-proto`, music
+  is orange) follow, which wants a look at the TFT in daylight first. Suggested
+  and unanswered: leave Google's route map on its own day and night colours. To
+  go in with the next build, not as a build of its own.
 - **Route map in the app, built and not run (2026-12-20).** The rider's
   complaint about the official app: taking the phone out shows only the turn the
   dash already shows. `RouteMap.swift` shows Google's navigation map attached to
