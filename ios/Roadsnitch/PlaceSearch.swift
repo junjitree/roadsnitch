@@ -228,7 +228,8 @@ struct PlaceSearchView: View {
                         .safeAreaPadding(.bottom, card)
                     }
                 }
-                .ignoresSafeArea(edges: .bottom)
+                // Under the search bar too: stopping at it left a black band.
+                .ignoresSafeArea()
                 if card > 0 {
                     VStack(spacing: 0) {
                         if let picked { routeButton(picked.place) }

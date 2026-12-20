@@ -12,7 +12,8 @@ struct RouteMapScreen: View {
 
     var body: some View {
         RouteMap(navigation: navigation, overviews: overviews)
-            .ignoresSafeArea(edges: .bottom)
+            // Under the bar too: stopping at it left a black band there.
+            .ignoresSafeArea()
             // The same bar and pills as the place search.
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
