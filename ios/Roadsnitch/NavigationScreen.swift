@@ -3,10 +3,11 @@ import GoogleNavigation
 import MapKit
 import SwiftUI
 
-/// Navigation on one screen and one map, as a maps app has it: search for a
-/// place, see the route to it, start, and ride, without changing page. The
-/// dash shows the next turn; this is for the rider who takes the phone out
-/// and wants the wider picture.
+/// The app's main page: one map, as a maps app has it. Search for a place,
+/// see the route to it, start, and ride, without changing page; the music
+/// and the way to the settings lie over it. The dash shows the next turn;
+/// this is for the rider who takes the phone out and wants the wider
+/// picture.
 struct NavigationScreen: View {
     /// What the screen is doing, from the route's state.
     enum Phase {
@@ -17,9 +18,14 @@ struct NavigationScreen: View {
         case guiding
     }
 
+    @ObservedObject var model: AppModel
     @ObservedObject var navigation: GoogleNavigation
+    @ObservedObject var spotify: SpotifyController
+    @ObservedObject var dash: DashLink
     @StateObject private var search = PlaceSearch()
-    @Environment(\.dismiss) private var dismiss
+    @State private var showingSettings = false
+    /// The shortcut the next picked place is saved under, if any.
+    @State private var setting: GoogleNavigation.Shortcut?
     @State private var selected: String?
     /// The area the map shows while searching, or nil for the rider.
     @State private var area: MKMapRect?
@@ -55,6 +61,9 @@ struct NavigationScreen: View {
     private static let placeCard: CGFloat = 196
     private static let previewCard: CGFloat = 184
     private static let guidingCard: CGFloat = 96
+    /// The music bar, and the room under it.
+    private static let musicBar: CGFloat = 80
+    private static let edge: CGFloat = 12
 
     private var phase: Phase {
         navigation.destination == nil ? .search : navigation.guiding ? .guiding : .preview
@@ -74,10 +83,43 @@ struct NavigationScreen: View {
     private var picked: PlaceSearch.Result? { listed.first { $0.id == selected } }
 
     var body: some View {
+        Group {
+            // Google's map cannot be made before its key is given.
+            if navigation.searchKey == nil { setup } else { page }
+        }
+        .sheet(isPresented: $showingSettings) {
+            SettingsScreen(
+                model: model, spotify: spotify, dash: dash, sound: model.sound, demoRoute: model.demoRoute,
+                navigation: navigation, log: model.log, setting: $setting)
+        }
+        .themed()
+    }
+
+    /// Shown until a Google key is in use: the map needs one.
+    private var setup: some View {
+        VStack(spacing: Self.gap) {
+            Spacer()
+            Text("RoadSnitch").font(.largeTitle.weight(.bold))
+            Text(navigation.hasKey ? navigation.status : "The map needs your Google Maps key. Add it in the settings.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Spacer()
+            if hasMusic { music }
+            main("Settings", "gearshape.fill") { showingSettings = true }.padding(.horizontal, Self.edge)
+        }
+        .padding(.vertical, Self.gap)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
+    }
+
+    private var hasMusic: Bool { !spotify.title.isEmpty }
+
+    private var page: some View {
         GeometryReader { screen in
             let shown = phase == .search && !pinned.isEmpty && !typing
             let list = !shown ? 0 : picked == nil ? screen.size.height * Self.cardShare : Self.placeCard
             let card = phase == .search ? list : phase == .preview ? Self.previewCard : Self.guidingCard
+            // The music bar has the bottom while nothing else needs it.
+            let player = phase == .search && card == 0 && !typing && hasMusic
             ZStack(alignment: .bottom) {
                 NavigationMap(
                     navigation: navigation, phase: phase,
@@ -89,14 +131,16 @@ struct NavigationScreen: View {
                     // card (seen on the phone, 2026-12-20). While guiding
                     // the extra stays, as the card once hid the rider's
                     // arrow and the cure has not been seen without it.
-                    covered: card == 0 ? 0 : phase == .guiding ? card + Self.arrowGap : card + Self.cardGap,
+                    covered: card == 0
+                        ? (player ? Self.musicBar + Self.edge + Self.cardGap : 0)
+                        : phase == .guiding ? card + Self.arrowGap : card + Self.cardGap,
                     overview: overview
                 )
                 // Under the bar too: stopping at it leaves a black band.
                 .ignoresSafeArea()
                 switch phase {
                 case .search:
-                    if card > 0 { results.frame(height: card) }
+                    if card > 0 { results.frame(height: card) } else if player { music.padding(.bottom, Self.edge) }
                 case .preview: route.frame(height: card)
                 case .guiding:
                     VStack(alignment: .trailing, spacing: Self.gap) {
@@ -122,18 +166,33 @@ struct NavigationScreen: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                bar
-                if phase == .search { shortcuts }
+                HStack(spacing: 8) {
+                    bar
+                    if phase == .search, !typing {
+                        round("gearshape.fill") { showingSettings = true }
+                            .shadow(radius: 4)
+                            .accessibilityLabel("Settings")
+                    }
+                }
+                .padding(.horizontal, Self.edge)
+                .padding(.vertical, 8)
+                if phase == .search {
+                    if let setting { banner(setting) } else { shortcuts }
+                    if !typing { state }
+                }
             }
         }
-        .themed()
         .onAppear {
             navigation.requestLocation()
             search.near = navigation.lastLocation
             search.key = navigation.searchKey
-            typing = phase == .search
         }
-        .onDisappear(perform: navigation.restLocation)
+        // A shortcut is to be set, from here or from the settings: search.
+        .onChange(of: setting) { _, setting in
+            guard setting != nil else { return }
+            selected = nil
+            typing = true
+        }
         // Each ride starts following the rider.
         .onChange(of: navigation.guiding) { _, _ in overview = false }
         // New results: show them all. A pick: move in on it.
@@ -158,12 +217,23 @@ struct NavigationScreen: View {
 
     // MARK: The top
 
-    /// The whole width of the top. Searching: back, the text, and a button
-    /// to clear it. With a route: back and where it goes.
+    /// The search bar. Searching: the text and a button to clear it. With a
+    /// route: where it goes. Its first button starts a search, puts the
+    /// keyboard away, or leaves a previewed route, whichever applies.
     private var bar: some View {
         HStack(spacing: 0) {
-            Button(action: back) {
-                Image(systemName: "chevron.left").font(.title2.weight(.semibold))
+            let leaves = typing || phase == .preview
+            Button {
+                if typing {
+                    typing = false
+                } else if phase == .preview {
+                    navigation.stop()
+                } else if phase == .search {
+                    typing = true
+                }
+            } label: {
+                Image(systemName: leaves ? "chevron.left" : phase == .search ? "magnifyingglass" : "location.north.fill")
+                    .font(.title2.weight(.semibold))
                     .frame(width: Self.target, height: Self.target)
                     .contentShape(Rectangle())
             }
@@ -193,30 +263,22 @@ struct NavigationScreen: View {
         .padding(.trailing, 4)
         .background(Theme.surface, in: Capsule())
         .shadow(radius: 4)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
 
-    /// Back, one step: away from the keyboard, out of a preview to the
-    /// search, or off the screen. A route being ridden keeps running.
-    private func back() {
-        if typing {
-            typing = false
-        } else if phase == .preview {
-            navigation.stop()
-        } else {
-            dismiss()
-        }
-    }
-
-    /// Placeholders the rider asked to see: the buttons do nothing yet, and
-    /// no home or work place is stored anywhere.
+    /// Home and Work: straight to the route when set, else to setting it.
     private var shortcuts: some View {
         HStack(spacing: Self.gap) {
-            ForEach([("Home", "house.fill"), ("Work", "briefcase.fill")], id: \.0) { title, icon in
+            ForEach(GoogleNavigation.Shortcut.allCases) { shortcut in
+                let place = navigation.shortcuts[shortcut.rawValue]
                 Button {
+                    if let place {
+                        typing = false
+                        navigation.start(to: place)
+                    } else {
+                        setting = shortcut
+                    }
                 } label: {
-                    Label(title, systemImage: icon)
+                    Label(place == nil ? "Set \(shortcut.title)" : shortcut.title, systemImage: shortcut.icon)
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: Self.target)
                         .background(Theme.surface, in: Capsule())
@@ -225,8 +287,51 @@ struct NavigationScreen: View {
                 .shadow(radius: 2)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Self.edge)
         .padding(.bottom, 8)
+    }
+
+    /// In place of the shortcuts while one is being set.
+    private func banner(_ shortcut: GoogleNavigation.Shortcut) -> some View {
+        HStack {
+            Label("Pick your \(shortcut.title.lowercased())", systemImage: shortcut.icon).font(.headline)
+            Spacer()
+            Button {
+                setting = nil
+            } label: {
+                Image(systemName: "xmark").font(.title3.weight(.bold))
+                    .frame(width: Self.target, height: Self.target)
+                    .contentShape(Rectangle())
+            }
+            .foregroundStyle(Theme.red)
+            .accessibilityLabel("Cancel")
+        }
+        .padding(.leading, 20)
+        .background(Theme.surface, in: Capsule())
+        .shadow(radius: 2)
+        .padding(.horizontal, Self.edge)
+        .padding(.bottom, 8)
+    }
+
+    /// At a glance: the bike, and what navigation last said.
+    private var state: some View {
+        HStack(spacing: 8) {
+            chip(dash.ready ? "Bike connected" : "Bike not connected", dash.ready ? Theme.green : Theme.red)
+            if !navigation.status.isEmpty { chip(navigation.status, Theme.yellow) }
+        }
+        .padding(.horizontal, Self.edge)
+        .padding(.bottom, 8)
+    }
+
+    private func chip(_ text: String, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 10, height: 10)
+            Text(text).font(.subheadline).lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Theme.surface, in: Capsule())
+        .shadow(radius: 2)
     }
 
     // MARK: The bottom
@@ -256,8 +361,17 @@ struct NavigationScreen: View {
                     HStack(spacing: Self.gap) {
                         // Back to the other results.
                         leave("xmark", "Close") { selected = nil }
-                        main("Directions", "arrow.triangle.turn.up.right.diamond.fill") {
-                            navigation.start(to: picked.place)
+                        if let setting {
+                            main("Set as \(setting.title)", setting.icon) {
+                                navigation.save(picked.place, as: setting)
+                                self.setting = nil
+                                selected = nil
+                                search.query = ""
+                            }
+                        } else {
+                            main("Directions", "arrow.triangle.turn.up.right.diamond.fill") {
+                                navigation.start(to: picked.place)
+                            }
                         }
                     }
                 }
@@ -350,6 +464,10 @@ struct NavigationScreen: View {
             }
             .foregroundStyle(navigation.muted ? Theme.red : Theme.text)
             .accessibilityLabel(navigation.muted ? "Turn the voice on" : "Turn the voice off")
+            // The music bar, shrunk: the track's name is on the dash.
+            if hasMusic {
+                round("playpause.fill", action: spotify.togglePlayPause).accessibilityLabel("Play or pause")
+            }
         }
         .shadow(radius: 3)
         .padding(.trailing, Self.gap)
@@ -363,6 +481,33 @@ struct NavigationScreen: View {
                 .background(Theme.surface, in: Circle())
         }
         .foregroundStyle(.primary)
+    }
+
+    /// What is playing, with play and pause. One symbol for both: one that
+    /// follows the state lags behind the music while the state comes back.
+    private var music: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "music.note").font(.title2).foregroundStyle(Theme.green)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(spotify.title).font(.headline).lineLimit(1)
+                Text(spotify.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button(action: spotify.togglePlayPause) {
+                Image(systemName: "playpause.fill")
+                    .font(.title2)
+                    .frame(width: Self.target, height: Self.target)
+                    .background(Theme.background, in: Circle())
+            }
+            .accessibilityLabel("Play or pause")
+        }
+        .foregroundStyle(.primary)
+        .padding(.leading, 20)
+        .padding(.trailing, 8)
+        .frame(height: Self.musicBar)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        .shadow(radius: 4)
+        .padding(.horizontal, Self.edge)
     }
 
     private func rows(_ results: [PlaceSearch.Result]) -> some View {

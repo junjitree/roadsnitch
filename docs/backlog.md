@@ -42,6 +42,22 @@
   that showing the map costs nothing; the field mask's billing tier. Each pause
   in typing is one billed request; autocomplete sessions would be cheaper per
   destination and are not used.
+- **The map is the app's main page now, unseen (2026-12-20).**
+  `NavigationScreen` is the root view; the old settings list became
+  `SettingsScreen` (a sheet behind a gear button, with a Developer section for
+  the simulated drive, the demo route and the log). Over the map: a chip saying
+  whether the bike is connected (`DashLink.ready`), a music bar with one
+  play/pause button while nothing else needs the bottom of the screen, shrinking
+  to a round button while guiding, and Home and Work
+  (`GoogleNavigation.Shortcut`, kept in UserDefaults under `nav-shortcuts`):
+  tapping a set one routes straight to the preview, an unset one starts a search
+  whose picked place is saved, and the settings can set, change or clear them.
+  Without a Google key in use the page shows a plain screen pointing at the
+  settings, since Google's map cannot be made before its key is given. Open
+  points: there is no Spotify-connected indicator (the controller has no single
+  trustworthy flag for it); the settings screen keeps standard-size rows;
+  location now runs whenever the app is in front with a key (stopped on
+  backgrounding when no route runs).
 - **Design rule from the rider (2026-12-20): the phone screens are used on the
   bike, in riding gloves, at a stop**, with the phone in a mount or pulled out
   of a jacket; never while moving. `NavigationScreen` was resized for it
@@ -52,7 +68,7 @@
   guess, unseen in gloves. Not done under this rule: the settings screen
   (`ContentView`) keeps standard list rows; the search still needs typing, which
   the rider chose to keep; the map still needs pinch and drag to move, with no
-  zoom buttons; Home and Work are still placeholders.
+  zoom buttons;
 - **Navigation is one screen now, unseen (2026-12-20).** The rider's main
   complaint about the first versions was the separate search and route pages.
   `NavigationScreen.swift` replaces `PlaceSearchView`, `RouteMapScreen` and the
@@ -111,18 +127,15 @@
   now pins its results on a full-screen Apple map, with the search bar across
   the top, the first results (or the recent places) in a dropdown under it while
   typing and all results in a card at the bottom otherwise; recent places are
-  not pinned until picked, at the rider's request. Under the bar are "Home" and
-  "Work" pills the rider asked to see: placeholders in
-  `PlaceSearchView.shortcuts` that do nothing, with no saved place behind them
-  yet. The rider rejected two earlier layouts (a translucent panel, then results
-  covering the screen while typing); this one is unseen, and a pick is confirmed
-  with a "Route to" button, where it used to start a route (and a billed
-  destination) on the first tap; it uses `MKLocalSearch` per pause in typing in
-  place of the completer, compiled on CI only, with result quality for
-  half-typed names unseen. Unknown: whether closing the map disturbs guidance
-  (Google's reference says neither way), whether the map bills separately from
-  the destination, and how the screen behaves when the app is reopened
-  mid-route.
+  not pinned until picked, at the rider's request. The rider rejected two
+  earlier layouts (a translucent panel, then results covering the screen while
+  typing); this one is unseen, and a pick is confirmed with a "Route to" button,
+  where it used to start a route (and a billed destination) on the first tap; it
+  uses `MKLocalSearch` per pause in typing in place of the completer, compiled
+  on CI only, with result quality for half-typed names unseen. Unknown: whether
+  closing the map disturbs guidance (Google's reference says neither way),
+  whether the map bills separately from the destination, and how the screen
+  behaves when the app is reopened mid-route.
 - **Google navigation built, not yet run on the phone (2026-12-20).**
   `GoogleNavigation` (Navigation SDK 11.4.0, headless session) and `PlaceSearch`
   (MapKit) compile on CI; nothing has been seen working. Check on the phone: the

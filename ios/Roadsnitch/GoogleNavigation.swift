@@ -74,6 +74,18 @@ final class GoogleNavigation: NSObject, ObservableObject {
         }
     }
     @Published private(set) var recents: [Place]
+
+    /// A place kept under a button of its own on the map.
+    enum Shortcut: String, CaseIterable, Identifiable {
+        case home, work
+
+        var id: String { rawValue }
+        var title: String { self == .home ? "Home" : "Work" }
+        var icon: String { self == .home ? "house.fill" : "briefcase.fill" }
+    }
+
+    /// The saved shortcuts, by `Shortcut.rawValue`. Kept on the phone only.
+    @Published private(set) var shortcuts: [String: Place]
     @Published var motorcycleRoutes = UserDefaults.standard.bool(forKey: "nav-two-wheeler") {
         didSet { UserDefaults.standard.set(motorcycleRoutes, forKey: "nav-two-wheeler") }
     }
@@ -106,6 +118,8 @@ final class GoogleNavigation: NSObject, ObservableObject {
         self.log = log
         recents = (UserDefaults.standard.data(forKey: "nav-recents"))
             .flatMap { try? JSONDecoder().decode([Place].self, from: $0) } ?? []
+        shortcuts = (UserDefaults.standard.data(forKey: "nav-shortcuts"))
+            .flatMap { try? JSONDecoder().decode([String: Place].self, from: $0) } ?? [:]
         super.init()
         usedToday = todaysCount()
         if let key = Self.loadKey() {
@@ -161,7 +175,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         location.startUpdatingLocation()
     }
 
-    /// The map is off screen: without a route, nothing needs the position.
+    /// The app left the screen: without a route, nothing needs the position.
     func restLocation() {
         guard destination == nil else { return }
         location.stopUpdatingLocation()
@@ -338,6 +352,12 @@ final class GoogleNavigation: NSObject, ObservableObject {
         usedToday = todaysCount() + 1
         UserDefaults.standard.set(Self.today(), forKey: "nav-count-day")
         UserDefaults.standard.set(usedToday, forKey: "nav-count")
+    }
+
+    /// Saves a place under a shortcut, or clears it with nil.
+    func save(_ place: Place?, as shortcut: Shortcut) {
+        shortcuts[shortcut.rawValue] = place
+        UserDefaults.standard.set(try? JSONEncoder().encode(shortcuts), forKey: "nav-shortcuts")
     }
 
     private func remember(_ place: Place) {
