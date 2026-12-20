@@ -203,6 +203,54 @@ fn screens_match_features() {
 }
 
 #[test]
+fn playlists_through_the_c_interface() {
+    let screens = roadsnitch_screens_new();
+    let names = [c"Road", c"Rain"];
+    let pointers = names.map(|n| n.as_ptr());
+    let mut redraw = false;
+    // SAFETY: live `screens`, as many valid strings as counted, valid
+    // out-pointer.
+    unsafe {
+        assert!(
+            !roadsnitch_screens_set_playlists(screens, pointers.as_ptr(), pointers.len()),
+            "the main menu is up: the list does not show"
+        );
+        // Down to playlists on the main menu, open it.
+        for f in [2, 4] {
+            assert_eq!(roadsnitch_screens_press(screens, f, &mut redraw), -1);
+            assert!(redraw);
+        }
+        assert!(
+            !roadsnitch_screens_set_playlists(screens, pointers.as_ptr(), pointers.len()),
+            "the same list again"
+        );
+        assert!(
+            roadsnitch_screens_set_playlists(screens, pointers.as_ptr(), 1),
+            "the count shown changed"
+        );
+        assert!(roadsnitch_screens_set_playlists(
+            screens,
+            pointers.as_ptr(),
+            pointers.len()
+        ));
+        // Down to the second, play it.
+        assert_eq!(roadsnitch_screens_press(screens, 2, &mut redraw), -1);
+        redraw = false;
+        assert_eq!(
+            roadsnitch_screens_press(screens, 4, &mut redraw),
+            press_code(Command::Playlist)
+        );
+        assert!(redraw, "playing one leaves the list for the music page");
+        assert_eq!(roadsnitch_screens_playlist(screens), 1);
+        assert!(
+            !roadsnitch_screens_set_playlists(screens, core::ptr::null(), 0),
+            "the music page is up: the list does not show"
+        );
+        roadsnitch_screens_free(screens);
+    }
+}
+
+#[test]
 fn presses_and_receipts() {
     let select = [0x04];
     // SAFETY: valid buffer.
@@ -303,7 +351,7 @@ fn route_through_the_c_interface() {
     // SAFETY: live `screens`, valid out-pointer.
     unsafe {
         // Down to navigation on the main menu, open it.
-        for f in [2, 4] {
+        for f in [2, 2, 4] {
             assert_eq!(roadsnitch_screens_press(screens, f, &mut redraw), -1);
             assert!(redraw);
         }

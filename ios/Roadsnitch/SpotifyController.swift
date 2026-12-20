@@ -31,8 +31,15 @@ final class SpotifyController: NSObject, ObservableObject {
     /// Custom URL scheme Spotify returns to after authorizing; registered in
     /// project.yml and in the Spotify developer dashboard.
     static let redirectURL = URL(string: "roadsnitch://spotify-callback")!
-    /// App Remote, plus reading and controlling playback through the Web API.
-    static let scopes: SPTScope = [.appRemoteControl, .userReadPlaybackState, .userModifyPlaybackState]
+    /// App Remote, reading and controlling playback through the Web API,
+    /// and reading the user's playlists for the dash.
+    static let scopes: SPTScope = [
+        .appRemoteControl, .userReadPlaybackState, .userModifyPlaybackState,
+        .playlistReadPrivate, .playlistReadCollaborative,
+    ]
+    /// UserDefaults key of the playlists last read, so the dash lists them
+    /// when it wakes the app in the background.
+    private static let playlistsKey = "spotify-playlists"
     /// How often now-playing is fetched from the Web API while App Remote is
     /// not connected (only while iOS lets the app run).
     static let pollInterval: TimeInterval = 5
@@ -97,6 +104,13 @@ final class SpotifyController: NSObject, ObservableObject {
     /// Called with app name, title, artist and whether it plays, whenever
     /// one of them changes.
     var onTrack: ((String, String, String, Bool) -> Void)?
+    /// The user's playlists, as the dash lists them.
+    @Published private(set) var playlists: [SpotifyWebAPI.Playlist] = {
+        guard let data = UserDefaults.standard.data(forKey: SpotifyController.playlistsKey) else { return [] }
+        return (try? JSONDecoder().decode([SpotifyWebAPI.Playlist].self, from: data)) ?? []
+    }()
+    /// Called with the playlists' names when the list changes.
+    var onPlaylists: (([String]) -> Void)?
 
     private let log: EventLog
     private let web = SpotifyWebAPI()
@@ -183,6 +197,12 @@ final class SpotifyController: NSObject, ObservableObject {
     /// before it existed do not, until Connect Spotify is tapped again.
     private var webAllowed: Bool {
         sessionManager?.session?.scope.contains([.userReadPlaybackState, .userModifyPlaybackState]) ?? false
+    }
+
+    /// The saved session may read playlists. Sessions authorized before
+    /// playlists existed may not, until Connect Spotify is tapped again.
+    var playlistsAllowed: Bool {
+        sessionManager?.session?.scope.contains(.playlistReadPrivate) ?? false
     }
 
     // MARK: Authorization
@@ -522,6 +542,15 @@ final class SpotifyController: NSObject, ObservableObject {
         }
     }
 
+    /// The phone among the devices Spotify's servers list, if it is there.
+    private func listedPhone(token: String) async throws -> (id: String, name: String)? {
+        let devices = try await web.devices(token: token)
+        guard let phone = devices.first(where: { $0.type == "Smartphone" && !$0.is_restricted }),
+              let id = phone.id
+        else { return nil }
+        return (id, phone.name)
+    }
+
     /// True once the play went to the phone.
     @discardableResult
     private func playOnPhoneWhenListed() async -> Bool {
@@ -530,12 +559,9 @@ final class SpotifyController: NSObject, ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(Self.listingPoll * 1_000_000_000))
             do {
                 let token = try await freshToken()
-                let devices = try await web.devices(token: token)
-                guard let phone = devices.first(where: { $0.type == "Smartphone" && !$0.is_restricted }),
-                      let id = phone.id
-                else { continue }
+                guard let phone = try await listedPhone(token: token) else { continue }
                 do {
-                    try await web.play(on: id, token: token)
+                    try await web.play(on: phone.id, token: token)
                 } catch SpotifyWebAPI.Failure.http(403, _) {
                     // "Restriction violated": the handoff's resume got there
                     // first and Spotify already plays.
@@ -551,6 +577,79 @@ final class SpotifyController: NSObject, ObservableObject {
         }
         status = "Spotify did not show up: press play in Spotify"
         return false
+    }
+
+    // MARK: Playlists
+
+    /// Reads the user's playlists for the dash. Kept from the last read
+    /// until then, so the list is there with the phone locked.
+    func refreshPlaylists() {
+        guard playlistsAllowed else {
+            log.add("Spotify: playlists not allowed by this session; tap Connect Spotify")
+            return
+        }
+        Task {
+            do {
+                let token = try await freshToken()
+                let read = try await web.playlists(token: token)
+                log.add("Spotify (web): \(read.count) playlists")
+                guard read != playlists else { return }
+                playlists = read
+                UserDefaults.standard.set(try JSONEncoder().encode(read), forKey: Self.playlistsKey)
+                onPlaylists?(read.map(\.name))
+            } catch {
+                log.add("Spotify (web): reading playlists failed: \(error)")
+            }
+        }
+    }
+
+    /// Plays the playlist at this index of `playlists`, starting Spotify
+    /// first if it is not running.
+    func playPlaylist(at index: Int) {
+        guard playlists.indices.contains(index) else {
+            log.add("press: playlist \(index + 1), not in the list of \(playlists.count)")
+            return
+        }
+        log.add("press: playlist \(index + 1) of \(playlists.count)")
+        let playlist = playlists[index]
+        Task {
+            do {
+                try await play(playlist)
+                try? await Task.sleep(nanoseconds: UInt64(Self.settleDelay * 1_000_000_000))
+                await readPlayer()
+            } catch {
+                status = "Playlist failed: \(error)"
+            }
+        }
+    }
+
+    private func play(_ playlist: SpotifyWebAPI.Playlist) async throws {
+        do {
+            let token = try await freshToken()
+            try await web.play(context: playlist.uri, on: nil, token: token)
+            log.add("Spotify (web): playlist sent")
+            return
+        } catch SpotifyWebAPI.Failure.noActiveDevice {
+            log.add("Spotify: not active; starting it for the playlist")
+        }
+        // Spotify resumes what it last played; the playlist replaces that
+        // once the phone is listed and can be addressed.
+        if UIApplication.shared.applicationState == .active {
+            openAndPlay()
+        } else {
+            await viaSystem(.togglePlayPause, .notRunning)
+        }
+        let started = Date()
+        while !closed, Date().timeIntervalSince(started) < Self.listingWait {
+            let token = try await freshToken()
+            if let phone = try await listedPhone(token: token) {
+                try await web.play(context: playlist.uri, on: phone.id, token: token)
+                log.add("Spotify (web): playlist sent to \(phone.name) after \(Int(Date().timeIntervalSince(started))) s")
+                return
+            }
+            try? await Task.sleep(nanoseconds: UInt64(Self.listingPoll * 1_000_000_000))
+        }
+        status = "Playlist not started: Spotify did not show up"
     }
 
     /// Returns once the session manager answers the handoff, or after
@@ -732,6 +831,7 @@ extension SpotifyController: SPTSessionManagerDelegate {
             MainActor.assumeIsolated {
                 store(session)
                 answerHandoff()
+                refreshPlaylists()
                 status = "Authorized"
                 // Already linked (Connect tapped again): connect() does
                 // nothing, so say so here.

@@ -13,8 +13,8 @@ so using RoadSnitch replaces the official app until you reset the pairing.
 ## Status
 
 Music (Spotify) works on the bike: now-playing, play/pause, next track, volume,
-with the phone locked, and reconnecting after the ignition. Navigation screens
-and the main menu are built and not yet tried on the bike. See
+with the phone locked, and reconnecting after the ignition. Navigation screens,
+the main menu and playlists are built and not yet tried on the bike. See
 [`docs/plan/00-index.md`](docs/plan/00-index.md) for the phases and
 [`docs/backlog.md`](docs/backlog.md) for what is open.
 

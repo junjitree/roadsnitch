@@ -16,7 +16,9 @@ struct RoadsnitchApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: model.spotify.connect()
+            case .active:
+                model.spotify.connect()
+                model.spotify.refreshPlaylists()
             case .background where !model.keepSpotifyInBackground: model.spotify.disconnect()
             default: break
             }
@@ -54,6 +56,12 @@ struct ContentView: View {
                     Button("Connect Spotify", action: spotify.authorize)
                     Toggle("Stay connected in background (experiment)", isOn: $model.keepSpotifyInBackground)
                     Text(spotify.status).font(.footnote).foregroundStyle(.secondary)
+                    if spotify.playlistsAllowed {
+                        Button("Refresh playlists (\(spotify.playlists.count) on the dash)", action: spotify.refreshPlaylists)
+                    } else {
+                        Text("Tap Connect Spotify once more to put your playlists on the dash.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
 
                 Section("Dash") {

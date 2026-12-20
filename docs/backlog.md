@@ -153,16 +153,27 @@
   anisette server (`mac-ani.jkcoxson.com`) returned 502, "iloader"
   (`ani.iloader.app`) worked; the first USB cable was charge-only.
 
+- **Playlists built, not yet run (2026-12-20).** Unverified on the phone:
+  reading the playlists after re-authorizing, the list on the fake dash, playing
+  one with Spotify running, and playing one with Spotify closed (Spotify first
+  resumes what it last played, then the playlist replaces it). Unverified at the
+  bike: the page on the TFT, and `Icon::MUSIC_PLAYER` for the menu entry and the
+  page, an icon ID taken from the official app that this app had not drawn
+  before. Not built: Liked Songs (not a playlist in Spotify's API; whether its
+  collection URI plays the same way is untried); albums and podcasts; a choice
+  of which playlists show (declined for now, the rider wants all of them);
+  shuffle is left as Spotify has it. A playlist name longer than the screen's
+  line is cut off, as track titles are.
 - **Main menu unverified at the bike.** Built like the official app's
-  (`roadsnitch_features::pages`): music and navigation, up/down move, short
-  right opens, MENU goes back (and left on "No route"). Each connection starts
-  on the menu, music highlighted (the rider's call, 2026-12-20); switching the
-  dash to the app keeps whatever page was up. Assumed, not seen: that long press
-  left in the app's mode arrives as MENU (function 8), as the official app's
-  tutorial describes. If it does nothing, the log shows what the dash sent.
-  Still open with navigation: whether the dash should also switch to navigation
-  by itself while a route is active. Mute (function 7) has never reached the
-  app.
+  (`roadsnitch_features::pages`): music, playlists and navigation, up/down move,
+  short right opens, MENU goes back (and left on "No route"). Each connection
+  starts on the menu, music highlighted (the rider's call, 2026-12-20);
+  switching the dash to the app keeps whatever page was up. Assumed, not seen:
+  that long press left in the app's mode arrives as MENU (function 8), as the
+  official app's tutorial describes. If it does nothing, the log shows what the
+  dash sent. Still open with navigation: whether the dash should also switch to
+  navigation by itself while a route is active. Mute (function 7) has never
+  reached the app.
 - **Navigation screens unverified at the bike.** Built as
   `roadsnitch_features::navigation` (see "Navigation screens" in
   `docs/protocol.md`); the app's demo route ran on the fake dash (2026-12-20):

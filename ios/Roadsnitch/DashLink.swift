@@ -250,6 +250,18 @@ final class DashLink: NSObject, ObservableObject {
         if roadsnitch_screens_set_track(screens, app, title, artist, playing) { redraw() }
     }
 
+    /// List these playlists, by name, on the dash's playlists page.
+    func showPlaylists(_ names: [String]) {
+        let strings = names.map { strdup($0) }
+        defer { strings.forEach { free($0) } }
+        let pointers = strings.map { UnsafePointer($0) }
+        if roadsnitch_screens_set_playlists(screens, pointers, pointers.count) { redraw() }
+    }
+
+    /// The index, in the list last given to `showPlaylists`, of the playlist
+    /// an `RS_PRESS_PLAY_PLAYLIST` press asked for.
+    var playlistIndex: Int { Int(roadsnitch_screens_playlist(screens)) }
+
     /// Send the page the dash shows again, changed or not.
     func resend() {
         redraw()

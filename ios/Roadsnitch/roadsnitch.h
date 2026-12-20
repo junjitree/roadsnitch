@@ -89,6 +89,8 @@ typedef enum {
     RS_PRESS_NEXT_TRACK = 3,
     RS_PRESS_REPEAT_MANEUVER = 4,
     RS_PRESS_END_ROUTE = 5,
+    // Play the playlist roadsnitch_screens_playlist names.
+    RS_PRESS_PLAY_PLAYLIST = 6,
 } RsPress;
 
 // A route's next manoeuvre.
@@ -125,6 +127,11 @@ void roadsnitch_screens_free(RsScreens *screens);
 bool roadsnitch_screens_set_track(RsScreens *screens, const char *app,
                                   const char *title, const char *artist,
                                   bool playing);
+// The playlists the playlists page lists, by name, in order.
+bool roadsnitch_screens_set_playlists(RsScreens *screens,
+                                      const char *const *names, size_t count);
+// The index in that list of the playlist an RS_PRESS_PLAY_PLAYLIST asked for.
+size_t roadsnitch_screens_playlist(const RsScreens *screens);
 RsBytesList roadsnitch_screens_setup_writes(RsScreens *screens,
                                             uint8_t display_capability,
                                             bool switch_to_app);

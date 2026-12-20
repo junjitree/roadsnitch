@@ -421,6 +421,44 @@ pub unsafe extern "C" fn roadsnitch_screens_set_track(
     screens.change(|s| s.track = track)
 }
 
+/// Set the playlists the playlists page lists, by name, in order. Returns
+/// whether the current page changed and must be sent again.
+///
+/// # Safety
+/// `screens` must be live; `names` must point to `count` strings, each null
+/// or valid and NUL-terminated, or be null with a `count` of 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_playlists(
+    screens: *mut RsScreens,
+    names: *const *const c_char,
+    count: usize,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    let names: Vec<String> = if names.is_null() {
+        Vec::new()
+    } else {
+        // SAFETY: `names` points to `count` strings, as documented above.
+        unsafe { core::slice::from_raw_parts(names, count) }
+            .iter()
+            // SAFETY: each is null or a valid string, as documented above.
+            .map(|name| unsafe { text(*name) })
+            .collect()
+    };
+    screens.change(|s| s.pages.set_playlists(names))
+}
+
+/// The index, in the list last given to `roadsnitch_screens_set_playlists`,
+/// of the playlist an `RS_PRESS_PLAY_PLAYLIST` press asked for.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_playlist(screens: *const RsScreens) -> usize {
+    // SAFETY: guaranteed by the caller as documented above.
+    unsafe { &*screens }.pages.playlist()
+}
+
 /// The DataCommunication ControlPoint writes that put the current page up on
 /// a dash with this display-capability byte, optionally asking the dash to
 /// switch to the app's screen.
@@ -589,6 +627,11 @@ pub unsafe extern "C" fn roadsnitch_screens_press(
             -1
         }
         Outcome::Music(press) => press_code(Command::Music(press)),
+        Outcome::Playlist(_) => {
+            // Playing one leaves the list for the music page.
+            *redraw_out = true;
+            press_code(Command::Playlist)
+        }
         Outcome::Navigation(press) => {
             // Ending leaves "End?" for the route's page.
             *redraw_out = press == navigation::Press::End;
@@ -630,12 +673,14 @@ pub unsafe extern "C" fn roadsnitch_function(notification: *const u8, len: usize
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Command {
     Music(Press),
+    /// Play the playlist `roadsnitch_screens_playlist` names.
+    Playlist,
     Navigation(navigation::Press),
 }
 
 /// `RsPress` values, as listed in the header. `Press::Menu` is not here: the
 /// pages act on it themselves. Volume is one command whichever page asks.
-const PRESSES: [(&str, Command); 6] = [
+const PRESSES: [(&str, Command); 7] = [
     ("RS_PRESS_VOLUME_UP", Command::Music(Press::VolumeUp)),
     ("RS_PRESS_VOLUME_DOWN", Command::Music(Press::VolumeDown)),
     (
@@ -651,6 +696,7 @@ const PRESSES: [(&str, Command); 6] = [
         "RS_PRESS_END_ROUTE",
         Command::Navigation(navigation::Press::End),
     ),
+    ("RS_PRESS_PLAY_PLAYLIST", Command::Playlist),
 ];
 
 fn press_code(command: Command) -> i32 {

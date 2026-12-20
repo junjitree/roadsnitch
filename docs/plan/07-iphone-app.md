@@ -94,6 +94,14 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
 - Our own app stays reachable while locked: Core Bluetooth's `bluetooth-central`
   background mode wakes it on dash notifications, and state restoration
   relaunches it after iOS ends it (not after the rider swipes it away).
+- Playlists (built, 2026-12-20, not yet run): a third main-menu item lists the
+  rider's Spotify playlists one per screen (`Pages::playlists_screen`): up and
+  down move, right plays the one shown and goes to the music page, left returns
+  to the menu. The app reads them from the Web API (`SpotifyWebAPI.playlists`,
+  the playlist-read scopes, so one more tap on Connect Spotify), keeps them in
+  UserDefaults for a dash that wakes the app locked, and plays one by its
+  context URI (`SpotifyController.playPlaylist`), starting a closed Spotify
+  first the way a play press does. All playlists are listed (the rider's call).
 - Apple Music afterwards, through Apple's own framework.
 
 ## Dash link

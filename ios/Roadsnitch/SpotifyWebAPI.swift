@@ -25,6 +25,13 @@ struct SpotifyWebAPI {
         case play, pause, next, previous
     }
 
+    /// One of the user's playlists: what the dash lists, and what Spotify
+    /// plays it by.
+    struct Playlist: Codable, Equatable {
+        let name: String
+        let uri: String
+    }
+
     enum Failure: Error, CustomStringConvertible {
         /// The access token is no longer accepted.
         case unauthorized
@@ -41,7 +48,11 @@ struct SpotifyWebAPI {
         }
     }
 
-    private static let base = "https://api.spotify.com/v1/me/player"
+    private static let host = "https://api.spotify.com/"
+    private static let base = host + "v1/me/player"
+    private static let playlistsURL = host + "v1/me/playlists"
+    /// Playlists per request, the most Spotify gives at once.
+    private static let playlistsPage = 50
     /// Per request; a press on the bike should fail visibly, not hang.
     static let timeout: TimeInterval = 10
 
@@ -90,11 +101,49 @@ struct SpotifyWebAPI {
         _ = try await request("PUT", "/play?device_id=\(id)", token: token)
     }
 
+    /// Play a playlist or album from its start, on one device (making it
+    /// the active one) or on the active device.
+    func play(context uri: String, on deviceID: String?, token: String) async throws {
+        let body = try JSONEncoder().encode(["context_uri": uri])
+        let device = deviceID.map {
+            "?device_id=" + ($0.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? $0)
+        }
+        _ = try await send("PUT", Self.base + "/play" + (device ?? ""), body: body, token: token)
+    }
+
+    /// The user's playlists, their own and the ones they follow, in the
+    /// order of their library. Needs the playlist-read scopes.
+    func playlists(token: String) async throws -> [Playlist] {
+        struct Page: Decodable {
+            /// Spotify lists a playlist it can no longer read as null.
+            let items: [Playlist?]
+            let next: String?
+        }
+        var all: [Playlist] = []
+        var url: String? = Self.playlistsURL + "?limit=\(Self.playlistsPage)"
+        // `next` comes from Spotify's answer: the token only goes to its API.
+        while let page = url, page.hasPrefix(Self.host) {
+            let data = try await send("GET", page, body: nil, token: token)
+            let body = try JSONDecoder().decode(Page.self, from: data)
+            all += body.items.compactMap { $0 }
+            url = body.next
+        }
+        return all
+    }
+
     private func request(_ method: String, _ path: String, token: String) async throws -> Data {
-        var request = URLRequest(url: URL(string: Self.base + path)!, timeoutInterval: Self.timeout)
+        try await send(method, Self.base + path, body: method == "GET" ? nil : Data(), token: token)
+    }
+
+    private func send(_ method: String, _ url: String, body: Data?, token: String) async throws -> Data {
+        guard let url = URL(string: url) else { throw Failure.http(0, "bad URL") }
+        var request = URLRequest(url: url, timeoutInterval: Self.timeout)
         request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        if method != "GET" { request.httpBody = Data() }
+        if let body {
+            request.httpBody = body
+            if !body.isEmpty { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        }
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         switch status {

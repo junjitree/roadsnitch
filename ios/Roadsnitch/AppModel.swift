@@ -31,6 +31,8 @@ final class AppModel: ObservableObject {
         spotify.onTrack = { [weak self] app, title, artist, playing in
             self?.dash.show(app: app, title: title, artist: artist, playing: playing)
         }
+        spotify.onPlaylists = { [weak self] names in self?.dash.showPlaylists(names) }
+        dash.showPlaylists(spotify.playlists.map(\.name))
         dash.onFunction = { [weak self] function in self?.handle(function) }
         demoRoute.onStep = { [weak self] step, metres in
             self?.dash.showRoute(step.maneuver, side: step.side, exit: step.exit, metres: metres, road: step.road)
@@ -83,6 +85,7 @@ final class AppModel: ObservableObject {
         // the bike.
         case Int32(RS_PRESS_TOGGLE_PLAY_PAUSE.rawValue): spotify.togglePlayPause(); sound.play()
         case Int32(RS_PRESS_NEXT_TRACK.rawValue): spotify.next(); sound.play()
+        case Int32(RS_PRESS_PLAY_PLAYLIST.rawValue): spotify.playPlaylist(at: dash.playlistIndex); sound.play()
         case Int32(RS_PRESS_VOLUME_UP.rawValue): volume.up(); sound.play()
         case Int32(RS_PRESS_VOLUME_DOWN.rawValue): volume.down(); sound.play()
         case Int32(RS_PRESS_REPEAT_MANEUVER.rawValue):
