@@ -40,8 +40,10 @@ fn action(arrow: Icon, content: Icon) -> ScreenAction {
     }
 }
 
-/// Header = player name, line 1 = title, line 2 = artist, left = play or
-/// pause, right = next, as on a modern display.
+/// Header = player name, line 1 = title, line 2 = artist, left = previous
+/// (drawn as the retry glyph: no previous-track icon is known), right =
+/// next. Play and pause have no button on the screen: they are a long press
+/// (see [`press`]).
 pub fn screen(track: &Track) -> LiveScreen<'_> {
     let white = |text| {
         Some(Text {
@@ -49,16 +51,11 @@ pub fn screen(track: &Track) -> LiveScreen<'_> {
             color: Color::PureWhite,
         })
     };
-    let play_pause = if track.playing {
-        Icon::LIVE_PAUSE
-    } else {
-        Icon::LIVE_PLAY
-    };
     LiveScreen {
         header_bg: BASE,
         header: white(&track.app),
         body_bg: BASE,
-        left: Some(action(Icon::LIVE_ARROW_LEFT, play_pause)),
+        left: Some(action(Icon::LIVE_ARROW_LEFT, Icon::LIVE_RETRY)),
         right: Some(action(Icon::LIVE_ARROW_RIGHT, Icon::LIVE_NEXT)),
         content_bg: DARK,
         content_icon: None,
@@ -108,21 +105,24 @@ pub fn setup_writes_with(
 pub enum Press {
     VolumeUp,
     VolumeDown,
-    /// The screen's left button.
-    TogglePlayPause,
+    /// The screen's left button: back to the start of the track, or to
+    /// the track before from there.
+    PreviousTrack,
     /// The screen's right button.
     NextTrack,
+    TogglePlayPause,
     /// Leaves the music page for the main menu.
     Menu,
 }
 
-/// The press mapping. The dash offers no separate previous-track press
-/// that we know of, so previous track has no press here.
+/// The press mapping. Play and pause are the long press down, which the
+/// official app's tutorial calls mute (the rider's layout, 2026-12-20).
 pub fn press(function: Function) -> Option<Press> {
     Some(match function {
         Function::Previous => Press::VolumeUp,
         Function::Next => Press::VolumeDown,
-        Function::Back => Press::TogglePlayPause,
+        Function::VolumeMute => Press::TogglePlayPause,
+        Function::Back => Press::PreviousTrack,
         Function::Select => Press::NextTrack,
         Function::Menu => Press::Menu,
         _ => return None,
@@ -153,7 +153,8 @@ mod tests {
 
     #[test]
     fn setup_matches_the_linux_tool_frames() {
-        // `roadsnitch-linux frames` output before this code moved here.
+        // `roadsnitch-linux frames` output before this code moved here, but
+        // for the left button's content: retry (06) where pause (04) was.
         let all = capability::INDICATOR | capability::POPUP | capability::SCREEN;
         let writes = setup_writes(&mut ScreenIds::new(), &track(), all, true);
         let writes: Vec<String> = writes.iter().map(|w| hex(w)).collect();
@@ -162,7 +163,7 @@ mod tests {
             [
                 "03000004",
                 "0201000000",
-                "01020e0753706f7469667900020e010104000d020105000d0f000f726f6164736e697463682074657374000e7072657373206120627574746f6e00",
+                "01020e0753706f7469667900020e010106000d020105000d0f000f726f6164736e697463682074657374000e7072657373206120627574746f6e00",
                 "0a03",
             ]
         );
@@ -178,7 +179,8 @@ mod tests {
 
     #[test]
     fn presses_map_to_actions() {
-        assert_eq!(press(Function::Back), Some(Press::TogglePlayPause));
+        assert_eq!(press(Function::Back), Some(Press::PreviousTrack));
+        assert_eq!(press(Function::VolumeMute), Some(Press::TogglePlayPause));
         assert_eq!(press(Function::Select), Some(Press::NextTrack));
         assert_eq!(press(Function::Previous), Some(Press::VolumeUp));
         assert_eq!(press(Function::Next), Some(Press::VolumeDown));

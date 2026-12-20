@@ -64,7 +64,8 @@ final class AppModel: ObservableObject {
             }
             return
         }
-        let music = [RS_PRESS_TOGGLE_PLAY_PAUSE, RS_PRESS_NEXT_TRACK].map { Int32($0.rawValue) }
+        let music = [RS_PRESS_TOGGLE_PLAY_PAUSE, RS_PRESS_NEXT_TRACK, RS_PRESS_PREVIOUS_TRACK]
+            .map { Int32($0.rawValue) }
         if music.contains(command), spotify.starting {
             // No sound: the press was not taken, and the dash says why.
             log.add("press \(function): ignored while Spotify starts")
@@ -73,10 +74,10 @@ final class AppModel: ObservableObject {
         if music.contains(command), spotify.waitsForSpotify {
             // No sound: the press only goes through if the rider has opened
             // Spotify meanwhile, and the dash says to.
-            if command == Int32(RS_PRESS_TOGGLE_PLAY_PAUSE.rawValue) {
-                spotify.togglePlayPause()
-            } else {
-                spotify.next()
+            switch command {
+            case Int32(RS_PRESS_TOGGLE_PLAY_PAUSE.rawValue): spotify.togglePlayPause()
+            case Int32(RS_PRESS_PREVIOUS_TRACK.rawValue): spotify.previous()
+            default: spotify.next()
             }
             return
         }
@@ -86,6 +87,7 @@ final class AppModel: ObservableObject {
         // the bike.
         case Int32(RS_PRESS_TOGGLE_PLAY_PAUSE.rawValue): spotify.togglePlayPause(); sound.play()
         case Int32(RS_PRESS_NEXT_TRACK.rawValue): spotify.next(); sound.play()
+        case Int32(RS_PRESS_PREVIOUS_TRACK.rawValue): spotify.previous(); sound.play()
         case Int32(RS_PRESS_PLAY_PLAYLIST.rawValue): spotify.playPlaylist(at: dash.playlistIndex); sound.play()
         case Int32(RS_PRESS_VOLUME_UP.rawValue): volume.up(); sound.play()
         case Int32(RS_PRESS_VOLUME_DOWN.rawValue): volume.down(); sound.play()

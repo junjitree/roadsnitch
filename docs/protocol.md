@@ -187,18 +187,20 @@ render on the stock dash without new firmware.
 
 What each press does while the music screen shows:
 
-| Function | Music page                      |
-| -------- | ------------------------------- |
-| PREVIOUS | media volume up                 |
-| NEXT     | media volume down               |
-| BACK     | play/pause (the screen's left)  |
-| SELECT   | next track (the screen's right) |
-| MENU     | back to the main menu           |
+| Function    | Music page                         |
+| ----------- | ---------------------------------- |
+| PREVIOUS    | media volume up                    |
+| NEXT        | media volume down                  |
+| BACK        | previous track (the screen's left) |
+| SELECT      | next track (the screen's right)    |
+| VOLUME MUTE | play/pause (long press down)       |
+| MENU        | up to the list of playlists        |
 
-No press for previous track is known. On the CBR650R (field test, 2026-12-19)
-the rider's up and down sent PREVIOUS and NEXT, and the presses the rider used
-for play/pause and next track sent BACK and SELECT, matching this table. No
-press was seen to trigger the HID volume assignments (functions 5 and 6).
+On the CBR650R (field test, 2026-12-19) the rider's up and down sent PREVIOUS
+and NEXT, and left and right sent BACK and SELECT, which then meant play/pause
+and next track. No press was seen to trigger the HID volume assignments
+(functions 5 and 6). VOLUME MUTE is the long press down in the official app's
+tutorial; it has reached the app from the fake dash only, not from the bike.
 
 ### Navigation screens
 

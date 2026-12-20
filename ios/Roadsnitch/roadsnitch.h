@@ -91,6 +91,7 @@ typedef enum {
     RS_PRESS_END_ROUTE = 5,
     // Play the playlist roadsnitch_screens_playlist names.
     RS_PRESS_PLAY_PLAYLIST = 6,
+    RS_PRESS_PREVIOUS_TRACK = 7,
 } RsPress;
 
 // A route's next manoeuvre.

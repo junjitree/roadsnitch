@@ -277,7 +277,7 @@ mod tests {
         let json = json(&d, true);
         assert!(json.contains(r#""kind":"live""#), "{json}");
         assert!(json.contains(r#""text":"Say \"hi\"""#), "{json}");
-        assert!(json.contains(r#""name":"pause""#), "{json}");
+        assert!(json.contains(r#""name":"retry""#), "{json}");
         let unregistered = quote("#ff00ff");
         assert!(
             !json.contains(&unregistered),

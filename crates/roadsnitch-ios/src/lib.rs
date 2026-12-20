@@ -680,7 +680,7 @@ enum Command {
 
 /// `RsPress` values, as listed in the header. `Press::Menu` is not here: the
 /// pages act on it themselves. Volume is one command whichever page asks.
-const PRESSES: [(&str, Command); 7] = [
+const PRESSES: [(&str, Command); 8] = [
     ("RS_PRESS_VOLUME_UP", Command::Music(Press::VolumeUp)),
     ("RS_PRESS_VOLUME_DOWN", Command::Music(Press::VolumeDown)),
     (
@@ -697,6 +697,10 @@ const PRESSES: [(&str, Command); 7] = [
         Command::Navigation(navigation::Press::End),
     ),
     ("RS_PRESS_PLAY_PLAYLIST", Command::Playlist),
+    (
+        "RS_PRESS_PREVIOUS_TRACK",
+        Command::Music(Press::PreviousTrack),
+    ),
 ];
 
 fn press_code(command: Command) -> i32 {

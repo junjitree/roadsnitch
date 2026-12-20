@@ -344,6 +344,10 @@ mod tests {
         let mut pages = on_music();
         assert_eq!(
             pages.press(Function::Back, false),
+            Outcome::Music(Press::PreviousTrack)
+        );
+        assert_eq!(
+            pages.press(Function::VolumeMute, false),
             Outcome::Music(Press::TogglePlayPause)
         );
         assert_eq!(

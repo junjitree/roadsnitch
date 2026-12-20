@@ -86,8 +86,18 @@
   `roadsnitch-linux ams`: whether AMS play resumes Spotify after it has been
   idle for a long time or closed by iOS. If built later, the app would feed
   navigation to the box, since the dash has one key slot.
-- **No press reaches previous track.** No function ID is known that the dash
-  sends for it.
+- **Music buttons re-laid, unverified at the bike (2026-12-20).** The rider's
+  layout: left = previous track, right = next, up/down = volume, long press down
+  = play/pause (`music::press`). Unverified: that the bike sends VOLUME MUTE
+  (function 7) for a long press down, which the official app's tutorial says and
+  only the fake dash has sent; if it does not, the handlebar has no play/pause,
+  and the fallback is left = play/pause again. Also unverified: that Spotify
+  takes "previous" as back to the track's start first and the track before on a
+  second press, on each route (App Remote, iOS's command, the Web API, which is
+  reported to always skip back); `LIVE_RETRY` as the left button's glyph (no
+  previous-track icon is known); and the paused state, which the screen now
+  shows only as "Paused" in place of the artist (`SpotifyController.publish`),
+  since no button draws it.
 - **Swift sequences the dash session; Rust only encodes.** The order of steps
   (secure, capability, subscribe, assign, screens) is written twice: in
   `roadsnitch-linux` (`show`) and in `DashLink.swift`. A sans-I/O session in
@@ -219,8 +229,8 @@
   left in the app's mode arrives as MENU (function 8), as the official app's
   tutorial describes. If it does nothing, the log shows what the dash sent.
   Still open with navigation: whether the dash should also switch to navigation
-  by itself while a route is active. Mute (function 7) has never reached the
-  app.
+  by itself while a route is active. Mute (function 7) has never reached the app
+  from the bike.
 - **Navigation screens unverified at the bike.** Built as
   `roadsnitch_features::navigation` (see "Navigation screens" in
   `docs/protocol.md`); the app's demo route ran on the fake dash (2026-12-20):

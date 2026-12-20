@@ -13,9 +13,8 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
 ## Music
 
 - Spotify through Spotify's iOS SDK (App Remote): now-playing for the dash,
-  play/pause and next track from handlebar presses (the music page's mapping; no
-  press reaches previous track, see the backlog). Needs a Spotify developer app
-  (client ID, redirect URI).
+  play/pause, next and previous track from handlebar presses (the music page's
+  mapping). Needs a Spotify developer app (client ID, redirect URI).
 - Known risk: Spotify's SDK README asks apps to disconnect App Remote when they
   go to the background, and says music must be playing when connecting or iOS
   suspends Spotify. So a handlebar press after Spotify has been idle, or while
@@ -121,9 +120,9 @@ ignition cycle, about 4 s from connect to the screen. The saved key survived
 reinstalling the app. Titles in Japanese render. The rider switches the dash to
 the app's screen with a long press; with the engine off the dash's own battery
 warning covers it first. Presses as the music page in `docs/protocol.md`: Back =
-play/pause, Select = next, Previous/Next (up/down) = volume. The session key is
-kept in the Keychain, readable after first unlock. Every GATT exchange goes to
-an on-screen log, shareable from the phone.
+previous track, Select = next, Previous/Next (up/down) = volume, long press down
+= play/pause. The session key is kept in the Keychain, readable after first
+unlock. Every GATT exchange goes to an on-screen log, shareable from the phone.
 
 Still open from the bike:
 

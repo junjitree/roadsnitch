@@ -904,7 +904,8 @@ final class SpotifyController: NSObject, ObservableObject {
         if let note {
             onTrack?(header, note.title, note.detail, !paused)
         } else {
-            onTrack?(header, title, artist, !paused)
+            // The screen has no play or pause button to show the state by.
+            onTrack?(header, title, paused ? "Paused" : artist, !paused)
         }
     }
 
