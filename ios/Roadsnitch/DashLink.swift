@@ -287,12 +287,14 @@ final class DashLink: NSObject, ObservableObject {
     }
 
     /// Act on a press on the page the dash shows. Returns the command it
-    /// asks for (an `RsPress`), if any, and whether the page changed; a
-    /// changed page is redrawn here.
+    /// asks for (an `RsPress`), if any, and whether the page changed. A
+    /// changed page is redrawn here, unless there is a command: the caller
+    /// runs it and then calls `resend`, so the page is drawn once, with
+    /// what the command changed.
     func press(_ function: Int32) -> (command: Int32?, pageChanged: Bool) {
         var pageChanged = false
         let command = roadsnitch_screens_press(screens, function, &pageChanged)
-        if pageChanged { redraw() }
+        if pageChanged, command < 0 { redraw() }
         return (command >= 0 ? command : nil, pageChanged)
     }
 

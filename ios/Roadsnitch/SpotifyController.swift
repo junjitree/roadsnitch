@@ -626,6 +626,9 @@ final class SpotifyController: NSObject, ObservableObject {
         }
         log.add("press: playlist \(index + 1) of \(playlists.count)")
         let playlist = playlists[index]
+        // The playlist's name until its track is read: the music page
+        // showed the song before for that long (2026-12-20).
+        show(title: playlist.name, artist: "", playing: !paused, via: "picked")
         Task {
             do {
                 try await play(playlist)

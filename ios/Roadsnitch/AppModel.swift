@@ -99,5 +99,6 @@ final class AppModel: ObservableObject {
         default:
             log.add("press \(function): unknown command \(command)")
         }
+        if pageChanged { dash.resend() }
     }
 }
