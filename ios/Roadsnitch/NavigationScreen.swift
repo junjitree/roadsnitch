@@ -1,0 +1,438 @@
+import GoogleMaps
+import GoogleNavigation
+import MapKit
+import SwiftUI
+
+/// Navigation on one screen and one map, as a maps app has it: search for a
+/// place, see the route to it, start, and ride, without changing page. The
+/// dash shows the next turn; this is for the rider who takes the phone out
+/// and wants the wider picture.
+struct NavigationScreen: View {
+    /// What the screen is doing, from the route's state.
+    enum Phase {
+        /// No route: searching, or looking at results.
+        case search
+        /// A route is drawn and waits for Start.
+        case preview
+        case guiding
+    }
+
+    @ObservedObject var navigation: GoogleNavigation
+    @StateObject private var search = PlaceSearch()
+    @Environment(\.dismiss) private var dismiss
+    @State private var selected: String?
+    /// The area the map shows while searching, or nil for the rider.
+    @State private var area: MKMapRect?
+    @State private var overviews = 0
+    @FocusState private var typing: Bool
+
+    /// The least the map shows across, in metres, however close the pins.
+    private static let leastSpan: CLLocationDistance = 3_000
+    /// Room left around the pins, as a share of what they span.
+    private static let margin = 0.25
+    /// The results card's share of the screen's height.
+    private static let cardShare = 0.36
+    private static let cornerRadius: CGFloat = 20
+    /// Results offered under the search bar while typing.
+    private static let dropdownRows = 5
+    /// Room left for Google's card of time and distance, which it draws at
+    /// the bottom of the map while guiding. A guess at its height.
+    private static let footerClearance: CGFloat = 130
+
+    private var phase: Phase {
+        navigation.destination == nil ? .search : navigation.guiding ? .guiding : .preview
+    }
+
+    /// What the dropdown offers: the results, or the recent places.
+    private var listed: [PlaceSearch.Result] {
+        search.query.isEmpty ? navigation.recents.map { .init(place: $0, detail: "") } : search.results
+    }
+
+    /// What the map and the card show: the results, or a picked recent place.
+    private var pinned: [PlaceSearch.Result] {
+        search.query.isEmpty ? listed.filter { $0.id == selected } : search.results
+    }
+
+    private var picked: PlaceSearch.Result? { listed.first { $0.id == selected } }
+
+    var body: some View {
+        GeometryReader { screen in
+            let card = phase != .search || pinned.isEmpty || typing ? 0 : screen.size.height * Self.cardShare
+            ZStack(alignment: .bottom) {
+                NavigationMap(
+                    navigation: navigation, phase: phase,
+                    // Google's terms keep other providers' places off its map.
+                    pins: phase == .search && search.source == .google ? pinned : [],
+                    selected: $selected, area: area, covered: card, overviews: overviews
+                )
+                // Under the bar too: stopping at it leaves a black band.
+                .ignoresSafeArea()
+                switch phase {
+                case .search:
+                    if card > 0 { results.frame(height: card) }
+                case .preview: preview
+                case .guiding: controls
+                }
+            }
+        }
+        .overlay(alignment: .top) {
+            if phase == .search, typing, !listed.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    if search.query.isEmpty {
+                        Text("Recent").font(.footnote).foregroundStyle(.secondary)
+                            .padding(.horizontal, 16).padding(.top, 12)
+                    }
+                    rows(Array(listed.prefix(Self.dropdownRows)))
+                }
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+                .shadow(radius: 4)
+                .padding(.horizontal, 12)
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                bar
+                if phase == .search { shortcuts }
+            }
+        }
+        .themed()
+        .onAppear {
+            navigation.requestLocation()
+            search.near = navigation.lastLocation
+            search.key = navigation.searchKey
+            typing = phase == .search
+        }
+        // New results: show them all. A pick: show it with the rider.
+        .onChange(of: search.results) { _, results in
+            selected = nil
+            frame(results.map(\.place.coordinate))
+        }
+        .onChange(of: selected) { _, _ in
+            guard let picked else { return }
+            typing = false
+            frame([picked.place.coordinate])
+        }
+    }
+
+    // MARK: The top
+
+    /// The whole width of the top. Searching: back, the text, and a button
+    /// to clear it. With a route: back and where it goes.
+    private var bar: some View {
+        HStack(spacing: 12) {
+            Button(action: back) {
+                Image(systemName: "chevron.left").fontWeight(.semibold)
+            }
+            if let destination = navigation.destination {
+                Text("To \(destination.name)").lineLimit(1)
+                Spacer()
+            } else {
+                TextField("Where to?", text: $search.query)
+                    .focused($typing)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                if !search.query.isEmpty {
+                    Button {
+                        search.query = ""
+                        typing = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Theme.surface, in: Capsule())
+        .shadow(radius: 4)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    /// Back, one step: away from the keyboard, out of a preview to the
+    /// search, or off the screen. A route being ridden keeps running.
+    private func back() {
+        if typing {
+            typing = false
+        } else if phase == .preview {
+            navigation.stop()
+        } else {
+            dismiss()
+        }
+    }
+
+    /// Placeholders the rider asked to see: the buttons do nothing yet, and
+    /// no home or work place is stored anywhere.
+    private var shortcuts: some View {
+        HStack(spacing: 8) {
+            ForEach([("Home", "house.fill"), ("Work", "briefcase.fill")], id: \.0) { title, icon in
+                Button {
+                } label: {
+                    Label(title, systemImage: icon)
+                        .font(.subheadline)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Theme.surface, in: Capsule())
+                }
+                .foregroundStyle(.primary)
+                .shadow(radius: 2)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    // MARK: The bottom
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .background(
+                Theme.surface
+                    .clipShape(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: Self.cornerRadius, topTrailingRadius: Self.cornerRadius)
+                    )
+                    .shadow(radius: 8)
+                    .ignoresSafeArea(edges: .bottom))
+    }
+
+    /// Searching: the results, with the way to route to the picked one.
+    private var results: some View {
+        card {
+            VStack(spacing: 0) {
+                if let picked {
+                    Button {
+                        navigation.start(to: picked.place)
+                    } label: {
+                        Label("Route to \(picked.place.name)", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Theme.background)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
+                    if !navigation.status.isEmpty {
+                        Text(navigation.status).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                ScrollView { rows(pinned) }
+            }
+        }
+    }
+
+    /// Before the start: the route's time and distance, and the choice.
+    private var preview: some View {
+        card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(navigation.summary.isEmpty ? "Route ready" : navigation.summary)
+                    .font(.title3.weight(.semibold))
+                HStack(spacing: 12) {
+                    Button(action: navigation.go) {
+                        Label("Start", systemImage: "location.north.fill")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Theme.background)
+                    Button("Cancel", action: navigation.stop).foregroundStyle(Theme.red).padding(.horizontal, 8)
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    /// While guiding, above Google's card: leave the route on the left, see
+    /// all of it on the right.
+    private var controls: some View {
+        HStack {
+            Button(action: navigation.stop) {
+                Label("Exit", systemImage: "xmark")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Theme.red, in: Capsule())
+            }
+            .foregroundStyle(Theme.background)
+            Spacer()
+            Button {
+                overviews += 1
+            } label: {
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.title3)
+                    .padding(12)
+                    .background(Theme.surface, in: Circle())
+            }
+            .foregroundStyle(.primary)
+            .accessibilityLabel("Route overview")
+        }
+        .shadow(radius: 3)
+        .padding(.horizontal, 12)
+        .padding(.bottom, Self.footerClearance)
+    }
+
+    private func rows(_ results: [PlaceSearch.Result]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(results) { result in
+                Button {
+                    selected = result.id
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(Theme.red)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(result.place.name).lineLimit(1)
+                            if !result.detail.isEmpty {
+                                Text(result.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        if selected == result.id {
+                            Image(systemName: "checkmark").foregroundStyle(.tint)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .foregroundStyle(.primary)
+                Divider().padding(.leading, 52)
+            }
+            if !search.error.isEmpty {
+                Text(search.error).font(.footnote).foregroundStyle(.secondary).padding(16)
+            }
+            if !search.note.isEmpty {
+                Text(search.note).font(.footnote).foregroundStyle(Theme.yellow).padding(16)
+            }
+        }
+    }
+
+    /// Sets the area the map shows while searching: these places together
+    /// with the rider, with a margin, and never closer than `leastSpan`;
+    /// with no places, the rider alone.
+    private func frame(_ places: [CLLocationCoordinate2D]) {
+        let points = (places + [navigation.lastLocation].compactMap { $0 }).map(MKMapPoint.init)
+        guard !places.isEmpty, let first = points.first else {
+            area = nil
+            return
+        }
+        let rect = points.dropFirst().reduce(MKMapRect(origin: first, size: .init())) {
+            $0.union(MKMapRect(origin: $1, size: .init()))
+        }
+        let least = Self.leastSpan * MKMapPointsPerMeterAtLatitude(rect.origin.coordinate.latitude)
+        let width = max(rect.width * (1 + 2 * Self.margin), least)
+        let height = max(rect.height * (1 + 2 * Self.margin), least)
+        area = rect.insetBy(dx: (rect.width - width) / 2, dy: (rect.height - height) / 2)
+    }
+}
+
+/// The screen's one Google map: search pins, then the route.
+private struct NavigationMap: UIViewRepresentable {
+    let navigation: GoogleNavigation
+    let phase: NavigationScreen.Phase
+    let pins: [PlaceSearch.Result]
+    @Binding var selected: String?
+    /// The area to show while searching, or nil for the rider.
+    let area: MKMapRect?
+    /// How much of the bottom the results card covers, in points.
+    let covered: CGFloat
+    /// Goes up each time the rider asks for the whole route.
+    let overviews: Int
+
+    /// Street level, for the rider alone.
+    private static let riderZoom: Float = 14
+
+    final class Coordinator: NSObject, GMSMapViewDelegate {
+        var parent: NavigationMap
+        var markers: [GMSMarker] = []
+        var pins: [PlaceSearch.Result] = []
+        /// The map draws the navigation session's route.
+        var routed = false
+        var phase: NavigationScreen.Phase?
+        var area: MKMapRect?
+        var covered: CGFloat = -1
+        var overviews = 0
+
+        init(_ parent: NavigationMap) { self.parent = parent }
+
+        func mapView(_ mapView: GMSMapView, didTap marker: GMSMarker) -> Bool {
+            parent.selected = marker.userData as? String
+            return true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> GMSMapView {
+        // Screen-sized and with a camera from the start: a map made with
+        // neither stayed blank until touched (seen on the phone, 2026-12-20).
+        let options = GMSMapViewOptions()
+        options.frame = UIScreen.main.bounds
+        if let rider = navigation.lastLocation {
+            options.camera = GMSCameraPosition(target: rider, zoom: Self.riderZoom)
+        }
+        let map = GMSMapView(options: options)
+        map.isMyLocationEnabled = true
+        map.delegate = context.coordinator
+        return map
+    }
+
+    func updateUIView(_ map: GMSMapView, context: Context) {
+        let state = context.coordinator
+        state.parent = self
+        // The session exists from the first route on. Google advises this
+        // before any other navigation call on the map.
+        if !state.routed, phase != .search, navigation.show(on: map) {
+            state.routed = true
+            map.settings.isNavigationHeaderEnabled = false
+            map.settings.compassButton = true
+            map.isTrafficEnabled = true
+            // Night colours at any hour: the app is dark, and so is the
+            // map before a route, which the rider preferred.
+            map.lightingMode = .lowLight
+        }
+        if state.pins != pins {
+            state.pins = pins
+            state.markers.forEach { $0.map = nil }
+            state.markers = pins.map { pin in
+                let marker = GMSMarker(position: pin.place.coordinate)
+                marker.title = pin.place.name
+                marker.userData = pin.id
+                marker.map = map
+                return marker
+            }
+        }
+        if state.covered != covered {
+            state.covered = covered
+            map.padding = UIEdgeInsets(top: 0, left: 0, bottom: covered, right: 0)
+        }
+        let sameArea: Bool
+        switch (state.area, area) {
+        case (nil, nil): sameArea = true
+        case let (old?, new?): sameArea = MKMapRectEqualToRect(old, new)
+        default: sameArea = false
+        }
+        let asked = overviews != state.overviews
+        guard phase != state.phase || !sameArea || asked else { return }
+        state.phase = phase
+        state.area = area
+        state.overviews = overviews
+        switch phase {
+        case .search:
+            if state.routed { map.cameraMode = .free }
+            if let area {
+                let corner = MKMapPoint(x: area.maxX, y: area.maxY).coordinate
+                let bounds = GMSCoordinateBounds(coordinate: area.origin.coordinate, coordinate: corner)
+                map.animate(with: GMSCameraUpdate.fit(bounds, withPadding: 0))
+            } else if let rider = navigation.lastLocation {
+                map.animate(to: GMSCameraPosition(target: rider, zoom: Self.riderZoom))
+            }
+        case .preview:
+            if state.routed { map.cameraMode = .overview }
+        case .guiding:
+            if state.routed { map.cameraMode = asked ? .overview : .following }
+        }
+    }
+}

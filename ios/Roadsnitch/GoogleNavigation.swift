@@ -233,13 +233,14 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// Where the phone last was, if iOS has said.
     var lastLocation: CLLocationCoordinate2D? { location.location?.coordinate }
 
-    /// Draws the running route on a map. Without a session there is no
-    /// route, and the map stays a plain one.
-    func show(on map: GMSMapView) {
-        guard let session else { return }
-        if !map.enableNavigation(with: session) {
-            log.add("navigation: the map did not take the session")
-        }
+    /// Makes a map draw this session's route and position. False while
+    /// there is no session yet (none exists before the first route) or the
+    /// map refuses it.
+    func show(on map: GMSMapView) -> Bool {
+        guard let session else { return false }
+        let taken = map.enableNavigation(with: session)
+        if !taken { log.add("navigation: the map did not take the session") }
+        return taken
     }
 
     /// End guidance and clear the dash's navigation page.

@@ -109,7 +109,7 @@ struct ContentView: View {
                             Button("End route", role: .destructive, action: navigation.stop)
                                 .foregroundStyle(Theme.red)
                         } else {
-                            NavigationLink("Where to?") { PlaceSearchView(navigation: navigation) }
+                            Button("Where to?") { showingMap = true }
                         }
                         if !navigation.status.isEmpty {
                             Text(navigation.status).font(.footnote).foregroundStyle(.secondary)
@@ -183,9 +183,9 @@ struct ContentView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("RoadSnitch")
-            // The map opens with a route and closes with it.
-            .onChange(of: navigation.destination != nil) { _, routed in showingMap = routed }
-            .fullScreenCover(isPresented: $showingMap) { RouteMapScreen(navigation: navigation) }
+            // The map opens by itself when a route starts.
+            .onChange(of: navigation.destination != nil) { _, routed in if routed { showingMap = true } }
+            .fullScreenCover(isPresented: $showingMap) { NavigationScreen(navigation: navigation) }
         }
         .themed()
     }

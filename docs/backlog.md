@@ -42,6 +42,22 @@
   that showing the map costs nothing; the field mask's billing tier. Each pause
   in typing is one billed request; autocomplete sessions would be cheaper per
   destination and are not used.
+- **Navigation is one screen now, unseen (2026-12-20).** The rider's main
+  complaint about the first versions was the separate search and route pages.
+  `NavigationScreen.swift` replaces `PlaceSearchView`, `RouteMapScreen` and the
+  two map wrappers with one screen and one Google map (`NavigationMap`): search
+  with a dropdown and pins, a route preview with Start and Cancel, then guidance
+  with Exit and an overview button, all in place. Notes for whoever continues:
+  the map only takes the navigation session once a route exists
+  (`GoogleNavigation.show`), so before the first route it is a plain Google map;
+  it is forced to night colours once routed (`lightingMode = .lowLight`),
+  because the rider prefers the dark look the plain map has under the app's dark
+  scheme, and whether the two darks match is unseen; with Apple's search in use
+  (no Places access) results are listed but not pinned, to keep another
+  provider's places off Google's map; Exit and Cancel return to the search on
+  the same screen. The entries below on the route map and the place search
+  describe how the parts came about and what was seen on the phone; their file
+  names are gone.
 - **Route map in the app, built and not run (2026-12-20).** The rider's
   complaint about the official app: taking the phone out shows only the turn the
   dash already shows. `RouteMap.swift` shows Google's navigation map attached to
