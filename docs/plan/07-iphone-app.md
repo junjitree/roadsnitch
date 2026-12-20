@@ -55,14 +55,10 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
   1 and 3 s after (`runningReadDelays`). While a press starts a Spotify that was
   not running, the dash's music page says "Starting Spotify..." and play/pause
   and next presses are ignored without the click (volume still works), until
-  another app's audio plays or `startingWindow` passes. The press sends a toggle
-  through iOS, and a second one after `startRetryDelay` if no other app's audio
-  plays: with the Apple Music app deleted this started a closed Spotify from a
-  locked phone (2026-12-20), and with it installed the toggle goes to Apple
-  Music. If Spotify does not show up, the dash says "Open Spotify on phone" and
-  presses from the background only check for it until it is listed again; with
-  the app on screen they go through, and `openAndPlay` opens Spotify. Two routes
-  start a Spotify that is not running, for a press that the Web API finds so
+  another app's audio plays or `startingWindow` passes. If Spotify does not show
+  up, the dash says "Open Spotify on phone" and presses from the background only
+  check for it until it is listed again. Two routes start a Spotify that is not
+  running, for a press that the Web API finds so
   (`SpotifyController.webCommand`):
   - App on screen (`openAndPlay`): the Connect handoff, Spotify app only
     (`.clientOnly`), which opens Spotify and returns to the app, plus a Web API
@@ -73,21 +69,15 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
     handoff screen (an X) on the way.
   - In the background, as dash presses arrive (`viaSystem`): the command goes
     through iOS's private MediaRemote framework, as the lock screen's buttons do
-    (`MediaRemote`); iOS wakes or relaunches Spotify. When Spotify is not
-    running, play/pause is sent as play, not a toggle: a second press while
-    Spotify starts must not undo the first, and iOS will not say what plays (it
-    answered "not playing" while Spotify played), so the app cannot choose; a
-    pause in the seconds after iOS restarted Spotify, before its servers list
-    it, does nothing. With no network (any failure to reach Spotify's servers,
-    token renewal included), play/pause is sent as iOS's toggle, since Spotify
-    may be playing; unverified on the phone. Verified from the app on screen
-    (Spotify suspended, and closed), and for the first play after the app
-    started (2026-12-20). With the phone locked, a Spotify the rider swiped away
-    is restarted by no command (see the backlog). Caveat: iOS sends it to the
-    app that played last; when iOS has lost track of Spotify (both apps closed),
-    play starts Apple Music. iOS does not tell the app which app that is
-    (`MRMediaRemoteGetNowPlayingApplicationDisplayID` answered "none" right
-    after Spotify paused), so this cannot be checked first.
+    (`MediaRemote`). A toggle launches a closed Spotify, and another, sent while
+    no other app's audio plays (`heardStarting`), makes it play: verified on
+    2026-12-20 from a locked phone with the Apple Music app deleted. With that
+    app installed iOS gives it the toggle instead, and iOS does not say which
+    app it would choose (`MRMediaRemoteGetNowPlayingApplicationDisplayID`
+    answered "none" right after Spotify paused). A single play started nothing.
+    With no network (any failure to reach Spotify's servers, token renewal
+    included), play/pause is also iOS's toggle, since Spotify may be playing;
+    unverified on the phone.
 
   Tried and dropped: resuming on the phone by device ID alone (only helps in the
   seconds before suspension); App Remote's `authorizeAndPlayURI` (plays, but its

@@ -5,13 +5,13 @@ import Foundation
 /// wakes or relaunches a music app for such a command, which nothing public
 /// lets a third-party app do. Private API: fine for a sideloaded build,
 /// rejected on the App Store. Sending works from this app (verified with
-/// Spotify suspended and closed); MediaRemote's questions do not: it
-/// answered "not playing" while Spotify played, and "no now-playing app"
-/// right after Spotify paused.
+/// Spotify suspended and closed), but for a closed Spotify iOS gives the
+/// command to Apple Music when that app is installed. MediaRemote's
+/// questions do not work: it answered "not playing" while Spotify played,
+/// and "no now-playing app" right after Spotify paused.
 enum MediaRemote {
     /// Values of MediaRemote's `MRMediaRemoteCommand`.
     enum Command: UInt32 {
-        case play = 0
         case togglePlayPause = 2
         case nextTrack = 4
         case previousTrack = 5

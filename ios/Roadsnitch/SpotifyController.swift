@@ -1,6 +1,5 @@
 import AVFAudio
 import Foundation
-import MediaPlayer
 import Network
 // The SDK predates Swift concurrency; its callbacks are moved to the main
 // actor here.
@@ -43,20 +42,16 @@ final class SpotifyController: NSObject, ObservableObject {
     /// Wait after a command sent through iOS before reading the player back:
     /// Spotify may have to wake up first.
     static let wakeDelay: TimeInterval = 2
-    /// After a command through iOS, how long to keep reading the player
-    /// back: starting a closed Spotify takes seconds.
+    /// After a toggle meant to start a closed Spotify, how long to wait for
+    /// its audio, and then for Spotify's servers to list it.
     static let startingWindow: TimeInterval = 6
     /// Spotify seen running within this long sends commands through iOS:
     /// iOS still has it as the app that played last. Long enough for a stop
-    /// at lights or for fuel; iOS kept Spotify after a minute's pause. It
-    /// does not keep a Spotify swiped away (tests 2026-12-20, see the plan).
+    /// at lights or for fuel; iOS kept Spotify after a minute's pause.
     static let runningWindow: TimeInterval = 10 * 60
     /// After a command through iOS to a running Spotify, when to read the
     /// player back, each wait after the one before.
     static let runningReadDelays: [TimeInterval] = [1, 2]
-    /// After a command through iOS, when to log what else plays, each wait
-    /// after the one before: a command iOS gave to another app shows there.
-    static let otherAudioChecks: [TimeInterval] = [1, 2]
     /// The SDK promises no callback for a connect attempt or a renewal;
     /// after this long without one, later attempts are allowed again.
     static let answerTimeout: Double = 15
@@ -69,9 +64,11 @@ final class SpotifyController: NSObject, ObservableObject {
     static let listingWait: TimeInterval = 15
     static let listingPoll: TimeInterval = 1
     /// After a toggle sent to start a closed Spotify, how long to wait for
-    /// audio before sending another: the first often started nothing and
-    /// the next, 2 to 4 s later, did (tests 2026-12-20).
-    static let startRetryDelay: TimeInterval = 2
+    /// audio before sending another, and how many more to send. The first
+    /// toggle launched Spotify without playing; one sent 2 s later had it
+    /// playing within 0.3 s (2026-12-20).
+    static let startRetryDelay: TimeInterval = 1
+    static let startRetries = 2
     /// How often to check for audio while a closed Spotify starts.
     static let startAudioPoll: TimeInterval = 0.25
     private static let keychainService = "roadsnitch.spotify-session"
@@ -86,10 +83,10 @@ final class SpotifyController: NSObject, ObservableObject {
     /// A press is starting a Spotify that was not running; until it shows
     /// up on Spotify's servers, the dash says so and its presses wait.
     @Published private(set) var starting = false
-    /// A press could not start Spotify from the background: from a locked
-    /// phone iOS starts it for no command, and a second play went to Apple
-    /// Music (2026-12-20). Until Spotify is seen, background presses only
-    /// check whether the rider has opened it.
+    /// A press could not start Spotify from the background: with the Apple
+    /// Music app installed, iOS gives it the toggle meant for a closed
+    /// Spotify. Until Spotify is seen, background presses only check
+    /// whether the rider has opened it, so they cannot toggle another app.
     @Published private(set) var closed = false
     /// Presses from the dash reach Spotify only once it is opened on the
     /// phone; with the app on screen, `openAndPlay` can open it.
@@ -458,9 +455,8 @@ final class SpotifyController: NSObject, ObservableObject {
             refreshFromWeb()
         } catch SpotifyWebAPI.Failure.noActiveDevice {
             if command == .togglePlayPause, UIApplication.shared.applicationState == .active {
-                // On screen, App Remote can open Spotify and play; iOS's
-                // play goes to Apple Music when iOS has lost track of
-                // Spotify.
+                // On screen, the Connect handoff opens Spotify whichever
+                // app iOS would give a toggle to.
                 openAndPlay()
             } else {
                 await viaSystem(command, .notRunning)
@@ -605,12 +601,6 @@ final class SpotifyController: NSObject, ObservableObject {
         if case .notRunning = route, action == .togglePlayPause {
             guard await heardStarting() else { return }
         }
-        Task {
-            for delay in Self.otherAudioChecks {
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                logOtherAudio(after: command)
-            }
-        }
         switch route {
         case .offline:
             // No servers to read the player back from.
@@ -648,24 +638,25 @@ final class SpotifyController: NSObject, ObservableObject {
 
     /// After the toggle meant to start a closed Spotify: holds presses under
     /// "Starting Spotify..." (one would toggle it off again) until another
-    /// app's audio plays, sending the toggle once more if none does within
-    /// `startRetryDelay`. False if none plays within `startingWindow`; the
-    /// dash then says to open Spotify.
+    /// app's audio plays, sending the toggle again every `startRetryDelay`
+    /// of silence, up to `startRetries` times. False if none plays within
+    /// `startingWindow`; the dash then says to open Spotify.
     private func heardStarting() async -> Bool {
         starting = true
         note = ("Starting Spotify...", "")
         publish()
         let sentAt = Date()
-        var retried = false
+        var retries = 0
         var audible = false
         while !audible, Date().timeIntervalSince(sentAt) < Self.startingWindow {
             try? await Task.sleep(nanoseconds: UInt64(Self.startAudioPoll * 1_000_000_000))
             audible = AVAudioSession.sharedInstance().isOtherAudioPlaying
             // Only into silence: once Spotify plays, a toggle would pause it.
-            if !audible, !retried, Date().timeIntervalSince(sentAt) >= Self.startRetryDelay {
-                retried = true
+            let waited = Date().timeIntervalSince(sentAt)
+            if !audible, retries < Self.startRetries, waited >= Self.startRetryDelay * Double(retries + 1) {
+                retries += 1
                 let again = MediaRemote.send(.togglePlayPause)
-                log.add("Spotify (iOS): no audio after \(Int(Self.startRetryDelay)) s; sent the toggle again (\(again.map(String.init) ?? "no MediaRemote"))")
+                log.add("Spotify (iOS): no audio after \(String(format: "%.1f", waited)) s; sent the toggle again (\(again.map(String.init) ?? "no MediaRemote"))")
             }
         }
         starting = false
@@ -702,29 +693,6 @@ final class SpotifyController: NSObject, ObservableObject {
         if let error {
             status = "Command failed: \(error.localizedDescription)"
         }
-    }
-
-    /// Logs whether audio from another app plays, and Apple Music's own
-    /// state if the app may read it: iOS sends a command it cannot give
-    /// Spotify to the app it elected instead, Apple Music so far. Reads
-    /// Apple Music only with library access already granted, so that no
-    /// permission prompt appears.
-    private func logOtherAudio(after command: Command) {
-        let other = AVAudioSession.sharedInstance().isOtherAudioPlaying
-        let appleMusic: String
-        if MPMediaLibrary.authorizationStatus() == .authorized {
-            switch MPMusicPlayerController.systemMusicPlayer.playbackState {
-            case .playing: appleMusic = "playing"
-            case .paused: appleMusic = "paused"
-            case .stopped: appleMusic = "stopped"
-            case .interrupted: appleMusic = "interrupted"
-            case .seekingForward, .seekingBackward: appleMusic = "seeking"
-            @unknown default: appleMusic = "unknown"
-            }
-        } else {
-            appleMusic = "not read (no library access)"
-        }
-        log.add("after \(command): other app's audio \(other ? "playing" : "silent"); Apple Music \(appleMusic)")
     }
 
     /// Spotify is running: presses go to it again, and the dash shows the
@@ -856,8 +824,7 @@ extension SpotifyController: SPTAppRemoteDelegate {
             if error != nil {
                 // Spotify dropped the link: it may have been closed, so the
                 // next press asks Spotify's servers instead of trusting that
-                // it runs. A swiped-away Spotify took a toggle through iOS
-                // as "running" and Apple Music played (2026-12-20).
+                // it runs.
                 lastSeenRunning = nil
             }
             startPolling()
