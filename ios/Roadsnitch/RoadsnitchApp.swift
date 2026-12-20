@@ -151,6 +151,8 @@ struct ContentView: View {
                     }
                 }
 
+                OverrideTest(log: log)
+
                 Section("Build") {
                     let info = Bundle.main.infoDictionary
                     Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (build \(info?["CFBundleVersion"] as? String ?? "?"))")
@@ -191,3 +193,47 @@ struct LogView: View {
     }
 }
 
+
+/// Test: whether a play aimed at Spotify through MediaRemote's now-playing
+/// override starts a Spotify that is closed, from a locked phone. A tap
+/// waits so the phone can be locked, overrides, sends play, then clears the
+/// override; the log records each step.
+struct OverrideTest: View {
+    let log: EventLog
+    /// Time to lock the phone after the tap.
+    private static let delay: Duration = .seconds(5)
+    /// How long the override stays before it is cleared.
+    private static let hold: Duration = .seconds(5)
+    private static let spotify = "com.spotify.client"
+
+    var body: some View {
+        Section {
+            Button("Spotify override, then play") { run() }
+            Button("Clear override") {
+                MediaRemote.overrideNowPlaying(nil)
+                log.add("test: override cleared by hand")
+            }
+        } header: {
+            Text("Test: start a closed Spotify")
+        } footer: {
+            Text("Runs \(Self.delay.components.seconds) s after the tap, so you can lock the phone first.")
+        }
+    }
+
+    private func run() {
+        log.add("test: override and play in \(Self.delay.components.seconds) s")
+        // Keeps the app running through the waits with the phone locked.
+        let task = UIApplication.shared.beginBackgroundTask(withName: "override-test")
+        Task { @MainActor in
+            try? await Task.sleep(for: Self.delay)
+            let overridden = MediaRemote.overrideNowPlaying(Self.spotify)
+            log.add("test: override to \(Self.spotify): \(overridden ? "set" : "functions missing")")
+            let sent = MediaRemote.send(.play)
+            log.add("test: sent play: \(sent.map(String.init) ?? "no MediaRemote")")
+            try? await Task.sleep(for: Self.hold)
+            MediaRemote.overrideNowPlaying(nil)
+            log.add("test: override cleared")
+            UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+}

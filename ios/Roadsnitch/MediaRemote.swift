@@ -22,19 +22,52 @@ enum MediaRemote {
 
     private static let path = "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote"
 
-    private static let sendCommand: SendCommand? = {
-        guard let handle = dlopen(path, RTLD_NOW), let symbol = dlsym(handle, "MRMediaRemoteSendCommand") else {
-            return nil
-        }
-        // The symbol's C signature is the typealias above; there is no
-        // header to check it against, so the phone's log is the check.
-        return unsafeBitCast(symbol, to: SendCommand.self)
-    }()
+    /// `void MRMediaRemoteSetNowPlayingApplicationOverrideEnabled(Boolean)`.
+    private typealias SetOverrideEnabled = @convention(c) (DarwinBoolean) -> Void
+    /// `void MRMediaRemoteSetOverriddenNowPlayingApplication(NSString *)`;
+    /// nil clears it.
+    private typealias SetOverriddenApplication = @convention(c) (CFString?) -> Void
+
+    private static let handle = dlopen(path, RTLD_NOW)
+
+    /// The C signatures are the typealiases above, taken from macOS's
+    /// MediaRemote as reverse-engineered by others; there is no header to
+    /// check them against, so the phone's log is the check.
+    private static func symbol<T>(_ name: String, as type: T.Type) -> T? {
+        guard let handle, let symbol = dlsym(handle, name) else { return nil }
+        return unsafeBitCast(symbol, to: type)
+    }
+
+    private static let sendCommand = symbol("MRMediaRemoteSendCommand", as: SendCommand.self)
+    private static let setOverrideEnabled =
+        symbol("MRMediaRemoteSetNowPlayingApplicationOverrideEnabled", as: SetOverrideEnabled.self)
+    private static let setOverriddenApplication =
+        symbol("MRMediaRemoteSetOverriddenNowPlayingApplication", as: SetOverriddenApplication.self)
 
     /// Sends a command to the now-playing app. Nil if the framework or the
     /// function is missing; otherwise MediaRemote's own answer, which may be
     /// true even when iOS drops the command.
     static func send(_ command: Command) -> Bool? {
         sendCommand.map { $0(command.rawValue, nil) != 0 }
+    }
+
+    /// Experiment: make iOS treat this app as the now-playing one, so a
+    /// command reaches it even when iOS has lost track of it; nil clears
+    /// it. The override is system-wide and stays until cleared, so every
+    /// other media control follows it meanwhile. False if either function
+    /// is missing.
+    @discardableResult
+    static func overrideNowPlaying(_ bundleID: String?) -> Bool {
+        guard let setOverrideEnabled, let setOverriddenApplication else { return false }
+        if let bundleID {
+            // Enabled first: setting the application while the override is
+            // disabled did not take on macOS (mediaremote-adapter).
+            setOverrideEnabled(true)
+            setOverriddenApplication(bundleID as CFString)
+        } else {
+            setOverriddenApplication(nil)
+            setOverrideEnabled(false)
+        }
+        return true
     }
 }
