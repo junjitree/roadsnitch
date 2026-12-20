@@ -203,11 +203,17 @@ struct SpotifyStartTest: View {
     /// Time to lock the phone after a tap.
     private static let delay: Duration = .seconds(5)
     private static let spotify = "com.spotify.client"
+    /// Seconds between "still inside the call" lines, and how long they go on.
+    private static let watch = 3
+    private static let watchFor = 15
+
+    /// Whether the call to MediaRemote has come back.
+    @MainActor private final class Returned { var value = false }
 
     var body: some View {
         Section {
-            Button("Play to Spotify by name, flags 0") { later { playByName(options: 0) } }
-            Button("Play to Spotify by name, flags 1") { later { playByName(options: 1) } }
+            Button("Play to Spotify by name, flags 0") { later { await playByName(options: 0) } }
+            Button("Play to Spotify by name, flags 1") { later { await playByName(options: 1) } }
             Button("Open spotify: link") { later { await openLink() } }
         } header: {
             Text("Test: start a closed Spotify")
@@ -230,14 +236,29 @@ struct SpotifyStartTest: View {
         }
     }
 
-    private func playByName(options: UInt32) {
+    private func playByName(options: UInt32) async {
         let log = log
-        let sent = MediaRemote.send(.play, to: Self.spotify, options: options) { error, statuses in
+        let label = "play to Spotify (flags \(options))"
+        log.add("test: \(label): calling")
+        // Off the main thread: build 18's call never returned, and this
+        // keeps the app and its log working if it hangs again.
+        let returned = Returned()
+        DispatchQueue.global().async {
+            let sent = MediaRemote.send(.play, to: Self.spotify, options: options) { error, statuses in
+                Task { @MainActor in
+                    log.add("test: \(label) answered: error \(error), statuses \(statuses)")
+                }
+            }
             Task { @MainActor in
-                log.add("test: play to Spotify (flags \(options)) answered: error \(error), statuses \(statuses)")
+                returned.value = true
+                log.add("test: \(label) returned: \(sent.map(String.init) ?? "function missing")")
             }
         }
-        log.add("test: play to Spotify (flags \(options)) sent: \(sent.map(String.init) ?? "function missing")")
+        for second in stride(from: Self.watch, through: Self.watchFor, by: Self.watch) {
+            try? await Task.sleep(for: .seconds(Self.watch))
+            if returned.value { return }
+            log.add("test: \(label) still inside the call after \(second) s")
+        }
     }
 
     private func openLink() async {
