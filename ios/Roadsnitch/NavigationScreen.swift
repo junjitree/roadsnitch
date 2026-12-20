@@ -29,9 +29,10 @@ struct NavigationScreen: View {
 
     /// The least the map shows across, in metres, however close the pins.
     private static let leastSpan: CLLocationDistance = 3_000
-    /// Clear map kept above a card, so the rider's arrow and Google's
-    /// marks do not touch its edge.
-    private static let cardGap: CGFloat = 24
+    /// Clear map kept above a card, so Google's marks do not touch its
+    /// edge, and the larger room kept for the rider's arrow while guiding.
+    private static let cardGap: CGFloat = 4
+    private static let arrowGap: CGFloat = 58
     /// What the map shows across, in metres, around a picked place.
     private static let pickSpan: CLLocationDistance = 1_500
     /// Room left around the pins, as a share of what they span.
@@ -80,9 +81,12 @@ struct NavigationScreen: View {
                     // Google's terms keep other providers' places off its map.
                     pins: phase == .search && search.source == .google ? pinned : [],
                     selected: $selected, area: area,
-                    // The cards run on down through the bottom safe area,
-                    // and the map lies under that too.
-                    covered: card > 0 ? card + screen.safeAreaInsets.bottom + Self.cardGap : 0,
+                    // Google's map adds the bottom safe area itself: adding
+                    // it here too left its logo floating well above the
+                    // card (seen on the phone, 2026-12-20). While guiding
+                    // the extra stays, as the card once hid the rider's
+                    // arrow and the cure has not been seen without it.
+                    covered: card == 0 ? 0 : phase == .guiding ? card + Self.arrowGap : card + Self.cardGap,
                     overview: overview
                 )
                 // Under the bar too: stopping at it leaves a black band.
