@@ -41,144 +41,153 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Spotify") {
-                    VStack(alignment: .leading) {
-                        Text(spotify.title.isEmpty ? "Nothing playing" : spotify.title).font(.headline)
-                        Text(spotify.artist).foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 40) {
-                        Button(action: spotify.previous) { Image(systemName: "backward.fill") }
-                        // One symbol for both: one that follows the state lags
-                        // behind the music while the state comes back.
-                        Button(action: spotify.togglePlayPause) { Image(systemName: "playpause.fill") }
-                        Button(action: spotify.next) { Image(systemName: "forward.fill") }
-                    }
-                    .buttonStyle(.borderless).font(.title)
-                    Button("Connect Spotify", action: spotify.authorize)
-                    Toggle("Stay connected in background (experiment)", isOn: $model.keepSpotifyInBackground)
-                    Text(spotify.status).font(.footnote).foregroundStyle(.secondary)
-                    if spotify.playlistsAllowed {
-                        Button("Refresh playlists (\(spotify.playlists.count) on the dash)", action: spotify.refreshPlaylists)
-                    } else {
-                        Text("Tap Connect Spotify once more to put your playlists on the dash.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-
-                Section("Dash") {
-                    Picker("Talk to", selection: Binding(get: { dash.slot }, set: dash.use)) {
-                        ForEach(DashLink.Slot.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    Text(dash.status)
-                    if dash.savedDash == nil || dash.scanning {
-                        Button(dash.scanning ? "Stop scanning" : "Scan for the dash") {
-                            dash.scanning ? dash.stopScan() : dash.startScan()
+                Group {
+                    Section("Spotify") {
+                        VStack(alignment: .leading) {
+                            Text(spotify.title.isEmpty ? "Nothing playing" : spotify.title).font(.headline)
+                            Text(spotify.artist).foregroundStyle(.secondary)
                         }
-                        ForEach(dash.found) { found in
-                            Button {
-                                dash.choose(found)
-                            } label: {
-                                HStack {
-                                    Text(found.name)
-                                    if found.isDash { Text("DASH").font(.caption).bold() }
-                                    Spacer()
-                                    Text(found.rssi.map { "\($0) dBm" } ?? "connected").foregroundStyle(.secondary)
+                        HStack(spacing: 40) {
+                            Button(action: spotify.previous) { Image(systemName: "backward.fill") }
+                            // One symbol for both: one that follows the state lags
+                            // behind the music while the state comes back.
+                            Button(action: spotify.togglePlayPause) { Image(systemName: "playpause.fill") }
+                            Button(action: spotify.next) { Image(systemName: "forward.fill") }
+                        }
+                        .buttonStyle(.borderless).font(.title)
+                        Button("Connect Spotify", action: spotify.authorize)
+                        Toggle("Stay connected in background (experiment)", isOn: $model.keepSpotifyInBackground)
+                        Text(spotify.status).font(.footnote).foregroundStyle(.secondary)
+                        if spotify.playlistsAllowed {
+                            Button("Refresh playlists (\(spotify.playlists.count) on the dash)", action: spotify.refreshPlaylists)
+                        } else {
+                            Text("Tap Connect Spotify once more to put your playlists on the dash.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Section("Dash") {
+                        Picker("Talk to", selection: Binding(get: { dash.slot }, set: dash.use)) {
+                            ForEach(DashLink.Slot.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        Text(dash.status)
+                        if dash.savedDash == nil || dash.scanning {
+                            Button(dash.scanning ? "Stop scanning" : "Scan for the dash") {
+                                dash.scanning ? dash.stopScan() : dash.startScan()
+                            }
+                            ForEach(dash.found) { found in
+                                Button {
+                                    dash.choose(found)
+                                } label: {
+                                    HStack {
+                                        Text(found.name)
+                                        if found.isDash { Text("DASH").font(.caption).bold() }
+                                        Spacer()
+                                        Text(found.rssi.map { "\($0) dBm" } ?? "connected").foregroundStyle(.secondary)
+                                    }
                                 }
                             }
-                        }
-                    } else {
-                        Button("Forget this \(dash.slot == .bike ? "bike" : "fake dash") and its key",
-                               role: .destructive, action: dash.forget)
-                    }
-                }
-
-                Section {
-                    if !navigation.hasKey {
-                        SecureField("Google API key", text: $googleKey)
-                        Button("Save key") {
-                            navigation.saveKey(googleKey)
-                            googleKey = ""
-                        }
-                        .disabled(googleKey.isEmpty)
-                    } else if let destination = navigation.destination {
-                        Text("To \(destination.name)").font(.headline)
-                        Button("Show the map") { showingMap = true }
-                        Button("End route", role: .destructive, action: navigation.stop)
-                    } else {
-                        NavigationLink("Where to?") { PlaceSearchView(navigation: navigation) }
-                    }
-                    if !navigation.status.isEmpty {
-                        Text(navigation.status).font(.footnote).foregroundStyle(.secondary)
-                    }
-                    if navigation.hasKey {
-                        Toggle("Motorcycle routes, where Google has them", isOn: $navigation.motorcycleRoutes)
-                        Toggle("Simulate the drive (testing)", isOn: $navigation.simulateDrive)
-                        Stepper(value: $navigation.dailyLimit, in: GoogleNavigation.dailyLimitRange) {
-                            Text("Destinations today: \(navigation.usedToday) of \(navigation.dailyLimit)")
-                        }
-                        Button("Remove Google key", role: .destructive, action: navigation.forgetKey)
-                    }
-                } header: {
-                    Text("Navigation")
-                } footer: {
-                    Text(
-                        "Guidance by Google Maps, on your own API key. Google's terms forbid using it with a device built into a vehicle (Maps Platform Terms 3.2.3(f)); adding a key accepts that risk to your Google Cloud account."
-                    )
-                }
-
-                Section("Demo route") {
-                    if demoRoute.running {
-                        Button("Stop the demo route", action: demoRoute.stop)
-                    } else {
-                        Button("Play a demo route", action: demoRoute.start)
-                    }
-                }
-
-                Section("Button sound") {
-                    Toggle("Sound on handlebar presses", isOn: $sound.enabled)
-                    Button("Play it", action: sound.play)
-                    Button("Import a sound…") { importingSound = true }
-                    if sound.custom {
-                        Button("Use the default click", action: sound.useDefault)
-                    }
-                }
-                .fileImporter(isPresented: $importingSound, allowedContentTypes: [.audio]) { result in
-                    switch result {
-                    case .success(let url): sound.importSound(from: url)
-                    case .failure(let error): log.add("sound: import failed: \(error.localizedDescription)")
-                    }
-                }
-
-                Section {
-                    NavigationLink {
-                        LogView(log: log)
-                    } label: {
-                        VStack(alignment: .leading) {
-                            Text("Log")
-                            Text(log.lines.last ?? "").font(.caption2.monospaced()).foregroundStyle(.secondary)
-                                .lineLimit(1)
+                        } else {
+                            Button("Forget this \(dash.slot == .bike ? "bike" : "fake dash") and its key",
+                                   role: .destructive, action: dash.forget)
+                                .foregroundStyle(Theme.red)
                         }
                     }
-                }
 
-                Section("Build") {
-                    let info = Bundle.main.infoDictionary
-                    Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (build \(info?["CFBundleVersion"] as? String ?? "?"))")
-                    Text("Rust library \(String(cString: roadsnitch_version()))")
-                    // SideStore and AltStore may change the bundle ID when
-                    // signing; Spotify's dashboard needs the one actually used.
-                    Text("Bundle ID: \(Bundle.main.bundleIdentifier ?? "?")")
-                    let sink = Bundle.main.object(forInfoDictionaryKey: "RoadsnitchLogSink") as? String ?? ""
-                    Text("Live log: \(sink.isEmpty ? "off" : sink)")
+                    Section {
+                        if !navigation.hasKey {
+                            SecureField("Google API key", text: $googleKey)
+                            Button("Save key") {
+                                navigation.saveKey(googleKey)
+                                googleKey = ""
+                            }
+                            .disabled(googleKey.isEmpty)
+                        } else if let destination = navigation.destination {
+                            Text("To \(destination.name)").font(.headline)
+                            Button("Show the map") { showingMap = true }
+                            Button("End route", role: .destructive, action: navigation.stop)
+                                .foregroundStyle(Theme.red)
+                        } else {
+                            NavigationLink("Where to?") { PlaceSearchView(navigation: navigation) }
+                        }
+                        if !navigation.status.isEmpty {
+                            Text(navigation.status).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if navigation.hasKey {
+                            Toggle("Motorcycle routes, where Google has them", isOn: $navigation.motorcycleRoutes)
+                            Toggle("Simulate the drive (testing)", isOn: $navigation.simulateDrive)
+                            Stepper(value: $navigation.dailyLimit, in: GoogleNavigation.dailyLimitRange) {
+                                Text("Destinations today: \(navigation.usedToday) of \(navigation.dailyLimit)")
+                            }
+                            Button("Remove Google key", role: .destructive, action: navigation.forgetKey)
+                                .foregroundStyle(Theme.red)
+                        }
+                    } header: {
+                        Text("Navigation")
+                    } footer: {
+                        Text(
+                            "Guidance by Google Maps, on your own API key. Google's terms forbid using it with a device built into a vehicle (Maps Platform Terms 3.2.3(f)); adding a key accepts that risk to your Google Cloud account."
+                        )
+                    }
+
+                    Section("Demo route") {
+                        if demoRoute.running {
+                            Button("Stop the demo route", action: demoRoute.stop)
+                        } else {
+                            Button("Play a demo route", action: demoRoute.start)
+                        }
+                    }
+
+                    Section("Button sound") {
+                        Toggle("Sound on handlebar presses", isOn: $sound.enabled)
+                        Button("Play it", action: sound.play)
+                        Button("Import a sound…") { importingSound = true }
+                        if sound.custom {
+                            Button("Use the default click", action: sound.useDefault)
+                        }
+                    }
+                    .fileImporter(isPresented: $importingSound, allowedContentTypes: [.audio]) { result in
+                        switch result {
+                        case .success(let url): sound.importSound(from: url)
+                        case .failure(let error): log.add("sound: import failed: \(error.localizedDescription)")
+                        }
+                    }
+
+                    Section {
+                        NavigationLink {
+                            LogView(log: log)
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text("Log")
+                                Text(log.lines.last ?? "").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+
+                    Section("Build") {
+                        let info = Bundle.main.infoDictionary
+                        Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (build \(info?["CFBundleVersion"] as? String ?? "?"))")
+                        Text("Rust library \(String(cString: roadsnitch_version()))")
+                        // SideStore and AltStore may change the bundle ID when
+                        // signing; Spotify's dashboard needs the one actually used.
+                        Text("Bundle ID: \(Bundle.main.bundleIdentifier ?? "?")")
+                        let sink = Bundle.main.object(forInfoDictionaryKey: "RoadsnitchLogSink") as? String ?? ""
+                        Text("Live log: \(sink.isEmpty ? "off" : sink)")
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
                 }
-                .font(.footnote).foregroundStyle(.secondary)
+                .listRowBackground(Theme.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
             .navigationTitle("RoadSnitch")
             // The map opens with a route and closes with it.
             .onChange(of: navigation.destination != nil) { _, guiding in showingMap = guiding }
             .fullScreenCover(isPresented: $showingMap) { RouteMapScreen(navigation: navigation) }
         }
+        .themed()
     }
 }
 
@@ -192,11 +201,13 @@ struct LogView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(log.lines.suffix(Self.shownLines).enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.caption2.monospaced()).textSelection(.enabled)
+                    Text(line).font(.caption2.monospaced()).foregroundStyle(Theme.log(line))
+                        .textSelection(.enabled)
                 }
             }
             .padding(.horizontal)
         }
+        .background(Theme.background)
         .scrollIndicators(.visible)
         .defaultScrollAnchor(.bottom)
         .navigationTitle("Log")

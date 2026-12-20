@@ -28,9 +28,11 @@ struct RouteMapScreen: View {
                             navigation.stop()
                             dismiss()
                         }
+                        .foregroundStyle(Theme.red)
                     }
                 }
         }
+        .themed()
     }
 }
 
