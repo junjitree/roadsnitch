@@ -31,6 +31,10 @@
   alternatives, switching the dash to navigation when a route starts, and Google
   attribution on the dash (only the phone's settings name Google). The demo
   route and Google guidance can run at once and both draw on the dash.
+- **Show the app's version in the Build section.** `CFBundleShortVersionString`
+  and `CFBundleVersion` (set per CI run) are not on screen, so the installed
+  build can only be told apart by its features. The user asked for it to ride
+  along with the next build, not to get a build of its own.
 - **Navigation fallbacks if Google cuts the key.** Google's terms forbid the
   dash use (see "Google's terms" in `docs/plan/07-iphone-app.md`). Fallbacks,
   not researched to the end: Apple MapKit directions with our own guidance (the
