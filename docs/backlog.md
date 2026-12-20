@@ -55,9 +55,15 @@
   scheme, and whether the two darks match is unseen; with Apple's search in use
   (no Places access) results are listed but not pinned, to keep another
   provider's places off Google's map; Exit and Cancel return to the search on
-  the same screen. The entries below on the route map and the place search
-  describe how the parts came about and what was seen on the phone; their file
-  names are gone.
+  the same screen. At the rider's request a place chosen from the dropdown is
+  routed at once (a billed destination per choice), while a result picked among
+  the pins of a general search waits for the "Route to" button. A route asked
+  for seconds after launch failed with `GMSNavigator` error 9, taken to be
+  location unavailable (the enum was not looked up in the SDK's headers);
+  `GoogleNavigation.request` now starts Google's location provider with the
+  request and retries while that error comes back. The entries below on the
+  route map and the place search describe how the parts came about and what was
+  seen on the phone; their file names are gone.
 - **Route map in the app, built and not run (2026-12-20).** The rider's
   complaint about the official app: taking the phone out shows only the turn the
   dash already shows. `RouteMap.swift` shows Google's navigation map attached to

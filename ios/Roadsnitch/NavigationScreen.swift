@@ -82,7 +82,11 @@ struct NavigationScreen: View {
                         Text("Recent").font(.footnote).foregroundStyle(.secondary)
                             .padding(.horizontal, 16).padding(.top, 12)
                     }
-                    rows(Array(listed.prefix(Self.dropdownRows)))
+                    // One named place was chosen: go straight to its route.
+                    rows(Array(listed.prefix(Self.dropdownRows))) { result in
+                        selected = result.id
+                        navigation.start(to: result.place)
+                    }
                 }
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
                 .shadow(radius: 4)
@@ -220,7 +224,8 @@ struct NavigationScreen: View {
                         Text(navigation.status).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                ScrollView { rows(pinned) }
+                // One of several pins: show it first, route on the button.
+                ScrollView { rows(pinned) { selected = $0.id } }
             }
         }
     }
@@ -275,11 +280,11 @@ struct NavigationScreen: View {
         .padding(.bottom, Self.footerClearance)
     }
 
-    private func rows(_ results: [PlaceSearch.Result]) -> some View {
+    private func rows(_ results: [PlaceSearch.Result], pick: @escaping (PlaceSearch.Result) -> Void) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(results) { result in
                 Button {
-                    selected = result.id
+                    pick(result)
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(Theme.red)
