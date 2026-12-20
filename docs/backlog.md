@@ -31,6 +31,12 @@
   alternatives, switching the dash to navigation when a route starts, and Google
   attribution on the dash (only the phone's settings name Google). The demo
   route and Google guidance can run at once and both draw on the dash.
+- **Background play may not start Spotify while guidance runs.** 2026-12-20,
+  phone locked, Google guidance on, Spotify not running: two presses sent "play"
+  through iOS (`MediaRemote`) and Spotify never showed up on its servers; with
+  the app on screen the Connect handoff started it at once. Guess, unverified:
+  the Navigation SDK's voice-guidance audio makes RoadSnitch the app iOS sends
+  play to. Retest on build 9 or later: same setup, guidance on versus off.
 - **Show the app's version in the Build section.** `CFBundleShortVersionString`
   and `CFBundleVersion` (set per CI run) are not on screen, so the installed
   build can only be told apart by its features. The user asked for it to ride
@@ -162,8 +168,7 @@
   the road when known, distances are rounded by our own steps and metric only,
   and "No route" is a menu screen with a back arrow. Not done: timeouts (the
   confirmation could go home on its own), voice for repeat (it only logs), lane
-  guidance icons, and a redraw only when the navigation page shows (each route
-  step resends whatever page is up, as track changes already do).
+  guidance icons.
 - **Saved places: no API found.** Web search found no public API for Google
   Maps' saved or starred places (2026-12-19); Google Takeout exports them as
   GeoJSON, and Google's Data Portability API documents a schema for them,
