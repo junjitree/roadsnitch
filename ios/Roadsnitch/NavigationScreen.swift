@@ -24,6 +24,8 @@ struct NavigationScreen: View {
     @ObservedObject var dash: DashLink
     @StateObject private var search = PlaceSearch()
     @State private var showingSettings = false
+    /// The music bar is opened out, with previous and next.
+    @State private var musicOpen = false
     /// The shortcut the next picked place is saved under, if any.
     @State private var setting: GoogleNavigation.Shortcut?
     @State private var selected: String?
@@ -63,6 +65,9 @@ struct NavigationScreen: View {
     /// The music bar, and the room under it.
     private static let musicBar: CGFloat = 80
     private static let artSide: CGFloat = 56
+    /// Opened out: the cover, and the middle button of the three.
+    private static let openArtSide: CGFloat = 96
+    private static let playSide: CGFloat = 88
     private static let edge: CGFloat = 12
 
     private var phase: Phase {
@@ -126,6 +131,8 @@ struct NavigationScreen: View {
                     // Google's terms keep other providers' places off its map.
                     pins: phase == .search && search.source == .google ? pinned : [],
                     selected: $selected, area: area,
+                    // A tap on the map closes the opened music card.
+                    onTap: { withAnimation { musicOpen = false } },
                     // What lies over the map, for it to keep its own marks
                     // and the camera clear of: the bars at the top, and at
                     // the bottom a card or the music bar. Where the map
@@ -199,7 +206,11 @@ struct NavigationScreen: View {
         }
         // A shortcut is to be set, from here or from the settings: search.
         // Typing again: what the last route said is old news.
-        .onChange(of: typing) { _, typing in if typing { navigation.clearStatus() } }
+        .onChange(of: typing) { _, typing in
+            guard typing else { return }
+            navigation.clearStatus()
+            musicOpen = false
+        }
         .onChange(of: setting) { _, setting in
             guard setting != nil else { return }
             selected = nil
@@ -510,38 +521,69 @@ struct NavigationScreen: View {
         .foregroundStyle(.primary)
     }
 
-    /// What is playing, with play and pause. One symbol for both: one that
-    /// follows the state lags behind the music while the state comes back.
+    /// What is playing. Closed: the cover, the track and play/pause. A tap
+    /// on it, away from that button, opens it out: a larger cover, the
+    /// playlist, and previous, play/pause and next in a row. A tap on its
+    /// upper part, or on the map, closes it again. One symbol serves play
+    /// and pause: one that follows the state lags behind the music while
+    /// the state comes back.
     private var music: some View {
-        HStack(spacing: 14) {
-            if let art = spotify.art {
-                Image(uiImage: art).resizable().scaledToFill()
-                    .frame(width: Self.artSide, height: Self.artSide)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            } else {
-                Image(systemName: "music.note").font(.title2).foregroundStyle(Theme.green)
-                    .frame(width: Self.artSide, height: Self.artSide)
+        VStack(spacing: Self.gap) {
+            HStack(spacing: 14) {
+                let side = musicOpen ? Self.openArtSide : Self.artSide
+                if let art = spotify.art {
+                    Image(uiImage: art).resizable().scaledToFill()
+                        .frame(width: side, height: side)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                } else {
+                    Image(systemName: "music.note").font(.title2).foregroundStyle(Theme.green)
+                        .frame(width: side, height: side)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(spotify.title).font(musicOpen ? .title3.weight(.semibold) : .headline)
+                        .lineLimit(musicOpen ? 2 : 1)
+                    Text(spotify.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    if musicOpen, let playlist = spotify.playlistName {
+                        Text(playlist).font(.subheadline).foregroundStyle(Theme.green).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                if !musicOpen { transport("playpause.fill", "Play or pause", Self.target, spotify.togglePlayPause) }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(spotify.title).font(.headline).lineLimit(1)
-                Text(spotify.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            .frame(minHeight: Self.target)
+            .contentShape(Rectangle())
+            .onTapGesture { withAnimation { musicOpen.toggle() } }
+            if musicOpen {
+                HStack {
+                    Spacer()
+                    transport("backward.fill", "Previous", Self.target + 8, spotify.previous)
+                    Spacer()
+                    transport("playpause.fill", "Play or pause", Self.playSide, spotify.togglePlayPause)
+                    Spacer()
+                    transport("forward.fill", "Next", Self.target + 8, spotify.next)
+                    Spacer()
+                }
             }
-            Spacer(minLength: 0)
-            Button(action: spotify.togglePlayPause) {
-                Image(systemName: "playpause.fill")
-                    .font(.title2)
-                    .frame(width: Self.target, height: Self.target)
-                    .background(Theme.background, in: Circle())
-            }
-            .accessibilityLabel("Play or pause")
         }
         .foregroundStyle(.primary)
         .padding(.leading, 12)
         .padding(.trailing, 8)
-        .frame(height: Self.musicBar)
+        .padding(.vertical, (Self.musicBar - Self.target) / 2)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         .shadow(radius: 4)
         .padding(.horizontal, Self.edge)
+    }
+
+    private func transport(_ icon: String, _ name: String, _ side: CGFloat, _ action: @escaping () -> Void)
+        -> some View
+    {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(side > Self.target + 8 ? .title : .title2)
+                .frame(width: side, height: side)
+                .background(Theme.background, in: Circle())
+        }
+        .accessibilityLabel(name)
     }
 
     private func rows(_ results: [PlaceSearch.Result]) -> some View {
@@ -601,6 +643,8 @@ private struct NavigationMap: UIViewRepresentable {
     let phase: NavigationScreen.Phase
     let pins: [PlaceSearch.Result]
     @Binding var selected: String?
+    /// The map itself was tapped, not a pin.
+    let onTap: () -> Void
     /// The area to show while searching, or nil for the rider.
     let area: MKMapRect?
     /// How far in from each edge the screen's bars and cards cover the map.
@@ -627,6 +671,10 @@ private struct NavigationMap: UIViewRepresentable {
         func mapView(_ mapView: GMSMapView, didTap marker: GMSMarker) -> Bool {
             parent.selected = marker.userData as? String
             return true
+        }
+
+        func mapView(_ mapView: GMSMapView, didTapAt coordinate: CLLocationCoordinate2D) {
+            parent.onTap()
         }
     }
 

@@ -937,6 +937,9 @@ final class SpotifyController: NSObject, ObservableObject {
         }
     }
 
+    /// The name of the rider's playlist the track plays from, if it is one.
+    var playlistName: String? { playlists.first { plays($0, in: context) }?.name }
+
     /// Whether this context, as the player reports it, is this playlist.
     private func plays(_ playlist: SpotifyWebAPI.Playlist, in context: String?) -> Bool {
         guard let context else { return false }
