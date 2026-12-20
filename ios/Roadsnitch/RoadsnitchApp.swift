@@ -151,6 +151,8 @@ struct ContentView: View {
                     }
                 }
 
+                MediaRemoteTest(log: log)
+
                 Section("Build") {
                     let info = Bundle.main.infoDictionary
                     Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (build \(info?["CFBundleVersion"] as? String ?? "?"))")
@@ -188,5 +190,43 @@ struct LogView: View {
         .navigationTitle("Log")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ShareLink("Share all", item: log.text) }
+    }
+}
+
+/// Test: what restarts a Spotify swiped away while it played. Each button
+/// sends one command through iOS a few seconds after the tap, so the phone
+/// can be locked first; the log records what was sent and when.
+struct MediaRemoteTest: View {
+    let log: EventLog
+    /// Time to lock the phone after a tap.
+    private static let delay: Duration = .seconds(5)
+
+    var body: some View {
+        Section {
+            HStack {
+                Button("Play") { send(.play) }
+                Spacer()
+                Button("Pause") { send(.pause) }
+                Spacer()
+                Button("Toggle") { send(.togglePlayPause) }
+            }
+            .buttonStyle(.borderless)
+        } header: {
+            Text("Test: iOS media commands")
+        } footer: {
+            Text("Each sends its command \(Self.delay.components.seconds) s after the tap, so you can lock the phone first.")
+        }
+    }
+
+    private func send(_ command: MediaRemote.Command) {
+        log.add("test: \(command) in \(Self.delay.components.seconds) s")
+        // Keeps the app running through the wait with the phone locked.
+        let task = UIApplication.shared.beginBackgroundTask(withName: "media-remote-test")
+        Task { @MainActor in
+            try? await Task.sleep(for: Self.delay)
+            let sent = MediaRemote.send(command)
+            log.add("test: sent \(command): \(sent.map(String.init) ?? "no MediaRemote")")
+            UIApplication.shared.endBackgroundTask(task)
+        }
     }
 }
