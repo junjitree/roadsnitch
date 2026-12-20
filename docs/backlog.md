@@ -163,6 +163,17 @@
   anisette server (`mac-ani.jkcoxson.com`) returned 502, "iloader"
   (`ani.iloader.app`) worked; the first USB cable was charge-only.
 
+- **The bike did not draw the playlist list (2026-12-20, build 42).** At the
+  CBR650R the list's screens were sent and acknowledged (receipt status 1) but
+  the TFT did not show them, the rider reported; what it showed instead was not
+  recorded. The main menu, the music page and the presses worked. Those screens
+  were menu screens with an icon and two text lines. The official app builds
+  menu screens only as an icon with one line (`MenuScreen.IconBuilder`) or two
+  lines with no icon, so that combination is the suspect, not proven. Now "Now
+  playing" is the playing icon and the title alone, playlist entries are two
+  lines without an icon, and "No route" lost its icon the same way. Unverified
+  at the bike. The fake dash draws an icon with two lines without complaint, so
+  it cannot catch this.
 - **Playlists built, not yet run (2026-12-20).** The rider's shape: menu, then
   music, then the list ("Now playing" and each playlist), then the music page.
   Declined on the way: Playlists as its own main-menu item (build 28), and a

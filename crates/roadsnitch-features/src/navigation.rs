@@ -230,10 +230,8 @@ pub fn idle_screen(id: u8) -> Vec<u8> {
         down: None,
         left: arrow(Icon::MENU_ARROW_LEFT),
         right: None,
-        content_icon: Some(Tinted {
-            icon: Icon::NAVIGATION,
-            tint: Color::PureWhite,
-        }),
+        // Two lines, so no icon: see `Pages::playlists_screen`.
+        content_icon: None,
         line1: white("No route"),
         line2: white("Start one on the phone"),
     }
