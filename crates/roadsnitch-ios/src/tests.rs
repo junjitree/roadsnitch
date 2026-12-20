@@ -160,12 +160,14 @@ fn screens_match_features() {
         CString::new("roadsnitch test").unwrap(),
         CString::new("press a button").unwrap(),
     );
-    let mut redraw = false;
     // SAFETY: live `screens`, NUL-terminated strings, valid out-pointer.
     unsafe {
-        // The main menu first: open music.
-        assert_eq!(roadsnitch_screens_press(screens, 4, &mut redraw), -1);
-        assert!(redraw);
+        // The main menu first: open music's list, then now playing.
+        for _ in 0..2 {
+            let mut redraw = false;
+            assert_eq!(roadsnitch_screens_press(screens, 4, &mut redraw), -1);
+            assert!(redraw);
+        }
         assert!(roadsnitch_screens_set_track(
             screens,
             app.as_ptr(),
@@ -215,8 +217,10 @@ fn playlists_through_the_c_interface() {
             !roadsnitch_screens_set_playlists(screens, pointers.as_ptr(), pointers.len()),
             "the main menu is up: the list does not show"
         );
-        // Down to playlists on the main menu, open it.
-        for f in [2, 4] {
+        // Music on the main menu opens the list; down from now playing to
+        // the first playlist.
+        for f in [4, 2] {
+            let mut redraw = false;
             assert_eq!(roadsnitch_screens_press(screens, f, &mut redraw), -1);
             assert!(redraw);
         }
@@ -261,7 +265,11 @@ fn presses_and_receipts() {
     let mut redraw = false;
     // SAFETY: live `screens`, valid out-pointer.
     let press = unsafe { roadsnitch_screens_press(screens, function, &mut redraw) };
-    assert_eq!(press, -1, "select on the main menu opens music");
+    assert_eq!(press, -1, "select on the main menu opens music's list");
+    assert!(redraw);
+    // SAFETY: live `screens`, valid out-pointer.
+    let press = unsafe { roadsnitch_screens_press(screens, function, &mut redraw) };
+    assert_eq!(press, -1, "select on now playing opens the music page");
     assert!(redraw);
     // SAFETY: live `screens`, valid out-pointer.
     let press = unsafe { roadsnitch_screens_press(screens, function, &mut redraw) };
@@ -276,9 +284,13 @@ fn presses_and_receipts() {
         );
         assert_eq!(roadsnitch_screens_press(screens, -1, &mut redraw), -1);
         assert!(!redraw);
-        // Menu leaves the music page: nothing to run, the page to redraw.
-        assert_eq!(roadsnitch_screens_press(screens, 8, &mut redraw), -1);
-        assert!(redraw);
+        // Menu leaves the music page for its list, and Back the list for
+        // the main menu: nothing to run, the page to redraw.
+        for f in [8, 3] {
+            redraw = false;
+            assert_eq!(roadsnitch_screens_press(screens, f, &mut redraw), -1);
+            assert!(redraw);
+        }
         // On the menu, Back plays nothing.
         assert_eq!(roadsnitch_screens_press(screens, 3, &mut redraw), -1);
         assert!(!redraw);
@@ -351,7 +363,7 @@ fn route_through_the_c_interface() {
     // SAFETY: live `screens`, valid out-pointer.
     unsafe {
         // Down to navigation on the main menu, open it.
-        for f in [2, 2, 4] {
+        for f in [2, 4] {
             assert_eq!(roadsnitch_screens_press(screens, f, &mut redraw), -1);
             assert!(redraw);
         }

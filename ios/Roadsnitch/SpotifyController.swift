@@ -69,6 +69,9 @@ final class SpotifyController: NSObject, ObservableObject {
     /// After opening Spotify, how long to wait for its servers to list the
     /// phone, and how often to look.
     static let listingWait: TimeInterval = 15
+    /// After Connect Spotify, how long to stay awake for the rider to agree
+    /// in Spotify. iOS gives a background task about 30 s.
+    static let authorizeWait: TimeInterval = 25
     static let listingPoll: TimeInterval = 1
     /// After a toggle sent to start a closed Spotify, how long to wait for
     /// audio before sending another, and how many more to send. The first
@@ -213,7 +216,16 @@ final class SpotifyController: NSObject, ObservableObject {
             status = "No Spotify client ID in this build"
             return
         }
+        handoffAnswered = false
+        // Awake while Spotify is in front, as in `openAndPlay`: suspended,
+        // this app lost the token request, and with it the scopes just
+        // agreed to ("network connection was lost", 2026-12-20).
+        let task = UIApplication.shared.beginBackgroundTask(withName: "authorize Spotify")
         sessionManager.initiateSession(with: Self.scopes, options: .default, campaign: nil)
+        Task {
+            await handoffAnswer(within: Self.authorizeWait)
+            UIApplication.shared.endBackgroundTask(task)
+        }
     }
 
     /// Hands Spotify's redirect back into the app to the session manager.
@@ -536,7 +548,7 @@ final class SpotifyController: NSObject, ObservableObject {
             // Awake until Spotify hands back: suspended earlier, this app
             // lost the handoff's token request ("network connection was
             // lost", 2026-12-20) and Spotify asked to authorize again.
-            await handoffAnswer()
+            await handoffAnswer(within: Self.listingWait)
             opening = false
             UIApplication.shared.endBackgroundTask(task)
         }
@@ -653,13 +665,15 @@ final class SpotifyController: NSObject, ObservableObject {
     }
 
     /// Returns once the session manager answers the handoff, or after
-    /// `listingWait`.
-    private func handoffAnswer() async {
+    /// `wait`.
+    private func handoffAnswer(within wait: TimeInterval) async {
         guard !handoffAnswered else { return }
         await withCheckedContinuation { continuation in
+            // One handoff at a time: a second one takes over the answer.
+            handoffWaiter?.resume()
             handoffWaiter = continuation
             Task {
-                try? await Task.sleep(nanoseconds: UInt64(Self.listingWait * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 if handoffWaiter != nil { log.add("Spotify: no answer to the handoff; going on") }
                 answerHandoff()
             }

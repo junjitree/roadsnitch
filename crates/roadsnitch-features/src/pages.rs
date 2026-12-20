@@ -1,6 +1,7 @@
 //! The app's pages on the dash and the main menu between them: the menu
 //! shows one item per screen, up and down move, select opens, and the menu
-//! press comes back. The playlists page lists the same way.
+//! press comes back. Music opens a list the same way: what plays now, then
+//! each playlist, and picking one shows the music page.
 
 use alloc::format;
 use alloc::string::String;
@@ -16,20 +17,20 @@ use crate::navigation::{self, Guidance};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
     Music,
-    Playlists,
     Navigation,
 }
 
 /// The main menu, top to bottom.
-pub const ITEMS: [Item; 3] = [Item::Music, Item::Playlists, Item::Navigation];
+pub const ITEMS: [Item; 2] = [Item::Music, Item::Navigation];
 
 /// What the dash shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Menu,
-    Music,
-    /// One playlist per screen, or "No playlists".
+    /// What to play, one entry per screen: "Now playing", then each
+    /// playlist. Between the main menu and the music page.
     Playlists,
+    Music,
     /// The route's guidance, or "No route".
     Navigation,
     /// "End?" over a running route.
@@ -54,14 +55,16 @@ pub enum Outcome {
 }
 
 /// The page shown, the menu's highlighted item, and the playlists with the
-/// one shown. Starts on the main menu, music highlighted: the rider picks a
-/// page after connecting.
+/// entry of their page that is shown. Starts on the main menu, music
+/// highlighted: the rider picks a page after connecting.
 #[derive(Debug)]
 pub struct Pages {
     page: Page,
     selected: usize,
     playlists: Vec<String>,
-    playlist: usize,
+    /// On the playlists page: 0 is "Now playing", then the playlists in
+    /// order.
+    entry: usize,
 }
 
 impl Default for Pages {
@@ -70,7 +73,7 @@ impl Default for Pages {
             page: Page::Menu,
             selected: 0,
             playlists: Vec::new(),
-            playlist: 0,
+            entry: 0,
         }
     }
 }
@@ -84,17 +87,17 @@ impl Pages {
         self.page
     }
 
-    /// The playlists the playlists page lists, by name, in order. The one
-    /// shown stays the same index, or the last if the list got shorter.
+    /// The playlists the playlists page lists, by name, in order. The entry
+    /// shown stays in place, or becomes the last if the list got shorter.
     pub fn set_playlists(&mut self, names: Vec<String>) {
-        self.playlist = self.playlist.min(names.len().saturating_sub(1));
+        self.entry = self.entry.min(names.len());
         self.playlists = names;
     }
 
-    /// The index of the playlist the playlists page shows, or last played
-    /// from it.
+    /// The index of the playlist the playlists page shows or last had
+    /// picked; 0 too while it shows "Now playing".
     pub fn playlist(&self) -> usize {
-        self.playlist
+        self.entry.saturating_sub(1)
     }
 
     /// `route` says whether a route is running, which decides what the
@@ -102,7 +105,11 @@ impl Pages {
     pub fn press(&mut self, function: Function, route: bool) -> Outcome {
         match self.page {
             Page::Music => match music::press(function) {
-                Some(Press::Menu) => self.open_menu(Item::Music),
+                // One level up: the list the music page was picked from.
+                Some(Press::Menu) => {
+                    self.page = Page::Playlists;
+                    Outcome::Redraw
+                }
                 Some(press) => Outcome::Music(press),
                 None => Outcome::Nothing,
             },
@@ -117,8 +124,12 @@ impl Pages {
                 }
                 Function::Select => {
                     self.page = match ITEMS[self.selected] {
-                        Item::Music => Page::Music,
-                        Item::Playlists => Page::Playlists,
+                        // On "Now playing", so a second select reaches the
+                        // music page without changing what plays.
+                        Item::Music => {
+                            self.entry = 0;
+                            Page::Playlists
+                        }
                         Item::Navigation => Page::Navigation,
                     };
                     Outcome::Redraw
@@ -126,20 +137,23 @@ impl Pages {
                 _ => Outcome::Nothing,
             },
             Page::Playlists => match function {
-                Function::Previous if self.playlist > 0 => {
-                    self.playlist -= 1;
+                Function::Previous if self.entry > 0 => {
+                    self.entry -= 1;
                     Outcome::Redraw
                 }
-                Function::Next if self.playlist + 1 < self.playlists.len() => {
-                    self.playlist += 1;
+                Function::Next if self.entry < self.playlists.len() => {
+                    self.entry += 1;
                     Outcome::Redraw
                 }
-                // Playing one shows it on the music page.
-                Function::Select if !self.playlists.is_empty() => {
+                // Either way the music page shows what plays.
+                Function::Select => {
                     self.page = Page::Music;
-                    Outcome::Playlist(self.playlist)
+                    match self.entry.checked_sub(1) {
+                        Some(playlist) => Outcome::Playlist(playlist),
+                        None => Outcome::Redraw,
+                    }
                 }
-                Function::Back | Function::Menu => self.open_menu(Item::Playlists),
+                Function::Back | Function::Menu => self.open_menu(Item::Music),
                 _ => Outcome::Nothing,
             },
             Page::Navigation | Page::ConfirmEnd if !route => match function {
@@ -181,30 +195,31 @@ impl Pages {
         Outcome::Redraw
     }
 
-    /// One playlist: its name, its place in the list, a left arrow back to
-    /// the menu, a right arrow to play it, and up and down arrows where
-    /// there is one to move to.
-    fn playlists_screen(&self, id: u8) -> Vec<u8> {
-        let (base, light) = colors(Item::Playlists);
+    /// One entry of the playlists page: "Now playing" with the track, or a
+    /// playlist's name with its place among them; a left arrow back to the
+    /// menu, a right arrow to pick it, and up and down arrows where there
+    /// is an entry to move to.
+    fn playlists_screen(&self, track: &Track, id: u8) -> Vec<u8> {
+        let (base, light) = colors(Item::Music);
         let count = self.playlists.len();
-        let place = format!("{} of {count}", self.playlist + 1);
-        let (line1, line2, right) = match self.playlists.get(self.playlist) {
-            Some(name) => (name.as_str(), place.as_str(), arrow(Icon::MENU_ARROW_RIGHT)),
-            None => ("No playlists", "Open the app on the phone", None),
+        let place = format!("{} of {count}", self.entry);
+        let (line1, line2) = match self.entry.checked_sub(1) {
+            Some(playlist) => (self.playlists[playlist].as_str(), place.as_str()),
+            None => ("Now playing", track.title.as_str()),
         };
         MenuScreen {
             header_bg: base,
-            header: white("Playlists"),
+            header: white("Music"),
             body_bg: light,
-            up: (self.playlist > 0)
+            up: (self.entry > 0)
                 .then(|| arrow(Icon::MENU_ARROW_UP))
                 .flatten(),
-            down: (self.playlist + 1 < count)
+            down: (self.entry < count)
                 .then(|| arrow(Icon::MENU_ARROW_DOWN))
                 .flatten(),
             left: arrow(Icon::MENU_ARROW_LEFT),
-            right,
-            content_icon: content(Icon::MUSIC_PLAYER),
+            right: arrow(Icon::MENU_ARROW_RIGHT),
+            content_icon: content(Icon::MUSIC),
             line1: white(line1),
             line2: white(line2),
         }
@@ -216,7 +231,7 @@ impl Pages {
         match (self.page, route) {
             (Page::Music, _) => music::screen(track).encode(id),
             (Page::Menu, _) => menu_item(self.selected).encode(id),
-            (Page::Playlists, _) => self.playlists_screen(id),
+            (Page::Playlists, _) => self.playlists_screen(track, id),
             (Page::Navigation | Page::ConfirmEnd, None) => navigation::idle_screen(id),
             (Page::Navigation, Some(guidance)) => navigation::screen(guidance, id),
             (Page::ConfirmEnd, Some(_)) => navigation::confirm_end_screen(id),
@@ -228,7 +243,7 @@ impl Pages {
 /// colour, the body in the light one.
 fn colors(item: Item) -> (Color, Color) {
     match item {
-        Item::Music | Item::Playlists => (Color::Orange, Color::OrangeLight),
+        Item::Music => (Color::Orange, Color::OrangeLight),
         Item::Navigation => (Color::Green, Color::GreenLight),
     }
 }
@@ -262,7 +277,6 @@ fn menu_item(index: usize) -> MenuScreen<'static> {
     let (base, light) = colors(item);
     let (name, icon) = match item {
         Item::Music => ("Music", Icon::MUSIC),
-        Item::Playlists => ("Playlists", Icon::MUSIC_PLAYER),
         Item::Navigation => ("Navigation", Icon::NAVIGATION),
     };
     MenuScreen {
@@ -297,6 +311,12 @@ mod tests {
     fn on_music() -> Pages {
         let mut pages = Pages::new();
         assert_eq!(pages.press(Function::Select, false), Outcome::Redraw);
+        assert_eq!(pages.page(), Page::Playlists);
+        assert_eq!(
+            pages.press(Function::Select, false),
+            Outcome::Redraw,
+            "now playing: nothing to play, the music page to show"
+        );
         assert_eq!(pages.page(), Page::Music);
         pages
     }
@@ -308,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn music_presses_pass_through_and_menu_opens() {
+    fn music_presses_pass_through_and_menu_goes_up_to_the_list() {
         let mut pages = on_music();
         assert_eq!(
             pages.press(Function::Back, false),
@@ -319,6 +339,8 @@ mod tests {
             Outcome::Music(Press::VolumeUp)
         );
         assert_eq!(pages.press(Function::Menu, false), Outcome::Redraw);
+        assert_eq!(pages.page(), Page::Playlists);
+        assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
         assert_eq!(pages.page(), Page::Menu);
         assert_eq!(pages.selected, 0, "opened from music, music is highlighted");
     }
@@ -332,7 +354,6 @@ mod tests {
             "already at the top"
         );
         assert_eq!(pages.press(Function::Next, false), Outcome::Redraw);
-        assert_eq!(pages.press(Function::Next, false), Outcome::Redraw);
         assert_eq!(
             pages.press(Function::Next, false),
             Outcome::Nothing,
@@ -342,20 +363,15 @@ mod tests {
         assert_eq!(pages.page(), Page::Navigation);
         assert_eq!(pages.press(Function::Select, false), Outcome::Nothing);
         assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
-        assert_eq!((pages.page(), pages.selected), (Page::Menu, 2));
+        assert_eq!((pages.page(), pages.selected), (Page::Menu, 1));
         pages.press(Function::Previous, false);
         pages.press(Function::Select, false);
         assert_eq!(pages.page(), Page::Playlists);
-        pages.press(Function::Menu, false);
-        pages.press(Function::Previous, false);
-        pages.press(Function::Select, false);
-        assert_eq!(pages.page(), Page::Music);
     }
 
     fn on_playlists(names: &[&str]) -> Pages {
         let mut pages = Pages::new();
         pages.set_playlists(names.iter().map(|n| String::from(*n)).collect());
-        pages.press(Function::Next, false);
         pages.press(Function::Select, false);
         assert_eq!(pages.page(), Page::Playlists);
         pages
@@ -367,8 +383,9 @@ mod tests {
         assert_eq!(
             pages.press(Function::Previous, false),
             Outcome::Nothing,
-            "already at the first"
+            "already on now playing"
         );
+        assert_eq!(pages.press(Function::Next, false), Outcome::Redraw);
         assert_eq!(pages.press(Function::Next, false), Outcome::Redraw);
         assert_eq!(
             pages.press(Function::Next, false),
@@ -376,6 +393,7 @@ mod tests {
             "already at the last"
         );
         assert_eq!(pages.press(Function::Select, false), Outcome::Playlist(1));
+        assert_eq!(pages.playlist(), 1);
         assert_eq!(
             pages.page(),
             Page::Music,
@@ -384,25 +402,42 @@ mod tests {
     }
 
     #[test]
-    fn playlists_go_back_to_the_menu_on_their_item() {
-        let mut pages = on_playlists(&["Road"]);
-        assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
-        assert_eq!((pages.page(), pages.selected), (Page::Menu, 1));
-    }
-
-    #[test]
-    fn no_playlists_selects_nothing() {
-        let mut pages = on_playlists(&[]);
-        assert_eq!(pages.press(Function::Select, false), Outcome::Nothing);
-        assert_eq!(pages.press(Function::Next, false), Outcome::Nothing);
+    fn the_list_reopens_where_it_was_left_and_from_the_menu_on_now_playing() {
+        let mut pages = on_playlists(&["Road", "Rain"]);
+        pages.press(Function::Next, false);
+        pages.press(Function::Select, false);
+        assert_eq!(pages.press(Function::Menu, false), Outcome::Redraw);
         assert_eq!(pages.page(), Page::Playlists);
+        assert_eq!(
+            pages.press(Function::Select, false),
+            Outcome::Playlist(0),
+            "up from the music page: still on the playlist picked"
+        );
+        pages.press(Function::Menu, false);
+        assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
+        assert_eq!((pages.page(), pages.selected), (Page::Menu, 0));
+        pages.press(Function::Select, false);
+        assert_eq!(
+            pages.press(Function::Select, false),
+            Outcome::Redraw,
+            "from the menu: on now playing"
+        );
     }
 
     #[test]
-    fn a_shorter_list_keeps_the_shown_playlist_inside_it() {
+    fn no_playlists_leaves_now_playing() {
+        let mut pages = on_playlists(&[]);
+        assert_eq!(pages.press(Function::Next, false), Outcome::Nothing);
+        assert_eq!(pages.press(Function::Select, false), Outcome::Redraw);
+        assert_eq!(pages.page(), Page::Music);
+    }
+
+    #[test]
+    fn a_shorter_list_keeps_the_shown_entry_inside_it() {
         let mut pages = on_playlists(&["A", "B", "C"]);
-        pages.press(Function::Next, false);
-        pages.press(Function::Next, false);
+        for _ in 0..3 {
+            pages.press(Function::Next, false);
+        }
         pages.set_playlists(alloc::vec![String::from("A")]);
         assert_eq!(pages.press(Function::Select, false), Outcome::Playlist(0));
     }
@@ -410,14 +445,26 @@ mod tests {
     #[test]
     fn playlists_screen_bytes() {
         let mut pages = on_playlists(&["Road", "Rain"]);
-        pages.press(Function::Next, false);
-        // Header orange, "Playlists" in white, menu body, body orange-light;
-        // black up arrow, no down arrow (last one), black left and right
-        // arrows, white player icon, the name and its place in white.
-        let mut expected = alloc::vec![0x01, 0x07, 0x0e, 9];
-        expected.extend_from_slice(b"Playlists");
+        // Header orange, "Music" in white, menu body, body orange-light; no
+        // up arrow (first entry), black down, left and right arrows, white
+        // music icon, "Now playing" and the track's title in white.
+        let mut expected = alloc::vec![0x01, 0x07, 0x0e, 5];
+        expected.extend_from_slice(b"Music");
         expected.extend_from_slice(&[
-            0x00, 0x01, 0x0d, 0x03, 0x01, 0x00, 0x01, 0x01, 0x02, 0x01, 111, 0x00, 4,
+            0x00, 0x01, 0x0d, 0x00, 0x04, 0x01, 0x01, 0x01, 0x02, 0x01, 0x03, 0x00, 11,
+        ]);
+        expected.extend_from_slice(b"Now playing");
+        expected.extend_from_slice(&[0x00, 1, b't', 0x00]);
+        assert_eq!(pages.screen(&track(), None, 7), expected);
+
+        pages.press(Function::Next, false);
+        pages.press(Function::Next, false);
+        // The last playlist: an up arrow and no down arrow, its name and
+        // its place among the playlists.
+        let mut expected = alloc::vec![0x01, 0x07, 0x0e, 5];
+        expected.extend_from_slice(b"Music");
+        expected.extend_from_slice(&[
+            0x00, 0x01, 0x0d, 0x03, 0x01, 0x00, 0x01, 0x01, 0x02, 0x01, 0x03, 0x00, 4,
         ]);
         expected.extend_from_slice(b"Rain");
         expected.extend_from_slice(&[0x00, 6]);
@@ -459,7 +506,6 @@ mod tests {
 
     fn on_navigation() -> Pages {
         let mut pages = Pages::new();
-        pages.press(Function::Next, true);
         pages.press(Function::Next, true);
         pages.press(Function::Select, true);
         assert_eq!(pages.page(), Page::Navigation);
