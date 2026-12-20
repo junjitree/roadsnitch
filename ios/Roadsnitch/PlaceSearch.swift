@@ -64,7 +64,8 @@ final class PlaceSearch: ObservableObject {
             do {
                 var found: [Result]?
                 if source == .google, let key { found = try await google(text, key: key) }
-                let places = try await found ?? apple(text)
+                let places: [Result]
+                if let found { places = found } else { places = try await apple(text) }
                 guard !Task.isCancelled else { return }
                 results = places
                 error = places.isEmpty ? "Nothing found" : ""
