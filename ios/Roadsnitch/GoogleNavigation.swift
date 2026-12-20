@@ -14,7 +14,7 @@ import GoogleNavigation
 @MainActor
 final class GoogleNavigation: NSObject, ObservableObject {
     /// A destination: a name for the screen and where it is.
-    struct Place: Codable, Equatable, Identifiable {
+    struct Place: Codable, Hashable, Identifiable {
         let name: String
         let latitude: Double
         let longitude: Double

@@ -2,96 +2,150 @@ import MapKit
 import SwiftUI
 
 /// Place search through Apple's MapKit, which is free; Google's Places API
-/// would be a second billed product. Suggestions follow the typed text;
-/// picking one looks up where it is.
+/// would be a second billed product. Results follow the typed text, each
+/// with its position, so they can be pinned on a map before one is chosen.
 @MainActor
-final class PlaceSearch: NSObject, ObservableObject {
+final class PlaceSearch: ObservableObject {
+    struct Result: Identifiable, Hashable {
+        let place: GoogleNavigation.Place
+        /// The address, to tell places of one name apart.
+        let detail: String
+        var id: String { place.id }
+    }
+
+    /// How long typing must pause before a search is sent.
+    private static let pause: Duration = .milliseconds(400)
+    /// How far around the rider results are preferred, in metres.
+    private static let reach: CLLocationDistance = 50_000
+
     @Published var query = "" {
-        didSet { completer.queryFragment = query }
+        didSet { search() }
     }
-    @Published private(set) var suggestions: [MKLocalSearchCompletion] = []
+    @Published private(set) var results: [Result] = []
     @Published private(set) var error = ""
-    private let completer = MKLocalSearchCompleter()
+    /// Where to prefer results, if known.
+    var near: CLLocationCoordinate2D?
+    private var running: Task<Void, Never>?
 
-    override init() {
-        super.init()
-        completer.resultTypes = [.address, .pointOfInterest]
-        completer.delegate = self
-    }
-
-    /// Where a suggestion is, or nil (with `error` set) if MapKit cannot say.
-    func place(for suggestion: MKLocalSearchCompletion) async -> GoogleNavigation.Place? {
-        do {
-            let response = try await MKLocalSearch(request: MKLocalSearch.Request(completion: suggestion)).start()
-            guard let item = response.mapItems.first else {
-                error = "No location for \(suggestion.title)"
-                return nil
-            }
-            let coordinate = item.placemark.coordinate
-            return .init(
-                name: item.name ?? suggestion.title, latitude: coordinate.latitude, longitude: coordinate.longitude)
-        } catch {
-            self.error = "Search failed: \(error.localizedDescription)"
-            return nil
-        }
-    }
-}
-
-extension PlaceSearch: MKLocalSearchCompleterDelegate {
-    nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        let results = completer.results
-        Task { @MainActor in
-            suggestions = results
+    private func search() {
+        running?.cancel()
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else {
+            results = []
             error = ""
+            return
         }
-    }
-
-    nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
-        let message = error.localizedDescription
-        Task { @MainActor in self.error = message }
+        running = Task {
+            try? await Task.sleep(for: Self.pause)
+            guard !Task.isCancelled else { return }
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = text
+            request.resultTypes = [.address, .pointOfInterest]
+            if let near {
+                request.region = MKCoordinateRegion(
+                    center: near, latitudinalMeters: Self.reach, longitudinalMeters: Self.reach)
+            }
+            do {
+                let response = try await MKLocalSearch(request: request).start()
+                guard !Task.isCancelled else { return }
+                results = response.mapItems.map { item in
+                    let coordinate = item.placemark.coordinate
+                    return Result(
+                        place: .init(
+                            name: item.name ?? text, latitude: coordinate.latitude, longitude: coordinate.longitude),
+                        detail: item.placemark.title ?? "")
+                }
+                error = results.isEmpty ? "Nothing found" : ""
+            } catch {
+                guard !Task.isCancelled else { return }
+                results = []
+                self.error = "Search failed: \(error.localizedDescription)"
+            }
+        }
     }
 }
 
-/// Search, recent places, and starting guidance to the one picked.
+/// Search and recent places, pinned on a map; picking one selects it, and
+/// a button starts guidance to it.
 struct PlaceSearchView: View {
     @ObservedObject var navigation: GoogleNavigation
     @StateObject private var search = PlaceSearch()
     @Environment(\.dismiss) private var dismiss
+    @State private var camera: MapCameraPosition = .automatic
+    @State private var selected: String?
+
+    /// How close the map goes to a selected place, in metres across.
+    private static let closeUp: CLLocationDistance = 1_500
+    /// The map's share of the screen's height.
+    private static let mapShare = 0.4
+
+    private var shown: [PlaceSearch.Result] {
+        search.query.isEmpty ? navigation.recents.map { .init(place: $0, detail: "") } : search.results
+    }
 
     var body: some View {
-        List {
-            if search.query.isEmpty {
-                if !navigation.recents.isEmpty {
-                    Section("Recent") {
-                        ForEach(navigation.recents) { place in
-                            Button(place.name) { go(to: place) }
-                        }
+        GeometryReader { screen in
+            VStack(spacing: 0) {
+                Map(position: $camera, selection: $selected) {
+                    UserAnnotation()
+                    ForEach(shown) { result in
+                        Marker(result.place.name, coordinate: result.place.coordinate).tag(result.id)
                     }
                 }
-            } else {
-                Section {
-                    ForEach(search.suggestions, id: \.self) { suggestion in
-                        Button {
-                            Task {
-                                if let place = await search.place(for: suggestion) { go(to: place) }
+                .frame(height: screen.size.height * Self.mapShare)
+                List {
+                    Section(search.query.isEmpty && !shown.isEmpty ? "Recent" : "") {
+                        ForEach(shown) { result in
+                            Button {
+                                selected = result.id
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading) {
+                                        Text(result.place.name)
+                                        if !result.detail.isEmpty {
+                                            Text(result.detail).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    if selected == result.id { Image(systemName: "checkmark") }
+                                }
                             }
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(suggestion.title)
-                                Text(suggestion.subtitle).font(.caption).foregroundStyle(.secondary)
-                            }
+                            .foregroundStyle(.primary)
                         }
+                    }
+                    if !search.error.isEmpty {
+                        Text(search.error).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
             }
-            if !search.error.isEmpty {
-                Text(search.error).font(.footnote).foregroundStyle(.secondary)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let place = shown.first(where: { $0.id == selected })?.place {
+                Button("Route to \(place.name)") { go(to: place) }
+                    .buttonStyle(.borderedProminent)
+                    .padding()
             }
         }
         .searchable(text: $search.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Where to?")
         .navigationTitle("Navigate")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: navigation.requestLocation)
+        .onAppear {
+            navigation.requestLocation()
+            search.near = navigation.lastLocation
+        }
+        // New results: show them all. A pick: go close to it.
+        .onChange(of: shown) { _, _ in
+            selected = nil
+            camera = .automatic
+        }
+        .onChange(of: selected) { _, id in
+            guard let place = shown.first(where: { $0.id == id })?.place else { return }
+            withAnimation {
+                camera = .region(
+                    MKCoordinateRegion(
+                        center: place.coordinate, latitudinalMeters: Self.closeUp, longitudinalMeters: Self.closeUp))
+            }
+        }
     }
 
     private func go(to place: GoogleNavigation.Place) {

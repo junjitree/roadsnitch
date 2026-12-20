@@ -25,8 +25,20 @@
   opens when a route starts and closes when it ends, with "Show the map" to
   reopen. Also new: "Simulate the drive (testing)"
   (`GoogleNavigation.simulateDrive`, Google's location simulator) so guidance
-  can be watched at a desk. Compiled on CI only. Unknown: whether a map made
-  after the session started draws the route, whether closing the map disturbs
+  can be watched at a desk. Seen on the phone with the simulated drive: the
+  route, footer and traffic draw. A map created with no size and no camera
+  stayed blank until touched; `RouteMap` now makes it screen-sized and looking
+  at the rider (which of the two fixed it is not known), opens following the
+  rider, and has a "Whole route" button; opening straight on the overview was
+  not retried after that fix. After a simulated drive ends, Google keeps the
+  simulated position, so the next route starts from there. The rider heard voice
+  guidance after "End route" (`GoogleNavigation.stop` ran, per the log); whether
+  that was one prompt finishing or new ones is not established. Place search
+  (`PlaceSearch.swift`) now pins its results on an Apple map above the list, and
+  a pick is confirmed with a "Route to" button, where it used to start a route
+  (and a billed destination) on the first tap; it uses `MKLocalSearch` per pause
+  in typing in place of the completer, compiled on CI only, with result quality
+  for half-typed names unseen. Unknown: whether closing the map disturbs
   guidance (Google's reference says neither way), whether the map bills
   separately from the destination, and how the screen behaves when the app is
   reopened mid-route.
