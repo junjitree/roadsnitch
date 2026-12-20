@@ -29,6 +29,9 @@ struct NavigationScreen: View {
 
     /// The least the map shows across, in metres, however close the pins.
     private static let leastSpan: CLLocationDistance = 3_000
+    /// Clear map kept above a card, so the rider's arrow and Google's
+    /// marks do not touch its edge.
+    private static let cardGap: CGFloat = 24
     /// What the map shows across, in metres, around a picked place.
     private static let pickSpan: CLLocationDistance = 1_500
     /// Room left around the pins, as a share of what they span.
@@ -67,7 +70,11 @@ struct NavigationScreen: View {
                     navigation: navigation, phase: phase,
                     // Google's terms keep other providers' places off its map.
                     pins: phase == .search && search.source == .google ? pinned : [],
-                    selected: $selected, area: area, covered: card, overview: overview
+                    selected: $selected, area: area,
+                    // The cards run on down through the bottom safe area,
+                    // and the map lies under that too.
+                    covered: card > 0 ? card + screen.safeAreaInsets.bottom + Self.cardGap : 0,
+                    overview: overview
                 )
                 // Under the bar too: stopping at it leaves a black band.
                 .ignoresSafeArea()

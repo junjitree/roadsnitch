@@ -206,7 +206,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
             self.session = session
             navigator.add(self)
         }
-        guard let waypoint = GMSNavigationWaypoint(location: place.coordinate, title: place.name) else {
+        guard GMSNavigationWaypoint(location: place.coordinate, title: place.name) != nil else {
             status = "That place cannot be routed to"
             return
         }
@@ -220,13 +220,14 @@ final class GoogleNavigation: NSObject, ObservableObject {
         // was only started with guidance, and a route asked for soon after
         // launch failed with "location unavailable" (2026-12-20).
         session.roadSnappedLocationProvider?.startUpdatingLocation()
-        request(waypoint, to: place, retries: Self.locationRetries)
+        request(place, retries: Self.locationRetries)
         remember(place)
     }
 
     /// Asks Google for the route, again after a pause while it has no
     /// position yet.
-    private func request(_ waypoint: GMSNavigationWaypoint, to place: Place, retries: Int) {
+    private func request(_ place: Place, retries: Int) {
+        guard let waypoint = GMSNavigationWaypoint(location: place.coordinate, title: place.name) else { return }
         session?.navigator?.setDestinations([waypoint]) { [weak self] _, error in
             let code = (error as NSError?)?.code
             let error = error.map { "\($0.localizedDescription) (\(($0 as NSError).code))" }
@@ -243,7 +244,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
                 }
                 self.status = "Waiting for your position…"
                 try? await Task.sleep(for: Self.locationWait)
-                self.request(waypoint, to: place, retries: retries - 1)
+                self.request(place, retries: retries - 1)
             }
         }
     }
