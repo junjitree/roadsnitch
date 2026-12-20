@@ -44,8 +44,8 @@ pub enum Outcome {
     Navigation(navigation::Press),
 }
 
-/// The page shown and the menu's highlighted item. Starts on music, where
-/// the rider lands after switching the dash to the app.
+/// The page shown and the menu's highlighted item. Starts on the main menu,
+/// music highlighted: the rider picks a page after connecting.
 #[derive(Debug)]
 pub struct Pages {
     page: Page,
@@ -55,7 +55,7 @@ pub struct Pages {
 impl Default for Pages {
     fn default() -> Self {
         Self {
-            page: Page::Music,
+            page: Page::Menu,
             selected: 0,
         }
     }
@@ -217,9 +217,22 @@ mod tests {
         }
     }
 
+    fn on_music() -> Pages {
+        let mut pages = Pages::new();
+        assert_eq!(pages.press(Function::Select, false), Outcome::Redraw);
+        assert_eq!(pages.page(), Page::Music);
+        pages
+    }
+
+    #[test]
+    fn starts_on_the_menu_with_music_highlighted() {
+        let pages = Pages::new();
+        assert_eq!((pages.page(), pages.selected), (Page::Menu, 0));
+    }
+
     #[test]
     fn music_presses_pass_through_and_menu_opens() {
-        let mut pages = Pages::new();
+        let mut pages = on_music();
         assert_eq!(
             pages.press(Function::Back, false),
             Outcome::Music(Press::TogglePlayPause)
@@ -236,7 +249,6 @@ mod tests {
     #[test]
     fn menu_moves_within_its_items_and_opens_them() {
         let mut pages = Pages::new();
-        pages.press(Function::Menu, false);
         assert_eq!(
             pages.press(Function::Previous, false),
             Outcome::Nothing,
@@ -260,8 +272,7 @@ mod tests {
 
     #[test]
     fn menu_screen_bytes() {
-        let mut pages = Pages::new();
-        pages.press(Function::Menu, false);
+        let pages = Pages::new();
         // Header orange, "Music" in white, menu body, body orange-light; no up
         // arrow (first item), black down and right arrows, white music icon,
         // no lines.
@@ -275,7 +286,7 @@ mod tests {
 
     #[test]
     fn music_page_draws_the_music_screen() {
-        let pages = Pages::new();
+        let pages = on_music();
         assert_eq!(
             pages.screen(&track(), None, 3),
             music::screen(&track()).encode(3)
@@ -292,7 +303,6 @@ mod tests {
 
     fn on_navigation() -> Pages {
         let mut pages = Pages::new();
-        pages.press(Function::Menu, true);
         pages.press(Function::Next, true);
         pages.press(Function::Select, true);
         assert_eq!(pages.page(), Page::Navigation);
