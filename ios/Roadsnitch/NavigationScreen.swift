@@ -118,6 +118,24 @@ struct NavigationScreen: View {
 
     private var hasMusic: Bool { !spotify.title.isEmpty }
 
+    /// What lies over the map, for it to keep its own marks and the camera
+    /// clear of: the bars at the top, and at the bottom a card or the music
+    /// bar. Where the map runs into the bottom safe area, that too; while
+    /// guiding it ends behind the card's top edge instead.
+    private func covered(card: CGFloat, player: Bool, safe: EdgeInsets) -> UIEdgeInsets {
+        let top = safe.top + Self.cardGap
+        if phase == .guiding {
+            return UIEdgeInsets(top: top, left: 0, bottom: Self.cornerRadius + Self.cardGap, right: 0)
+        }
+        var bottom = safe.bottom
+        if card > 0 {
+            bottom += card + Self.cardGap
+        } else if player {
+            bottom += Self.musicBar + Self.edge + Self.cardGap
+        }
+        return UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+    }
+
     private var page: some View {
         GeometryReader { screen in
             let shown = phase == .search && !pinned.isEmpty && !typing
@@ -133,19 +151,7 @@ struct NavigationScreen: View {
                     selected: $selected, area: area,
                     // A tap on the map closes the opened music card.
                     onTap: { withAnimation { musicOpen = false } },
-                    // What lies over the map, for it to keep its own marks
-                    // and the camera clear of: the bars at the top, and at
-                    // the bottom a card or the music bar. Where the map
-                    // runs into the bottom safe area, that too; while
-                    // guiding it ends behind the card's top edge instead.
-                    covered: UIEdgeInsets(
-                        top: screen.safeAreaInsets.top + Self.cardGap, left: 0,
-                        bottom: phase == .guiding
-                            ? Self.cornerRadius + Self.cardGap
-                            : screen.safeAreaInsets.bottom
-                                + (card > 0
-                                    ? card + Self.cardGap : player ? Self.musicBar + Self.edge + Self.cardGap : 0),
-                        right: 0),
+                    covered: covered(card: card, player: player, safe: screen.safeAreaInsets),
                     overview: overview
                 )
                 // While guiding the map ends just behind the card's top
