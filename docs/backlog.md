@@ -200,11 +200,17 @@
   track, the header said "Spotify" and a second pick restarted it.
   `SpotifyController.likedContext` now learns the reported context from the
   first pick and `plays` compares against it; after a pick the dash drops only
-  reports of the context that played before. Untested, as is whether the
-  reported context is the same across sessions. Not built: albums and podcasts;
-  a choice of which playlists show (declined for now, the rider wants all of
-  them); shuffle is left as Spotify has it. A playlist name longer than the
-  screen's line is cut off, as track titles are.
+  reports of the context that played before. Seen working on build 40: Liked
+  Songs showed its first track in about a second, the header and the no-restart
+  check matched, and the reported context was the same as in the session before.
+  That build learnt it from what a closed Spotify resumed, before the pick was
+  sent, which was right only because Liked Songs had played last; reports now
+  count only once the pick is sent (`awaited.sent`), untested. Left: a
+  first-ever pick of Liked Songs while Spotify already plays Liked Songs learns
+  nothing and waits out the read-back. Not built: albums and podcasts; a choice
+  of which playlists show (declined for now, the rider wants all of them);
+  shuffle is left as Spotify has it. A playlist name longer than the screen's
+  line is cut off, as track titles are.
 - **Main menu unverified at the bike.** Built like the official app's
   (`roadsnitch_features::pages`): music and navigation, up/down move, short
   right opens, MENU goes back (and left on "No route"). Each connection starts
