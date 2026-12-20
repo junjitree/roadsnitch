@@ -18,6 +18,14 @@ and the main menu are built and not yet tried on the bike. See
 [`docs/plan/00-index.md`](docs/plan/00-index.md) for the phases and
 [`docs/backlog.md`](docs/backlog.md) for what is open.
 
+## Navigation and Google's terms
+
+Navigation uses Google's Navigation SDK with an API key each rider adds
+themselves; none is built in. Google's Maps Platform Terms, section 3.2.3(f),
+forbid using its services with a device embedded in a vehicle, and sending
+guidance to the dash does exactly that. Adding your key means accepting that
+risk to your own Google Cloud account.
+
 ## Layout
 
 - `crates/roadsnitch-proto`: the dash protocol, encoding only

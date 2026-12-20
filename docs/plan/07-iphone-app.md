@@ -180,6 +180,27 @@ Decided 2026-12-20:
   destinations and refuses past a daily limit the user sets, which guards
   against our own bugs; a budget alert only emails.
 
+### Google's terms
+
+Checked 2026-12-20; the rider's own call, decided the same day: keep Google.
+
+- The Google Maps Platform Terms, section 3.2.3(f) "No Use in Embedded Vehicle
+  Systems", forbid using the Core Services "in connection with any Customer
+  Application or device embedded in a vehicle". The Navigation SDK for iOS is on
+  the Core Services list, and its section of the Service Specific Terms (13) has
+  no vehicle exception. Sending guidance to the bike's dash breaks that clause.
+- It is a contract between each key's owner and Google, not law. The exposure is
+  that key or Cloud account being suspended. The README says so, so anyone
+  adding their own key knows what they agree to.
+- What the terms do allow and require, followed here: guidance without a Google
+  map (13.1); no non-Google map beside it (13.2); caching only latitude and
+  longitude (13.3), so no street names, steps or ETAs are stored; Google
+  attribution where its content is shown.
+- Fallbacks if the key is cut off, both read only in part: Apple MapKit
+  directions (the Apple Maps clauses of the developer agreement not read in
+  full) with our own guidance; Ferrostar (BSD) with a self-hosted Valhalla on
+  OpenStreetMap data. Mapbox needs a paid licence for any vehicle use.
+
 ### Built so far
 
 The dash side, without Google: `roadsnitch_features::navigation` draws The
@@ -207,8 +228,6 @@ the source, feeding the same `DashLink.showRoute`.
   `https://github.com/junjitree/roadsnitch/releases/latest/download/source.json`.
   Fallback: a paid developer account (99 USD/year), with this iPhone registered
   on it (signature valid a year).
-- Read the Maps Platform terms: that displaying guidance on a third-party
-  display is allowed.
 - Check what a shared Google Maps directions link contains (stops expected;
   dragged route shape probably not).
 - Not verified: whether Google Maps' lock-screen Live Activity reaches
