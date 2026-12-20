@@ -34,17 +34,41 @@ struct RouteMapScreen: View {
 private struct RouteMap: UIViewRepresentable {
     let navigation: GoogleNavigation
 
-    func makeUIView(context: Context) -> GMSMapView {
+    func makeUIView(context: Context) -> RouteMapHost {
         let map = GMSMapView()
         // Before any other navigation call on the map, as Google advises.
         navigation.show(on: map)
         map.settings.isNavigationHeaderEnabled = false
         map.settings.compassButton = true
         map.isTrafficEnabled = true
-        // The whole route first; Google's re-centre button follows the rider.
-        map.cameraMode = .overview
-        return map
+        return RouteMapHost(map: map)
     }
 
-    func updateUIView(_ map: GMSMapView, context: Context) {}
+    func updateUIView(_ host: RouteMapHost, context: Context) {}
+}
+
+/// Holds the map so the overview can wait for a size: asked of a map with
+/// no size yet, it left the map blank until the rider touched it (seen on
+/// the phone, 2026-12-20).
+private final class RouteMapHost: UIView {
+    private let map: GMSMapView
+    private var framed = false
+
+    init(map: GMSMapView) {
+        self.map = map
+        super.init(frame: .zero)
+        addSubview(map)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not built from a storyboard") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        map.frame = bounds
+        guard !framed, !bounds.isEmpty else { return }
+        framed = true
+        // The whole route first; Google's re-centre button follows the rider.
+        map.cameraMode = .overview
+    }
 }
