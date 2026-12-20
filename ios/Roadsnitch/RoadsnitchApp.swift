@@ -151,7 +151,7 @@ struct ContentView: View {
                     }
                 }
 
-                OverrideTest(log: log)
+                SpotifyStartTest(log: log)
 
                 Section("Build") {
                     let info = Bundle.main.infoDictionary
@@ -194,46 +194,55 @@ struct LogView: View {
 }
 
 
-/// Test: whether a play aimed at Spotify through MediaRemote's now-playing
-/// override starts a Spotify that is closed, from a locked phone. A tap
-/// waits so the phone can be locked, overrides, sends play, then clears the
-/// override; the log records each step.
-struct OverrideTest: View {
+
+/// Test: what starts a closed Spotify from a locked phone. Each button
+/// waits so the phone can be locked, then tries one way; the log records
+/// what iOS answered.
+struct SpotifyStartTest: View {
     let log: EventLog
-    /// Time to lock the phone after the tap.
+    /// Time to lock the phone after a tap.
     private static let delay: Duration = .seconds(5)
-    /// How long the override stays before it is cleared.
-    private static let hold: Duration = .seconds(5)
     private static let spotify = "com.spotify.client"
 
     var body: some View {
         Section {
-            Button("Spotify override, then play") { run() }
-            Button("Clear override") {
-                MediaRemote.overrideNowPlaying(nil)
-                log.add("test: override cleared by hand")
-            }
+            Button("Play to Spotify by name, flags 0") { later { playByName(options: 0) } }
+            Button("Play to Spotify by name, flags 1") { later { playByName(options: 1) } }
+            Button("Open spotify: link") { later { await openLink() } }
         } header: {
             Text("Test: start a closed Spotify")
         } footer: {
-            Text("Runs \(Self.delay.components.seconds) s after the tap, so you can lock the phone first.")
+            Text("Each runs \(Self.delay.components.seconds) s after the tap, so you can lock the phone first.")
         }
     }
 
-    private func run() {
-        log.add("test: override and play in \(Self.delay.components.seconds) s")
-        // Keeps the app running through the waits with the phone locked.
-        let task = UIApplication.shared.beginBackgroundTask(withName: "override-test")
+    private func later(_ run: @escaping @MainActor () async -> Void) {
+        log.add("test: running in \(Self.delay.components.seconds) s")
+        // Keeps the app running through the wait with the phone locked.
+        let task = UIApplication.shared.beginBackgroundTask(withName: "spotify-start-test")
         Task { @MainActor in
             try? await Task.sleep(for: Self.delay)
-            let overridden = MediaRemote.overrideNowPlaying(Self.spotify)
-            log.add("test: override to \(Self.spotify): \(overridden ? "set" : "functions missing")")
-            let sent = MediaRemote.send(.play)
-            log.add("test: sent play: \(sent.map(String.init) ?? "no MediaRemote")")
-            try? await Task.sleep(for: Self.hold)
-            MediaRemote.overrideNowPlaying(nil)
-            log.add("test: override cleared")
+            await run()
+            // Room for MediaRemote's answer to arrive before iOS may
+            // suspend the app.
+            try? await Task.sleep(for: .seconds(3))
             UIApplication.shared.endBackgroundTask(task)
         }
+    }
+
+    private func playByName(options: UInt32) {
+        let log = log
+        let sent = MediaRemote.send(.play, to: Self.spotify, options: options) { error, statuses in
+            Task { @MainActor in
+                log.add("test: play to Spotify (flags \(options)) answered: error \(error), statuses \(statuses)")
+            }
+        }
+        log.add("test: play to Spotify (flags \(options)) sent: \(sent.map(String.init) ?? "function missing")")
+    }
+
+    private func openLink() async {
+        guard let url = URL(string: "spotify:") else { return }
+        let opened = await UIApplication.shared.open(url)
+        log.add("test: open spotify: link from \(UIApplication.shared.applicationState == .active ? "foreground" : "background"): \(opened)")
     }
 }

@@ -243,15 +243,20 @@
 - **Cold play in the background can start Apple Music.** When both apps were
   closed, iOS has no now-playing app, and MediaRemote's play goes to Apple
   Music. On screen the app avoids this (`openAndPlay`); in the background iOS
-  lets no app open another, so there is no fix known. Rider's workaround: start
-  Spotify before setting off. Same for a Spotify the rider swipes away: with the
-  phone locked, no MediaRemote command restarted it (2026-12-20, test buttons in
-  build 14: play; pause then play; toggle twice, whose second toggle started
-  Apple Music, twice). Accepted rather than fixed: a rider does not swipe
-  Spotify away on the bike. Builds 9-13 tried to handle it (play or pause from
-  the app's own state, stale read-backs ignored, a read before the press, a Web
-  API replay) and build 15 removed all of it: none restarted Spotify, and each
-  added its own failure.
+  lets no app open another, so there is no fix known. Also tried on 2026-12-20:
+  MediaRemote's now-playing override to `com.spotify.client`
+  (`MRMediaRemoteSetOverriddenNowPlayingApplication`; both functions present,
+  play still went to Apple Music). Build 18 tests a play sent to Spotify by name
+  (`MRMediaRemoteSendCommandToApp`) and opening `spotify:` from the background,
+  and logs other apps' audio after each command through iOS. Rider's workaround:
+  start Spotify before setting off. Same for a Spotify the rider swipes away:
+  with the phone locked, no MediaRemote command restarted it (2026-12-20, test
+  buttons in build 14: play; pause then play; toggle twice, whose second toggle
+  started Apple Music, twice). Accepted rather than fixed: a rider does not
+  swipe Spotify away on the bike. Builds 9-13 tried to handle it (play or pause
+  from the app's own state, stale read-backs ignored, a read before the press, a
+  Web API replay) and build 15 removed all of it: none restarted Spotify, and
+  each added its own failure.
 - **Delete the private `roadsnitch-archive` repo.** The project's history before
   open-sourcing (2026-12-20) lives there, private. The rider asked to delete it
   once the public repo was fine, then to leave it for later; deleting needs

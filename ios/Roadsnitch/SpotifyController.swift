@@ -1,4 +1,6 @@
+import AVFAudio
 import Foundation
+import MediaPlayer
 import Network
 // The SDK predates Swift concurrency; its callbacks are moved to the main
 // actor here.
@@ -52,6 +54,9 @@ final class SpotifyController: NSObject, ObservableObject {
     /// After a command through iOS to a running Spotify, when to read the
     /// player back, each wait after the one before.
     static let runningReadDelays: [TimeInterval] = [1, 2]
+    /// After a command through iOS, when to log what else plays, each wait
+    /// after the one before: a command iOS gave to another app shows there.
+    static let otherAudioChecks: [TimeInterval] = [1, 2]
     /// The SDK promises no callback for a connect attempt or a renewal;
     /// after this long without one, later attempts are allowed again.
     static let answerTimeout: Double = 15
@@ -566,6 +571,12 @@ final class SpotifyController: NSObject, ObservableObject {
             publish()
         }
         status = "Sent through iOS"
+        Task {
+            for delay in Self.otherAudioChecks {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                logOtherAudio(after: command)
+            }
+        }
         switch route {
         case .offline:
             // No servers to read the player back from.
@@ -616,6 +627,29 @@ final class SpotifyController: NSObject, ObservableObject {
         if let error {
             status = "Command failed: \(error.localizedDescription)"
         }
+    }
+
+    /// Logs whether audio from another app plays, and Apple Music's own
+    /// state if the app may read it: iOS sends a command it cannot give
+    /// Spotify to the app it elected instead, Apple Music so far. Reads
+    /// Apple Music only with library access already granted, so that no
+    /// permission prompt appears.
+    private func logOtherAudio(after command: Command) {
+        let other = AVAudioSession.sharedInstance().isOtherAudioPlaying
+        let appleMusic: String
+        if MPMediaLibrary.authorizationStatus() == .authorized {
+            switch MPMusicPlayerController.systemMusicPlayer.playbackState {
+            case .playing: appleMusic = "playing"
+            case .paused: appleMusic = "paused"
+            case .stopped: appleMusic = "stopped"
+            case .interrupted: appleMusic = "interrupted"
+            case .seekingForward, .seekingBackward: appleMusic = "seeking"
+            @unknown default: appleMusic = "unknown"
+            }
+        } else {
+            appleMusic = "not read (no library access)"
+        }
+        log.add("after \(command): other app's audio \(other ? "playing" : "silent"); Apple Music \(appleMusic)")
     }
 
     /// Spotify is running: presses go to it again, and the dash shows the
