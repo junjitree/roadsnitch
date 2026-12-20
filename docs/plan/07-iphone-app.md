@@ -55,15 +55,15 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
   1 and 3 s after (`runningReadDelays`). While a press starts a Spotify that was
   not running, the dash's music page says "Starting Spotify..." and play/pause
   and next presses are ignored without the click (volume still works), until
-  Spotify shows up on its servers or `startingWindow` passes. The press sends a
-  toggle through iOS, and a second one after `startRetryDelay` if no other app's
-  audio plays: with the Apple Music app deleted this started a closed Spotify
-  from a locked phone (2026-12-20), and with it installed the toggle goes to
-  Apple Music. If Spotify does not show up, the dash says "Open Spotify on
-  phone" and presses from the background only check for it until it is listed
-  again; with the app on screen they go through, and `openAndPlay` opens
-  Spotify. Two routes start a Spotify that is not running, for a press that the
-  Web API finds so (`SpotifyController.webCommand`):
+  another app's audio plays or `startingWindow` passes. The press sends a toggle
+  through iOS, and a second one after `startRetryDelay` if no other app's audio
+  plays: with the Apple Music app deleted this started a closed Spotify from a
+  locked phone (2026-12-20), and with it installed the toggle goes to Apple
+  Music. If Spotify does not show up, the dash says "Open Spotify on phone" and
+  presses from the background only check for it until it is listed again; with
+  the app on screen they go through, and `openAndPlay` opens Spotify. Two routes
+  start a Spotify that is not running, for a press that the Web API finds so
+  (`SpotifyController.webCommand`):
   - App on screen (`openAndPlay`): the Connect handoff, Spotify app only
     (`.clientOnly`), which opens Spotify and returns to the app, plus a Web API
     play on the phone once Spotify's servers list it. Verified 2026-12-19 with

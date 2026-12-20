@@ -252,22 +252,25 @@
   the second 2 to 4 s later. A single play started nothing. Build 25 sends the
   toggle, holds presses under "Starting Spotify...", and sends a second toggle
   after `startRetryDelay` if no other app's audio plays
-  (`SpotifyController.viaSystem`). Unverified: build 25 itself; that the second
-  toggle never pauses a Spotify that started late; a Spotify that iOS ended
-  (flip a permission in Settings rather than swiping); a pause of an hour.
-  Decision for the rider: this conflicts with Apple Music support, since it
-  needs that app gone; with it installed the old outcome stands (Apple Music may
-  play, then the dash says "Open Spotify on phone" and background presses only
-  check for Spotify). Tried and failed the same day, with Apple Music installed
-  unless noted: MediaRemote's now-playing override to `com.spotify.client`
-  (`MRMediaRemoteSetOverriddenNowPlayingApplication`); a play sent to Spotify by
-  name (`MRMediaRemoteSendCommandToApp`); opening `spotify:` from the background
-  (iOS answered false); a Web API play to the phone's remembered device ID ("not
-  active on any device", Apple Music deleted); `LSApplicationWorkspace`'s open
-  by bundle ID (false, Apple Music deleted). Declined by the rider: starting
-  Spotify paused whenever this app opens (builds 20 to 24, removed). Untried: a
-  Shortcuts automation that iOS runs (AirPods connecting, Driving Focus, or a
-  message sent by a server).
+  (`SpotifyController.heardStarting`). Build 25 started Spotify on one press,
+  each time on the second toggle, about 3 s after the press: closed along with
+  this app, and ended by iOS (a permission flipped in Settings). Build 26 lifts
+  the hold as soon as another app's audio plays instead of once Spotify's
+  servers list it. Unverified: build 26; that the second toggle never pauses a
+  Spotify that started late; a pause of an hour. The rider keeps Apple Music
+  deleted for now (2026-12-20). Decision still open: this conflicts with Apple
+  Music support, since it needs that app gone; with it installed the old outcome
+  stands (Apple Music may play, then the dash says "Open Spotify on phone" and
+  background presses only check for Spotify). Tried and failed the same day,
+  with Apple Music installed unless noted: MediaRemote's now-playing override to
+  `com.spotify.client` (`MRMediaRemoteSetOverriddenNowPlayingApplication`); a
+  play sent to Spotify by name (`MRMediaRemoteSendCommandToApp`); opening
+  `spotify:` from the background (iOS answered false); a Web API play to the
+  phone's remembered device ID ("not active on any device", Apple Music
+  deleted); `LSApplicationWorkspace`'s open by bundle ID (false, Apple Music
+  deleted). Declined by the rider: starting Spotify paused whenever this app
+  opens (builds 20 to 24, removed). Untried: a Shortcuts automation that iOS
+  runs (AirPods connecting, Driving Focus, or a message sent by a server).
 - **"Seen running" is forgotten when App Remote drops with an error** (build
   23), so a press after Spotify is closed asks Spotify's servers first. In the
   swipe tests the press still took the "seen running" route, probably because a

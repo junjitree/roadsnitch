@@ -72,6 +72,8 @@ final class SpotifyController: NSObject, ObservableObject {
     /// audio before sending another: the first often started nothing and
     /// the next, 2 to 4 s later, did (tests 2026-12-20).
     static let startRetryDelay: TimeInterval = 2
+    /// How often to check for audio while a closed Spotify starts.
+    static let startAudioPoll: TimeInterval = 0.25
     private static let keychainService = "roadsnitch.spotify-session"
     private static let keychainAccount = "session"
 
@@ -599,20 +601,10 @@ final class SpotifyController: NSObject, ObservableObject {
             return
         }
         log.add("Spotify (iOS): sent \(action) for \(command); \(route)")
-        if case .notRunning = route, action == .togglePlayPause {
-            // Held until Spotify shows up: a press meanwhile would toggle
-            // it off again.
-            starting = true
-            note = ("Starting Spotify...", "")
-            publish()
-            try? await Task.sleep(nanoseconds: UInt64(Self.startRetryDelay * 1_000_000_000))
-            // Only into silence: once Spotify plays, a toggle would pause it.
-            if !AVAudioSession.sharedInstance().isOtherAudioPlaying {
-                let again = MediaRemote.send(.togglePlayPause)
-                log.add("Spotify (iOS): no audio after \(Int(Self.startRetryDelay)) s; sent the toggle again (\(again.map(String.init) ?? "no MediaRemote"))")
-            }
-        }
         status = "Sent through iOS"
+        if case .notRunning = route, action == .togglePlayPause {
+            guard await heardStarting() else { return }
+        }
         Task {
             for delay in Self.otherAudioChecks {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -643,18 +635,59 @@ final class SpotifyController: NSObject, ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(Self.wakeDelay * 1_000_000_000))
             listed = await readPlayer()
         } while !listed && Date().timeIntervalSince(sentAt) < Self.startingWindow
-        guard starting else { return }
-        starting = false
+        guard command == .togglePlayPause else { return }
         if listed {
-            note = nil
-            log.add("Spotify: started after \(Int(Date().timeIntervalSince(sentAt))) s")
+            log.add("Spotify: listed \(Int(Date().timeIntervalSince(sentAt))) s after it was heard")
         } else {
-            // With Apple Music installed, another toggle would start it.
-            closed = true
-            note = ("Open Spotify on phone", "then press play")
-            log.add("Spotify: not listed \(Int(Self.startingWindow)) s after play; waiting for it to be opened")
-            paused = true
+            // The audio was another app's: with Apple Music installed, it
+            // takes the toggle.
+            log.add("Spotify: not listed \(Int(Self.startingWindow)) s after audio started")
+            waitToBeOpened()
         }
+    }
+
+    /// After the toggle meant to start a closed Spotify: holds presses under
+    /// "Starting Spotify..." (one would toggle it off again) until another
+    /// app's audio plays, sending the toggle once more if none does within
+    /// `startRetryDelay`. False if none plays within `startingWindow`; the
+    /// dash then says to open Spotify.
+    private func heardStarting() async -> Bool {
+        starting = true
+        note = ("Starting Spotify...", "")
+        publish()
+        let sentAt = Date()
+        var retried = false
+        var audible = false
+        while !audible, Date().timeIntervalSince(sentAt) < Self.startingWindow {
+            try? await Task.sleep(nanoseconds: UInt64(Self.startAudioPoll * 1_000_000_000))
+            audible = AVAudioSession.sharedInstance().isOtherAudioPlaying
+            // Only into silence: once Spotify plays, a toggle would pause it.
+            if !audible, !retried, Date().timeIntervalSince(sentAt) >= Self.startRetryDelay {
+                retried = true
+                let again = MediaRemote.send(.togglePlayPause)
+                log.add("Spotify (iOS): no audio after \(Int(Self.startRetryDelay)) s; sent the toggle again (\(again.map(String.init) ?? "no MediaRemote"))")
+            }
+        }
+        starting = false
+        guard audible else {
+            log.add("Spotify: no audio \(Int(Self.startingWindow)) s after the toggle")
+            waitToBeOpened()
+            return false
+        }
+        let seconds = String(format: "%.1f", Date().timeIntervalSince(sentAt))
+        log.add("Spotify: audio started after \(seconds) s")
+        note = nil
+        paused = false
+        publish()
+        return true
+    }
+
+    /// A press could not start Spotify: the dash says to open it, and
+    /// presses from the background only check for it (`waitsForSpotify`).
+    private func waitToBeOpened() {
+        closed = true
+        note = ("Open Spotify on phone", "then press play")
+        paused = true
         publish()
     }
 
