@@ -56,8 +56,8 @@ final class SpotifyController: NSObject, ObservableObject {
     /// iOS still has it as the app that played last. Long enough for a stop
     /// at lights or for fuel; iOS kept Spotify after a minute's pause.
     static let runningWindow: TimeInterval = 10 * 60
-    /// After a command through iOS to a running Spotify, when to read the
-    /// player back, each wait after the one before.
+    /// After a command to a running Spotify that changes what plays, when
+    /// to read the player back, each wait after the one before.
     static let runningReadDelays: [TimeInterval] = [1, 2]
     /// The SDK promises no callback for a connect attempt or a renewal;
     /// after this long without one, later attempts are allowed again.
@@ -629,11 +629,22 @@ final class SpotifyController: NSObject, ObservableObject {
         Task {
             do {
                 try await play(playlist)
-                try? await Task.sleep(nanoseconds: UInt64(Self.settleDelay * 1_000_000_000))
-                await readPlayer()
+                // One early read still showed the track before: the dash
+                // kept it for 5 s (2026-12-20).
+                await readBack()
             } catch {
                 status = "Playlist failed: \(error)"
             }
+        }
+    }
+
+    /// Reads the player for the dash after a command that changes it.
+    /// Spotify tells its servers of the change shortly after acting on it:
+    /// read soon, then again in case that was before the update.
+    private func readBack() async {
+        for delay in Self.runningReadDelays {
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            await readPlayer()
         }
     }
 
@@ -744,13 +755,7 @@ final class SpotifyController: NSObject, ObservableObject {
             // No servers to read the player back from.
             return
         case .running:
-            // Spotify tells its servers of the change shortly after acting
-            // on it; read soon for the dash, then again in case that was
-            // before the update.
-            for delay in Self.runningReadDelays {
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                await readPlayer()
-            }
+            await readBack()
             return
         case .notRunning:
             break
