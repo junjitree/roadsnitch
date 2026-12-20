@@ -186,18 +186,19 @@
   (`SpotifyController.lastTrack`).
 - **Answering or declining a call from the handlebar: not possible with the
   phone and bike alone (2026-12-20).** The rider asked for it. Everything below
-  was tried during ringing Messenger calls; none with a cellular call. One more
-  test is in the app, to remove once run: `CallTest.swift` asks CallKit's public
-  `CXCallController` to answer (long down) or end (left) the call
-  `CXCallObserver` reports, and logs iOS's reply; a refusal is expected, since
-  the API is documented for an app's own calls. The earlier test code is
-  removed.
+  was tried during ringing Messenger calls; none with a cellular call. All test
+  code is removed.
   - MediaRemote's toggle, play and pause from the app (build 45, fake dash): iOS
     accepted each, gave it to Spotify, and the call rang on.
   - The private TelephonyUtilities framework (`TUCallCenter` `answerCall:`,
     build 47, fake dash): the app ended about a second after each press and iOS
     relaunched it, three times in a row. Which step ended it is not known; the
     log line was lost with the app.
+  - CallKit's public `CXCallController` with `CXAnswerCallAction` and
+    `CXEndCallAction` for the identifier `CXCallObserver` reports (build 52,
+    fake dash): every request was refused with
+    `com.apple.CallKit.error.requesttransaction` code 1, which CallKit's headers
+    name `unentitled`. The call rang on and the app kept running.
   - A function left unclaimed at connect (build 51, CBR650R, VOLUME_MUTE skipped
     in the setup writes): the dash reported nothing for long-press down and did
     nothing of its own; the call rang on.
