@@ -508,25 +508,33 @@ final class SpotifyController: NSObject, ObservableObject {
     /// a suspended Spotify for it, which neither App Remote nor the Web API
     /// can (see `MediaRemote`).
     private func viaSystem(_ command: Command, _ route: SystemRoute) async {
-        let sent: Bool?
+        let action: MediaRemote.Command
         switch (command, route) {
         case (.togglePlayPause, .notRunning):
             // Play, not a toggle: Spotify is not playing, and while it
             // starts a second press must not undo the first. iOS does not
             // tell this app whether anything plays (it answered "not
             // playing" while Spotify played), so the app cannot choose.
-            sent = MediaRemote.send(.play)
-        case (.togglePlayPause, .running), (.togglePlayPause, .offline):
-            // Spotify may be playing; iOS's toggle goes by iOS's own state.
-            sent = MediaRemote.send(.togglePlayPause)
-        case (.next, _): sent = MediaRemote.send(.nextTrack)
-        case (.previous, _): sent = MediaRemote.send(.previousTrack)
+            action = .play
+        case (.togglePlayPause, .running):
+            // From the state the app knows, not iOS's toggle: iOS keeps
+            // "playing" for a Spotify swiped away while it played, so its
+            // toggle paused nothing and the second press played (seen
+            // 2026-12-20).
+            action = paused ? .play : .pause
+        case (.togglePlayPause, .offline):
+            // No servers to have read Spotify's state from; iOS's toggle
+            // goes by iOS's own.
+            action = .togglePlayPause
+        case (.next, _): action = .nextTrack
+        case (.previous, _): action = .previousTrack
         }
+        let sent = MediaRemote.send(action)
         guard sent == true else {
             status = "Command failed: \(route), and iOS refused it (\(sent.map(String.init) ?? "no MediaRemote"))"
             return
         }
-        log.add("Spotify (iOS): sent \(command); \(route)")
+        log.add("Spotify (iOS): sent \(action) for \(command); \(route)")
         status = "Sent through iOS"
         switch route {
         case .offline:
