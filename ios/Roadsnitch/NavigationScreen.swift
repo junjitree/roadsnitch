@@ -45,7 +45,7 @@ struct NavigationScreen: View {
     /// Room left around the pins, as a share of what they span.
     private static let margin = 0.25
     /// The results card's share of the screen's height.
-    private static let cardShare = 0.36
+    private static let cardShare: CGFloat = 0.36
     private static let cornerRadius: CGFloat = 20
     /// Results offered under the search bar while typing.
     private static let dropdownRows = 4
@@ -136,13 +136,23 @@ struct NavigationScreen: View {
         return UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
     }
 
+    /// The height of the card at the bottom, above the safe area: none
+    /// while typing or with nothing to list.
+    private func cardHeight(in height: CGFloat) -> CGFloat {
+        switch phase {
+        case .preview: return Self.previewCard
+        case .guiding: return Self.guidingCard
+        case .search:
+            if pinned.isEmpty || typing { return 0 }
+            return picked == nil ? height * Self.cardShare : Self.placeCard
+        }
+    }
+
     private var page: some View {
         GeometryReader { screen in
-            let shown = phase == .search && !pinned.isEmpty && !typing
-            let list = !shown ? 0 : picked == nil ? screen.size.height * Self.cardShare : Self.placeCard
-            let card = phase == .search ? list : phase == .preview ? Self.previewCard : Self.guidingCard
+            let card: CGFloat = cardHeight(in: screen.size.height)
             // The music bar has the bottom while nothing else needs it.
-            let player = phase == .search && card == 0 && !typing && hasMusic
+            let player: Bool = phase == .search && card == 0 && !typing && hasMusic
             ZStack(alignment: .bottom) {
                 NavigationMap(
                     navigation: navigation, phase: phase,
