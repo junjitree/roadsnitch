@@ -244,54 +244,43 @@
   screen. Decide after the bike: if the dash's title lags behind track changes
   with the phone locked, add it; also check whether App Remote stays connected
   with the phone locked at all. The rider agreed to wait (2026-12-19).
-- **Cold play in the background can start Apple Music.** When both apps were
-  closed, iOS has no now-playing app, and MediaRemote's play goes to Apple
-  Music. On screen the app avoids this (`openAndPlay`); in the background iOS
-  lets no app open another, so there is no fix at press time. Tried on
-  2026-12-20 from a locked phone, all failed: MediaRemote's now-playing override
-  to `com.spotify.client` (`MRMediaRemoteSetOverriddenNowPlayingApplication`;
-  the functions exist, play still went to Apple Music); a play sent to Spotify
-  by name (`MRMediaRemoteSendCommandToApp`, flags 0: went to Apple Music, and
-  the app logged nothing after the call); opening `spotify:` (iOS answered
-  false). Build 20 works around it instead: `SpotifyController.warmUp` starts a
-  closed Spotify paused whenever the app comes on screen, so a press later
-  resumes it as the app that played last. On its first run (build 20) the pause
-  came 2 s after opening, but the handoff resumed play 5 s later as it handed
-  back; build 21 pauses again after the handoff's answer. Unverified: that the
-  press from a locked phone then reaches Spotify, and how much audio leaks. The
-  log also says, after each command through iOS, whether another app's audio
-  plays. Every test that day swiped Spotify away, which sets iOS's force-quit
-  flag against background relaunches; untested whether a Spotify that iOS itself
-  ended (close it by flipping a permission in Settings, not by swiping) starts
-  from a locked press, and whether a pause of an hour still resumes. Build 22
-  tries two more on a background press that finds Spotify closed
-  (`startClosedSpotify`): a Web API play to the phone's remembered device ID
-  while unlisted, and `LSApplicationWorkspace`'s open by bundle ID
-  (`AppLauncher`); remove both if they fail. It also adds a switch for the start
-  on opening, to test without it. Build 22's test never reached them: the press
-  took the "seen running" route. Build 23 forgets "seen running" when App Remote
-  drops with an error; unverified whether a merely suspended Spotify drops it
-  too, which would slow the paused-at-lights press (check before keeping). Both
-  attempts failed in build 23 (the remembered phone: "not active on any device";
-  the launch by bundle ID: false) and are removed. With the Apple Music app
-  deleted, the single play went nowhere, but a Spotify swiped away while playing
-  restarted from a locked phone on the second toggle through iOS, which with
-  Apple Music installed had started Apple Music. Build 24 tests the recipe: a
-  closed Spotify gets a toggle per press, with no "Starting Spotify..." hold and
-  no "Open Spotify on phone" block (both must come back, or be replaced, before
-  this is kept). Open: whether it needs the toggle, the second command, or
-  Spotify having been playing; and how to square it with Apple Music support,
-  since it only works with that app deleted. Untried: a Shortcuts automation the
-  app triggers indirectly (a message or email sent by a server, or Driving
-  Focus). Declined: deleting the Apple Music app so the play has nowhere else to
-  go; the rider wants Apple Music support later. Same for a Spotify the rider
-  swipes away: with the phone locked, no MediaRemote command restarted it
-  (2026-12-20, test buttons in build 14: play; pause then play; toggle twice,
-  whose second toggle started Apple Music, twice). Accepted rather than fixed: a
-  rider does not swipe Spotify away on the bike. Builds 9-13 tried to handle it
-  (play or pause from the app's own state, stale read-backs ignored, a read
-  before the press, a Web API replay) and build 15 removed all of it: none
-  restarted Spotify, and each added its own failure.
+- **A locked press starts a closed Spotify only with Apple Music deleted.** With
+  the Apple Music app installed, a command through iOS for a closed Spotify goes
+  to Apple Music. With it deleted (tests 2026-12-20, build 24, fake dash), a
+  toggle through iOS started a Spotify that was swiped away playing, swiped away
+  paused, and closed along with this app; sometimes the first toggle, more often
+  the second 2 to 4 s later. A single play started nothing. Build 25 sends the
+  toggle, holds presses under "Starting Spotify...", and sends a second toggle
+  after `startRetryDelay` if no other app's audio plays
+  (`SpotifyController.viaSystem`). Unverified: build 25 itself; that the second
+  toggle never pauses a Spotify that started late; a Spotify that iOS ended
+  (flip a permission in Settings rather than swiping); a pause of an hour.
+  Decision for the rider: this conflicts with Apple Music support, since it
+  needs that app gone; with it installed the old outcome stands (Apple Music may
+  play, then the dash says "Open Spotify on phone" and background presses only
+  check for Spotify). Tried and failed the same day, with Apple Music installed
+  unless noted: MediaRemote's now-playing override to `com.spotify.client`
+  (`MRMediaRemoteSetOverriddenNowPlayingApplication`); a play sent to Spotify by
+  name (`MRMediaRemoteSendCommandToApp`); opening `spotify:` from the background
+  (iOS answered false); a Web API play to the phone's remembered device ID ("not
+  active on any device", Apple Music deleted); `LSApplicationWorkspace`'s open
+  by bundle ID (false, Apple Music deleted). Declined by the rider: starting
+  Spotify paused whenever this app opens (builds 20 to 24, removed). Untried: a
+  Shortcuts automation that iOS runs (AirPods connecting, Driving Focus, or a
+  message sent by a server).
+- **"Seen running" is forgotten when App Remote drops with an error** (build
+  23), so a press after Spotify is closed asks Spotify's servers first. In the
+  swipe tests the press still took the "seen running" route, probably because a
+  poll saw the servers' stale player afterwards. Unverified whether a merely
+  suspended Spotify drops the link too, which would slow the paused-at-lights
+  press.
+- **Swipe-away history.** With the phone locked and Apple Music installed, no
+  MediaRemote command restarted a swiped-away Spotify (2026-12-20, test buttons
+  in build 14: play; pause then play; toggle twice, whose second toggle started
+  Apple Music, twice). Builds 9-13 tried to handle it (play or pause from the
+  app's own state, stale read-backs ignored, a read before the press, a Web API
+  replay) and build 15 removed all of it: none restarted Spotify, and each added
+  its own failure.
 - **Delete the private `roadsnitch-archive` repo.** The project's history before
   open-sourcing (2026-12-20) lives there, private. The rider asked to delete it
   once the public repo was fine, then to leave it for later; deleting needs

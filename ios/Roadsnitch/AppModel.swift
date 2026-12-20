@@ -13,15 +13,6 @@ final class AppModel: ObservableObject {
     let demoRoute = DemoRoute()
     let navigation: GoogleNavigation
 
-    /// Start a closed Spotify, paused, whenever the app comes on screen
-    /// (`SpotifyController.warmUp`). Off to test what a press from a locked
-    /// phone does to a closed Spotify.
-    @Published var startSpotifyOnOpen =
-        UserDefaults.standard.object(forKey: "start-spotify-on-open") as? Bool ?? true
-    {
-        didSet { UserDefaults.standard.set(startSpotifyOnOpen, forKey: "start-spotify-on-open") }
-    }
-
     /// Experiment: Spotify asks apps to disconnect in the background; riding
     /// with a locked phone needs the opposite. Off restores Spotify's advice.
     @Published var keepSpotifyInBackground =

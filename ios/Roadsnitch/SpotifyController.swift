@@ -68,9 +68,10 @@ final class SpotifyController: NSObject, ObservableObject {
     /// phone, and how often to look.
     static let listingWait: TimeInterval = 15
     static let listingPoll: TimeInterval = 1
-    /// After the handoff's answer, how long to watch for the play it
-    /// resumes: 0.2 s after it on 2026-12-20, undoing `warmUp`'s pause.
-    static let handoffResumeWait: TimeInterval = 3
+    /// After a toggle sent to start a closed Spotify, how long to wait for
+    /// audio before sending another: the first often started nothing and
+    /// the next, 2 to 4 s later, did (tests 2026-12-20).
+    static let startRetryDelay: TimeInterval = 2
     private static let keychainService = "roadsnitch.spotify-session"
     private static let keychainAccount = "session"
 
@@ -497,22 +498,7 @@ final class SpotifyController: NSObject, ObservableObject {
     /// another. The handoff uses the Spotify app only: its web fallback
     /// showed and dropped a login sheet while Spotify was starting, and App
     /// Remote's `authorizeAndPlayURI` ended in a browser login page.
-    /// With this app on screen and Spotify not running, opens Spotify,
-    /// plays and pauses at once, so that iOS counts Spotify as the app that
-    /// played last. From a locked phone a press can only resume that app:
-    /// with Spotify closed it went to Apple Music, and every way to aim a
-    /// command at Spotify failed (tests 2026-12-20, see the plan).
-    func warmUp() {
-        guard sessionManager != nil, online, webAllowed, !opening, !connected else { return }
-        Task {
-            // A player means Spotify runs on some device; leave it be.
-            guard !(await readPlayer()), UIApplication.shared.applicationState == .active else { return }
-            log.add("Spotify: not running; starting it paused, ready for the dash")
-            openAndPlay(thenPause: true)
-        }
-    }
-
-    private func openAndPlay(thenPause: Bool = false) {
+    private func openAndPlay() {
         guard let sessionManager else { return }
         // Presses while Spotify opens would open it again and send more
         // plays: one opening at a time.
@@ -528,13 +514,11 @@ final class SpotifyController: NSObject, ObservableObject {
         let task = UIApplication.shared.beginBackgroundTask(withName: "open Spotify and play")
         sessionManager.initiateSession(with: Self.scopes, options: .clientOnly, campaign: nil)
         Task {
-            let played = await playOnPhoneWhenListed()
-            if played, thenPause { await pauseOncePlaying(within: Self.listingWait) }
+            await playOnPhoneWhenListed()
             // Awake until Spotify hands back: suspended earlier, this app
             // lost the handoff's token request ("network connection was
             // lost", 2026-12-20) and Spotify asked to authorize again.
             await handoffAnswer()
-            if played, thenPause { await pauseOncePlaying(within: Self.handoffResumeWait) }
             opening = false
             UIApplication.shared.endBackgroundTask(task)
         }
@@ -571,30 +555,6 @@ final class SpotifyController: NSObject, ObservableObject {
         return false
     }
 
-    /// Pauses as soon as Spotify's servers report it playing: a pause that
-    /// reaches them before the play would be undone by it, as they lag
-    /// commands by up to seconds.
-    private func pauseOncePlaying(within window: TimeInterval) async {
-        let started = Date()
-        while Date().timeIntervalSince(started) < window {
-            do {
-                let token = try await freshToken()
-                if let player = try await web.player(token: token), player.playing {
-                    try await web.send(.pause, token: token)
-                    log.add("Spotify: paused after \(Int(Date().timeIntervalSince(started))) s of play")
-                    try? await Task.sleep(nanoseconds: UInt64(Self.settleDelay * 1_000_000_000))
-                    await readPlayer()
-                    return
-                }
-            } catch {
-                log.add("Spotify: pausing after the start failed: \(error.localizedDescription)")
-                return
-            }
-            try? await Task.sleep(nanoseconds: UInt64(Self.listingPoll * 1_000_000_000))
-        }
-        log.add("Spotify: not seen playing within \(Int(window)) s; left as is")
-    }
-
     /// Returns once the session manager answers the handoff, or after
     /// `listingWait`.
     private func handoffAnswer() async {
@@ -622,11 +582,9 @@ final class SpotifyController: NSObject, ObservableObject {
         let action: MediaRemote.Command
         switch (command, route) {
         case (.togglePlayPause, .notRunning):
-            // Test: a toggle, and no "Starting Spotify..." hold, so each
-            // press sends one. With Apple Music deleted, the second toggle
-            // from a locked phone restarted a Spotify swiped away while it
-            // played (2026-12-20); a single play did not restart one swiped
-            // away paused.
+            // A toggle starts a closed Spotify from a locked phone, as long
+            // as the Apple Music app is not installed to take it instead;
+            // a single play did not (tests 2026-12-20).
             action = .togglePlayPause
         case (.togglePlayPause, .running), (.togglePlayPause, .offline):
             // Spotify may be playing; iOS's toggle goes by iOS's own state,
@@ -641,10 +599,18 @@ final class SpotifyController: NSObject, ObservableObject {
             return
         }
         log.add("Spotify (iOS): sent \(action) for \(command); \(route)")
-        if case .notRunning = route, action == .play {
+        if case .notRunning = route, action == .togglePlayPause {
+            // Held until Spotify shows up: a press meanwhile would toggle
+            // it off again.
             starting = true
             note = ("Starting Spotify...", "")
             publish()
+            try? await Task.sleep(nanoseconds: UInt64(Self.startRetryDelay * 1_000_000_000))
+            // Only into silence: once Spotify plays, a toggle would pause it.
+            if !AVAudioSession.sharedInstance().isOtherAudioPlaying {
+                let again = MediaRemote.send(.togglePlayPause)
+                log.add("Spotify (iOS): no audio after \(Int(Self.startRetryDelay)) s; sent the toggle again (\(again.map(String.init) ?? "no MediaRemote"))")
+            }
         }
         status = "Sent through iOS"
         Task {
@@ -683,7 +649,7 @@ final class SpotifyController: NSObject, ObservableObject {
             note = nil
             log.add("Spotify: started after \(Int(Date().timeIntervalSince(sentAt))) s")
         } else {
-            // Another play from a locked phone would go to Apple Music.
+            // With Apple Music installed, another toggle would start it.
             closed = true
             note = ("Open Spotify on phone", "then press play")
             log.add("Spotify: not listed \(Int(Self.startingWindow)) s after play; waiting for it to be opened")
