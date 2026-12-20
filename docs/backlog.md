@@ -17,6 +17,19 @@
   Bluetooth); no ESP32 or nRF52840 dongle. The T14 can stand in for the ESP32 at
   the bike (BLE central to the dash) and at the desk (AMS client to the iPhone).
   A desktop with a BLE adapter is at home and but cannot reach the bike.
+- **Route map in the app, built and not run (2026-12-20).** The rider's
+  complaint about the official app: taking the phone out shows only the turn the
+  dash already shows. `RouteMap.swift` shows Google's navigation map attached to
+  the guiding session (`GMSMapView.enableNavigation(with:)`), opening in
+  overview with traffic and the arrival footer, without the turn banner; it
+  opens when a route starts and closes when it ends, with "Show the map" to
+  reopen. Also new: "Simulate the drive (testing)"
+  (`GoogleNavigation.simulateDrive`, Google's location simulator) so guidance
+  can be watched at a desk. Compiled on CI only. Unknown: whether a map made
+  after the session started draws the route, whether closing the map disturbs
+  guidance (Google's reference says neither way), whether the map bills
+  separately from the destination, and how the screen behaves when the app is
+  reopened mid-route.
 - **Google navigation built, not yet run on the phone (2026-12-20).**
   `GoogleNavigation` (Navigation SDK 11.4.0, headless session) and `PlaceSearch`
   (MapKit) compile on CI; nothing has been seen working. Check on the phone: the

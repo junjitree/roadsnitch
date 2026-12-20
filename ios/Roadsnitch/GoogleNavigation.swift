@@ -49,6 +49,13 @@ final class GoogleNavigation: NSObject, ObservableObject {
     {
         didSet { UserDefaults.standard.set(dailyLimit, forKey: "nav-daily-limit") }
     }
+    /// For testing at a desk: Google's simulator drives the route, since
+    /// guidance only moves on when the phone does.
+    @Published var simulateDrive = UserDefaults.standard.bool(forKey: "nav-simulate") {
+        didSet { UserDefaults.standard.set(simulateDrive, forKey: "nav-simulate") }
+    }
+    /// How many times real speed the simulated drive runs.
+    private static let simulatedSpeed: Float = 3
     /// Destinations set today, as counted against `dailyLimit`.
     @Published private(set) var usedToday = 0
 
@@ -192,6 +199,20 @@ final class GoogleNavigation: NSObject, ObservableObject {
         destination = place
         status = "Guiding"
         log.add("navigation: guidance started")
+        if simulateDrive, let simulator = session.locationSimulator {
+            simulator.speedMultiplier = Self.simulatedSpeed
+            simulator.simulateLocationsAlongExistingRoute()
+            log.add("navigation: simulating the drive")
+        }
+    }
+
+    /// Draws the running route on a map. Without a session there is no
+    /// route, and the map stays a plain one.
+    func show(on map: GMSMapView) {
+        guard let session else { return }
+        if !map.enableNavigation(with: session) {
+            log.add("navigation: the map did not take the session")
+        }
     }
 
     /// End guidance and clear the dash's navigation page.
@@ -202,6 +223,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         session.navigator?.isGuidanceActive = false
         session.navigator?.clearDestinations()
         session.roadSnappedLocationProvider?.stopUpdatingLocation()
+        session.locationSimulator?.stopSimulation()
         session.isStarted = false
         let wasGuiding = destination != nil
         destination = nil

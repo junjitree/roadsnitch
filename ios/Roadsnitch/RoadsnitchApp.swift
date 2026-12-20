@@ -36,6 +36,7 @@ struct ContentView: View {
     @ObservedObject var log: EventLog
     @State private var importingSound = false
     @State private var googleKey = ""
+    @State private var showingMap = false
 
     var body: some View {
         NavigationStack {
@@ -102,6 +103,7 @@ struct ContentView: View {
                         .disabled(googleKey.isEmpty)
                     } else if let destination = navigation.destination {
                         Text("To \(destination.name)").font(.headline)
+                        Button("Show the map") { showingMap = true }
                         Button("End route", role: .destructive, action: navigation.stop)
                     } else {
                         NavigationLink("Where to?") { PlaceSearchView(navigation: navigation) }
@@ -111,6 +113,7 @@ struct ContentView: View {
                     }
                     if navigation.hasKey {
                         Toggle("Motorcycle routes, where Google has them", isOn: $navigation.motorcycleRoutes)
+                        Toggle("Simulate the drive (testing)", isOn: $navigation.simulateDrive)
                         Stepper(value: $navigation.dailyLimit, in: GoogleNavigation.dailyLimitRange) {
                             Text("Destinations today: \(navigation.usedToday) of \(navigation.dailyLimit)")
                         }
@@ -172,6 +175,9 @@ struct ContentView: View {
                 .font(.footnote).foregroundStyle(.secondary)
             }
             .navigationTitle("RoadSnitch")
+            // The map opens with a route and closes with it.
+            .onChange(of: navigation.destination != nil) { _, guiding in showingMap = guiding }
+            .fullScreenCover(isPresented: $showingMap) { RouteMapScreen(navigation: navigation) }
         }
     }
 }
