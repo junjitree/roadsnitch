@@ -154,26 +154,27 @@
   (`ani.iloader.app`) worked; the first USB cable was charge-only.
 
 - **Playlists built, not yet run (2026-12-20).** The rider's shape: menu, then
-  music, then the playlists, then the music page, with a picked playlist
-  required. Declined on the way: Playlists as its own main-menu item (build 28),
-  and a "Now playing" entry heading the list that reached the music page without
-  picking (build 29). The cost of the requirement: music playing from an album,
-  Liked Songs or a podcast cannot be shown on the music page without replacing
-  it with a playlist, and offline the pick fails (the music page still opens and
-  the music carries on). Unverified on the phone: reading the playlists after
-  re-authorizing, the list on the fake dash, playing one with Spotify running,
-  playing one with Spotify closed (Spotify first resumes what it last played,
-  then the playlist replaces it), and that picking the playlist already playing
-  does not restart it. Unverified at the bike: the page on the TFT. On build 28
-  the re-authorization failed once with the lost token request (-1005, see the
-  authorization entry), so the session never got the playlist scopes and the
-  list stayed empty; `SpotifyController.authorize` now holds a background task
-  until the handoff answers (`authorizeWait`), untested. Not built: Liked Songs
-  (not a playlist in Spotify's API; whether its collection URI plays the same
-  way is untried); albums and podcasts; a choice of which playlists show
-  (declined for now, the rider wants all of them); shuffle is left as Spotify
-  has it. A playlist name longer than the screen's line is cut off, as track
-  titles are.
+  music, then the list ("Now playing" and each playlist), then the music page.
+  Declined on the way: Playlists as its own main-menu item (build 28), and a
+  list without "Now playing" that required a picked playlist (build 30): the
+  rider took that back, because an album, a single song, Liked Songs or a
+  podcast chosen on the phone could then not be shown on the music page without
+  replacing it. Also considered, not built: skipping the list when music plays
+  from something that is not a playlist. Unverified on the phone: reading the
+  playlists after re-authorizing, the list on the fake dash, playing one with
+  Spotify running, playing one with Spotify closed (Spotify first resumes what
+  it last played, then the playlist replaces it), and that picking the playlist
+  already playing does not restart it. Unverified at the bike: the page on the
+  TFT. On build 28 the re-authorization failed once with the lost token request
+  (-1005, see the authorization entry), so the session never got the playlist
+  scopes and the list stayed empty; `SpotifyController.authorize` now holds a
+  background task until the handoff answers (`authorizeWait`), untested. With no
+  playlists read the list holds only "Now playing" and the dash does not say
+  why; the app's Spotify section does. Not built: Liked Songs (not a playlist in
+  Spotify's API; whether its collection URI plays the same way is untried);
+  albums and podcasts; a choice of which playlists show (declined for now, the
+  rider wants all of them); shuffle is left as Spotify has it. A playlist name
+  longer than the screen's line is cut off, as track titles are.
 - **Main menu unverified at the bike.** Built like the official app's
   (`roadsnitch_features::pages`): music and navigation, up/down move, short
   right opens, MENU goes back (and left on "No route"). Each connection starts

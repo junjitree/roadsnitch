@@ -638,8 +638,7 @@ final class SpotifyController: NSObject, ObservableObject {
     private func play(_ playlist: SpotifyWebAPI.Playlist) async throws {
         do {
             let token = try await freshToken()
-            // Already on it: carry on where it is, not from its start. The
-            // dash opens music through this list each time.
+            // Already on it: carry on where it is, not from its start.
             if let player = try await web.player(token: token), player.context == playlist.uri {
                 if !player.playing { try await web.send(.play, token: token) }
                 log.add("Spotify (web): already on this playlist; not restarted")
