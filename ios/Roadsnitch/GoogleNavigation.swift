@@ -206,6 +206,9 @@ final class GoogleNavigation: NSObject, ObservableObject {
         }
     }
 
+    /// Where the phone last was, if iOS has said.
+    var lastLocation: CLLocationCoordinate2D? { location.location?.coordinate }
+
     /// Draws the running route on a map. Without a session there is no
     /// route, and the map stays a plain one.
     func show(on map: GMSMapView) {

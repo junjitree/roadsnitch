@@ -40,6 +40,9 @@ private struct RouteMap: UIViewRepresentable {
     /// Goes up each time the rider asks for the whole route.
     let overviews: Int
 
+    /// Street level, until Google's following camera takes over.
+    private static let openingZoom: Float = 15
+
     final class Coordinator {
         var overviews = 0
     }
@@ -47,7 +50,15 @@ private struct RouteMap: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> GMSMapView {
-        let map = GMSMapView()
+        // A map made with no size and no camera stayed blank until touched
+        // (seen on the phone, 2026-12-20, in overview and in following), so
+        // it starts screen-sized and looking at the rider.
+        let options = GMSMapViewOptions()
+        options.frame = UIScreen.main.bounds
+        if let here = navigation.lastLocation {
+            options.camera = GMSCameraPosition(target: here, zoom: Self.openingZoom)
+        }
+        let map = GMSMapView(options: options)
         // Before any other navigation call on the map, as Google advises.
         navigation.show(on: map)
         map.settings.isNavigationHeaderEnabled = false
