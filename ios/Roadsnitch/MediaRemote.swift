@@ -12,9 +12,6 @@ import Foundation
 enum MediaRemote {
     /// Values of MediaRemote's `MRMediaRemoteCommand`.
     enum Command: UInt32 {
-        /// Only `CallTest` sends these two.
-        case play = 0
-        case pause = 1
         case togglePlayPause = 2
         case nextTrack = 4
         case previousTrack = 5

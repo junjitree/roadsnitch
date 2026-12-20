@@ -57,15 +57,17 @@ final class AppModel: ObservableObject {
             dash.resend()
             return
         }
-        // Test: during a phone call the presses try to answer or end it.
+        // Test: during a phone call two presses try to answer or end it;
+        // the others keep their meaning.
         if callTest.inCall {
-            switch function {
-            case Int32(RS_FUNCTION_VOLUME_MUTE.rawValue): callTest.press(.togglePlayPause)
-            case Int32(RS_FUNCTION_SELECT.rawValue): callTest.press(.play)
-            case Int32(RS_FUNCTION_BACK.rawValue): callTest.press(.pause)
-            default: log.add("call test: press \(function) has no command")
+            if function == Int32(RS_FUNCTION_VOLUME_MUTE.rawValue) {
+                callTest.press(.answer)
+                return
             }
-            return
+            if function == Int32(RS_FUNCTION_BACK.rawValue) {
+                callTest.press(.end)
+                return
+            }
         }
         let (command, pageChanged) = dash.press(function)
         guard let command else {

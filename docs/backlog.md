@@ -186,13 +186,17 @@
   (`SpotifyController.lastTrack`).
 - **Call test in the app (2026-12-20), to remove or turn into a feature.** The
   rider wants to accept or decline calls from the handlebar. iOS has no public
-  way; `CallTest.swift` tries the private one: while `CXCallObserver` reports a
-  call, `AppModel.handle` sends MediaRemote commands in place of the page's
-  presses (long down: toggle, right: play, left: pause) and logs the calls
-  before and 2 s after. Not run yet. While a call is on, the dash's normal
-  presses do nothing: remove the test once it has answered the question. If
-  nothing answers a call, what is left is an "Incoming call" popup with no
-  caller name.
+  way. Tried on build 45 during a ringing Messenger call: MediaRemote's toggle,
+  play and pause, each sent several times and accepted by iOS, left the call
+  ringing and went to Spotify instead (the rider heard the music respond). Not
+  tried with a cellular call. `CallTest.swift` now tries the private
+  TelephonyUtilities framework (`TUCallCenter` `answerCall:` and
+  `disconnectCall:`) while `CXCallObserver` reports a call: long down asks to
+  answer, left to end, and the log records each step. Not run; an app without
+  the Phone app's entitlement is likely refused. Remove the test once it has
+  answered the question. If nothing answers a call, what is left is an "Incoming
+  call" popup with no caller name, and iOS's own Announce Calls for the rider's
+  headset.
 - **Fake dash: refuse menu screens the TFT cannot draw.** The CBR650R kept its
   last screen when sent a menu screen with an icon and two text lines
   (2026-12-20, build 42: acknowledged with receipt status 1, not drawn), and
