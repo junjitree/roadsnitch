@@ -12,6 +12,7 @@ final class AppModel: ObservableObject {
     let sound: PressSound
     let demoRoute = DemoRoute()
     let navigation: GoogleNavigation
+    private lazy var callTest = CallTest(log: log)
 
     /// Experiment: Spotify asks apps to disconnect in the background; riding
     /// with a locked phone needs the opposite. Off restores Spotify's advice.
@@ -28,6 +29,7 @@ final class AppModel: ObservableObject {
         sound = PressSound(log: log)
         navigation = GoogleNavigation(log: log)
         spotify.volume = volume
+        log.add("call test: watching calls, in a call now: \(callTest.inCall)")
         log.add("roadsnitch, Rust library \(String(cString: roadsnitch_version()))")
         spotify.onTrack = { [weak self] app, title, artist, playing in
             self?.dash.show(app: app, title: title, artist: artist, playing: playing)
@@ -53,6 +55,16 @@ final class AppModel: ObservableObject {
             // The rider switched the dash to the app: redraw.
             spotify.publish()
             dash.resend()
+            return
+        }
+        // Test: during a phone call the presses try to answer or end it.
+        if callTest.inCall {
+            switch function {
+            case Int32(RS_FUNCTION_VOLUME_MUTE.rawValue): callTest.press(.togglePlayPause)
+            case Int32(RS_FUNCTION_SELECT.rawValue): callTest.press(.play)
+            case Int32(RS_FUNCTION_BACK.rawValue): callTest.press(.pause)
+            default: log.add("call test: press \(function) has no command")
+            }
             return
         }
         let (command, pageChanged) = dash.press(function)

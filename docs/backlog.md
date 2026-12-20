@@ -184,6 +184,15 @@
   the music page opened empty after a launch while Spotify was not playing, so
   the track last shown is now kept across launches
   (`SpotifyController.lastTrack`).
+- **Call test in the app (2026-12-20), to remove or turn into a feature.** The
+  rider wants to accept or decline calls from the handlebar. iOS has no public
+  way; `CallTest.swift` tries the private one: while `CXCallObserver` reports a
+  call, `AppModel.handle` sends MediaRemote commands in place of the page's
+  presses (long down: toggle, right: play, left: pause) and logs the calls
+  before and 2 s after. Not run yet. While a call is on, the dash's normal
+  presses do nothing: remove the test once it has answered the question. If
+  nothing answers a call, what is left is an "Incoming call" popup with no
+  caller name.
 - **Fake dash: refuse menu screens the TFT cannot draw.** The CBR650R kept its
   last screen when sent a menu screen with an icon and two text lines
   (2026-12-20, build 42: acknowledged with receipt status 1, not drawn), and
