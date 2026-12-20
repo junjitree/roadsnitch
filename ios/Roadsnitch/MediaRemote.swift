@@ -56,18 +56,20 @@ enum MediaRemote {
     /// Experiment: sends a command to the app named by `bundleID` rather
     /// than to the now-playing one. `options` is MediaRemote's undocumented
     /// `MRSendCommandAppOptions`. `done` gets MediaRemote's error code (0 is
-    /// none) and the handlers' statuses. Nil if the functions are missing;
-    /// otherwise MediaRemote's immediate answer.
+    /// none) and the handlers' statuses, on the main queue. Nil if the
+    /// functions are missing; otherwise MediaRemote's immediate answer.
     static func send(
         _ command: Command, to bundleID: String, options: UInt32,
-        done: @escaping @Sendable (UInt32, String) -> Void
+        done: @escaping @MainActor (UInt32, String) -> Void
     ) -> Bool? {
         guard let sendCommandToApp else { return nil }
         let origin = localOrigin?()
         return sendCommandToApp(
-            command.rawValue, nil, origin, bundleID as CFString, options, .global()
+            command.rawValue, nil, origin, bundleID as CFString, options, .main
         ) { error, statuses in
-            done(error, statuses.map { String(describing: $0) } ?? "none")
+            MainActor.assumeIsolated {
+                done(error, statuses.map { String(describing: $0) } ?? "none")
+            }
         } != 0
     }
 

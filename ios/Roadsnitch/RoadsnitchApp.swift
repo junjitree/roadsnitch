@@ -245,9 +245,7 @@ struct SpotifyStartTest: View {
         let returned = Returned()
         DispatchQueue.global().async {
             let sent = MediaRemote.send(.play, to: Self.spotify, options: options) { error, statuses in
-                Task { @MainActor in
-                    log.add("test: \(label) answered: error \(error), statuses \(statuses)")
-                }
+                log.add("test: \(label) answered: error \(error), statuses \(statuses)")
             }
             Task { @MainActor in
                 returned.value = true
