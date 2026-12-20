@@ -164,9 +164,13 @@
   playlists after re-authorizing, the list on the fake dash, playing one with
   Spotify running, playing one with Spotify closed (Spotify first resumes what
   it last played, then the playlist replaces it), and that picking the playlist
-  already playing does not restart it. Unverified at the bike: the page on the
-  TFT, and what sets "Now playing" apart from the playlists (the rider asked for
-  it to be more distinct): its own header, the music page's dark orange
+  already playing does not restart it. Seen on build 32 with Spotify closed: the
+  song started twice, Spotify's own resume and then the playlist sent 2.5 s
+  later; `SpotifyController.carriesOn` now also runs after the start, untested.
+  Picking a different playlist than the one Spotify resumes still plays those
+  seconds of the old one first. Unverified at the bike: the page on the TFT, and
+  what sets "Now playing" apart from the playlists (the rider asked for it to be
+  more distinct): its own header, the music page's dark orange
   (`Color::OrangeDark`) for the header, and `Icon::ACTIVE_MUSIC`, an icon ID
   taken from the official app that this app had not drawn before. On build 28
   the re-authorization failed once with the lost token request (-1005, see the

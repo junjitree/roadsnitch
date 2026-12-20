@@ -635,15 +635,23 @@ final class SpotifyController: NSObject, ObservableObject {
         }
     }
 
+    /// True if Spotify is already on this playlist, which then carries on
+    /// where it is (resumed if paused) and is not started again.
+    private func carriesOn(_ playlist: SpotifyWebAPI.Playlist, token: String) async throws -> Bool {
+        guard let player = try await web.player(token: token) else { return false }
+        guard player.context == playlist.uri else {
+            log.add("Spotify (web): on \(player.context ?? "no playlist"), not the one picked")
+            return false
+        }
+        if !player.playing { try await web.send(.play, token: token) }
+        log.add("Spotify (web): already on this playlist; not restarted")
+        return true
+    }
+
     private func play(_ playlist: SpotifyWebAPI.Playlist) async throws {
         do {
             let token = try await freshToken()
-            // Already on it: carry on where it is, not from its start.
-            if let player = try await web.player(token: token), player.context == playlist.uri {
-                if !player.playing { try await web.send(.play, token: token) }
-                log.add("Spotify (web): already on this playlist; not restarted")
-                return
-            }
+            if try await carriesOn(playlist, token: token) { return }
             try await web.play(context: playlist.uri, on: nil, token: token)
             log.add("Spotify (web): playlist sent")
             return
@@ -661,6 +669,9 @@ final class SpotifyController: NSObject, ObservableObject {
         while !closed, Date().timeIntervalSince(started) < Self.listingWait {
             let token = try await freshToken()
             if let phone = try await listedPhone(token: token) {
+                // What Spotify resumed may be this playlist: sending it
+                // again started the song a second time (2026-12-20).
+                if try await carriesOn(playlist, token: token) { return }
                 try await web.play(context: playlist.uri, on: phone.id, token: token)
                 log.add("Spotify (web): playlist sent to \(phone.name) after \(Int(Date().timeIntervalSince(started))) s")
                 return
