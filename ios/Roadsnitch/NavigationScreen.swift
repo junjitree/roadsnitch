@@ -181,7 +181,7 @@ struct NavigationScreen: View {
                 .padding(.vertical, 8)
                 if phase == .search {
                     if let setting { banner(setting) } else { shortcuts }
-                    if !typing { state }
+                    if !typing, picked == nil, !navigation.status.isEmpty { notice }
                 }
             }
         }
@@ -191,6 +191,8 @@ struct NavigationScreen: View {
             search.key = navigation.searchKey
         }
         // A shortcut is to be set, from here or from the settings: search.
+        // Typing again: what the last route said is old news.
+        .onChange(of: typing) { _, typing in if typing { navigation.clearStatus() } }
         .onChange(of: setting) { _, setting in
             guard setting != nil else { return }
             selected = nil
@@ -261,9 +263,14 @@ struct NavigationScreen: View {
                     }
                 }
             }
+            // The bike: green while it is connected, red while not.
+            Image(systemName: "motorcycle.fill")
+                .font(.title3)
+                .foregroundStyle(dash.ready ? Theme.green : Theme.red)
+                .accessibilityLabel(dash.ready ? "Bike connected" : "Bike not connected")
         }
         .foregroundStyle(.primary)
-        .padding(.trailing, 4)
+        .padding(.trailing, 16)
         .background(Theme.surface, in: Capsule())
         .shadow(radius: 4)
     }
@@ -316,25 +323,19 @@ struct NavigationScreen: View {
         .padding(.bottom, 8)
     }
 
-    /// At a glance: the bike, and what navigation last said.
-    private var state: some View {
-        HStack(spacing: 8) {
-            chip(dash.ready ? "Bike connected" : "Bike not connected", dash.ready ? Theme.green : Theme.red)
-            if !navigation.status.isEmpty { chip(navigation.status, Theme.yellow) }
-        }
-        .padding(.horizontal, Self.edge)
-        .padding(.bottom, 8)
-    }
-
-    private func chip(_ text: String, _ color: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 10, height: 10)
-            Text(text).font(.subheadline).lineLimit(1)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Theme.surface, in: Capsule())
-        .shadow(radius: 2)
+    /// A wait or a problem with the route just asked for, under the
+    /// shortcuts; nothing while all is well.
+    private var notice: some View {
+        Text(navigation.status)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(navigation.finding ? Theme.text : Theme.red)
+            .lineLimit(2)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+            .shadow(radius: 2)
+            .padding(.horizontal, Self.edge)
+            .padding(.bottom, 8)
     }
 
     // MARK: The bottom
@@ -359,7 +360,8 @@ struct NavigationScreen: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(picked.place.name).font(.title2.weight(.bold)).lineLimit(1)
                     Text(picked.detail).font(.body).foregroundStyle(.secondary).lineLimit(1)
-                    Text(navigation.status).font(.subheadline).foregroundStyle(Theme.yellow).lineLimit(1)
+                    Text(navigation.status).font(.subheadline)
+                        .foregroundStyle(navigation.finding ? Theme.text : Theme.red).lineLimit(1)
                     Spacer(minLength: 0)
                     HStack(spacing: Self.gap) {
                         // Back to the other results.

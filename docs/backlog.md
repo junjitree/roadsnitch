@@ -45,24 +45,26 @@
 - **The map is the app's main page now, unseen (2026-12-20).**
   `NavigationScreen` is the root view; the old settings list became
   `SettingsScreen` (a sheet behind a gear button, with a Developer section for
-  the simulated drive, the demo route and the log). Over the map: a chip saying
-  whether the bike is connected (`DashLink.ready`), a music bar with one
-  play/pause button while nothing else needs the bottom of the screen, shrinking
-  to a round button while guiding, and Home and Work
-  (`GoogleNavigation.Shortcut`, kept in UserDefaults under `nav-shortcuts`):
-  tapping a set one routes straight to the preview, an unset one starts a search
-  whose picked place is saved, and the settings can set, change or clear them.
-  Without a Google key in use the page shows a plain screen pointing at the
-  settings, since Google's map cannot be made before its key is given. The
-  track's cover is shown on the music bar and behind the round play/pause button
-  (`SpotifyController.art`), fetched from the Spotify app (`imageAPI`, written
-  from memory of the SDK and unseen working) or from the Web API's album images.
-  While guiding, the map view now ends just behind the route card's top edge:
-  twice the rider's arrow sat hidden behind the card although
-  `GMSMapView.padding` named the card's height, so padding alone does not move
-  Google's following camera enough; whether this cures it is unseen. Open
-  points: there is no Spotify-connected indicator (the controller has no single
-  trustworthy flag for it); the settings screen keeps standard-size rows;
+  the simulated drive, the demo route and the log). Over the map: a motorcycle
+  symbol in the search bar, green while the bike is connected and red while not
+  (`DashLink.ready`; the rider chose it over text chips, and asked that
+  navigation say nothing while all is well, so `GoogleNavigation.status` now
+  holds only waits and problems), a music bar with one play/pause button while
+  nothing else needs the bottom of the screen, shrinking to a round button while
+  guiding, and Home and Work (`GoogleNavigation.Shortcut`, kept in UserDefaults
+  under `nav-shortcuts`): tapping a set one routes straight to the preview, an
+  unset one starts a search whose picked place is saved, and the settings can
+  set, change or clear them. Without a Google key in use the page shows a plain
+  screen pointing at the settings, since Google's map cannot be made before its
+  key is given. The track's cover is shown on the music bar and behind the round
+  play/pause button (`SpotifyController.art`), fetched from the Spotify app
+  (`imageAPI`, written from memory of the SDK and unseen working) or from the
+  Web API's album images. While guiding, the map view now ends just behind the
+  route card's top edge: twice the rider's arrow sat hidden behind the card
+  although `GMSMapView.padding` named the card's height, so padding alone does
+  not move Google's following camera enough; whether this cures it is unseen.
+  Open points: there is no Spotify-connected indicator (the controller has no
+  single trustworthy flag for it); the settings screen keeps standard-size rows;
   location now runs whenever the app is in front with a key (stopped on
   backgrounding when no route runs).
 - **Design rule from the rider (2026-12-20): the phone screens are used on the

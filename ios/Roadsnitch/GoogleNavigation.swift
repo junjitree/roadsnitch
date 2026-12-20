@@ -43,6 +43,8 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// The key given to the SDK in this run; the SDK takes one per launch.
     private var providedKey: String?
     @Published private(set) var status = ""
+    /// A route is being looked for: `status` says so, and is no problem.
+    @Published private(set) var finding = false
     /// The place routed to, if any: previewed first, then guided to.
     @Published private(set) var destination: Place?
     /// Guidance is running, as opposed to a route only being previewed.
@@ -229,6 +231,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         session.isStarted = true
         count()
         status = "Finding a route…"
+        finding = true
         log.add("navigation: routing (\(motorcycleRoutes ? "two-wheeler" : "driving")), destination \(usedToday) today")
         // Google needs the rider's position to route from. Its provider
         // was only started with guidance, and a route asked for soon after
@@ -254,6 +257,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
                 self.log.add("navigation: no route: \(error)")
                 guard code == Self.locationUnavailable, retries > 0 else {
                     self.status = "No route: \(error)"
+                    self.finding = false
                     return
                 }
                 self.status = "Waiting for your position…"
@@ -267,7 +271,9 @@ final class GoogleNavigation: NSObject, ObservableObject {
     private func preview(_ place: Place) {
         destination = place
         guiding = false
-        status = "Route ready"
+        // The screen shows the route; only waits and problems are said.
+        status = ""
+        finding = false
         log.add("navigation: route ready")
         guard let navigator = session?.navigator else { return }
         let time = navigator.timeToNextDestination
@@ -290,7 +296,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
             provider.allowsBackgroundLocationUpdates = true
             provider.startUpdatingLocation()
         }
-        status = "Guiding"
+        status = ""
         log.add("navigation: guidance started")
         if simulateDrive, let simulator = session.locationSimulator {
             simulator.speedMultiplier = Self.simulatedSpeed
@@ -328,9 +334,10 @@ final class GoogleNavigation: NSObject, ObservableObject {
         let hadRoute = destination != nil
         destination = nil
         guiding = false
+        finding = false
         remaining = nil
         if hadRoute {
-            status = "Route ended"
+            status = ""
             log.add("navigation: route ended")
             onEnd?()
         }
@@ -352,6 +359,12 @@ final class GoogleNavigation: NSObject, ObservableObject {
         usedToday = todaysCount() + 1
         UserDefaults.standard.set(Self.today(), forKey: "nav-count-day")
         UserDefaults.standard.set(usedToday, forKey: "nav-count")
+    }
+
+    /// The rider has moved on from whatever `status` last said.
+    func clearStatus() {
+        guard !finding else { return }
+        status = ""
     }
 
     /// Saves a place under a shortcut, or clears it with nil.
