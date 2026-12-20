@@ -260,13 +260,22 @@
   back; build 21 pauses again after the handoff's answer. Unverified: that the
   press from a locked phone then reaches Spotify, and how much audio leaks. The
   log also says, after each command through iOS, whether another app's audio
-  plays. Same for a Spotify the rider swipes away: with the phone locked, no
-  MediaRemote command restarted it (2026-12-20, test buttons in build 14: play;
-  pause then play; toggle twice, whose second toggle started Apple Music,
-  twice). Accepted rather than fixed: a rider does not swipe Spotify away on the
-  bike. Builds 9-13 tried to handle it (play or pause from the app's own state,
-  stale read-backs ignored, a read before the press, a Web API replay) and build
-  15 removed all of it: none restarted Spotify, and each added its own failure.
+  plays. Every test that day swiped Spotify away, which sets iOS's force-quit
+  flag against background relaunches; untested whether a Spotify that iOS itself
+  ended (close it by flipping a permission in Settings, not by swiping) starts
+  from a locked press, and whether a pause of an hour still resumes. Other
+  untried routes: a Web API play to the phone's remembered device ID while
+  unlisted; `LSApplicationWorkspace`'s open by bundle ID; a Shortcuts automation
+  the app triggers indirectly (a message or email sent by a server, or Driving
+  Focus). Declined: deleting the Apple Music app so the play has nowhere else to
+  go; the rider wants Apple Music support later. Same for a Spotify the rider
+  swipes away: with the phone locked, no MediaRemote command restarted it
+  (2026-12-20, test buttons in build 14: play; pause then play; toggle twice,
+  whose second toggle started Apple Music, twice). Accepted rather than fixed: a
+  rider does not swipe Spotify away on the bike. Builds 9-13 tried to handle it
+  (play or pause from the app's own state, stale read-backs ignored, a read
+  before the press, a Web API replay) and build 15 removed all of it: none
+  restarted Spotify, and each added its own failure.
 - **Delete the private `roadsnitch-archive` repo.** The project's history before
   open-sourcing (2026-12-20) lives there, private. The rider asked to delete it
   once the public repo was fine, then to leave it for later; deleting needs
