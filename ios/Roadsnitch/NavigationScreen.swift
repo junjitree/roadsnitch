@@ -44,6 +44,8 @@ struct NavigationScreen: View {
     /// The route card's height above the bottom safe area, which the map
     /// keeps its own marks and the route clear of.
     private static let routeCard: CGFloat = 92
+    /// The picked place's card, likewise.
+    private static let placeCard: CGFloat = 150
 
     private var phase: Phase {
         navigation.destination == nil ? .search : navigation.guiding ? .guiding : .preview
@@ -63,7 +65,8 @@ struct NavigationScreen: View {
 
     var body: some View {
         GeometryReader { screen in
-            let list = phase != .search || pinned.isEmpty || typing ? 0 : screen.size.height * Self.cardShare
+            let shown = phase == .search && !pinned.isEmpty && !typing
+            let list = !shown ? 0 : picked == nil ? screen.size.height * Self.cardShare : Self.placeCard
             let card = phase == .search ? list : Self.routeCard
             ZStack(alignment: .bottom) {
                 NavigationMap(
@@ -126,7 +129,11 @@ struct NavigationScreen: View {
             frame(results.map(\.place.coordinate))
         }
         .onChange(of: selected) { _, _ in
-            guard let picked else { return }
+            guard let picked else {
+                // The pick was closed: back to all the results.
+                frame(pinned.map(\.place.coordinate))
+                return
+            }
             typing = false
             // Its neighbourhood, not the whole way from the rider: the
             // route's preview shows that.
@@ -219,28 +226,44 @@ struct NavigationScreen: View {
                     .ignoresSafeArea(edges: .bottom))
     }
 
-    /// Searching: the results, with the way to route to the picked one.
+    /// Searching: the picked place with the way to route to it, or the
+    /// results to pick from.
     private var results: some View {
         card {
-            VStack(spacing: 0) {
-                if let picked {
-                    Button {
-                        navigation.start(to: picked.place)
-                    } label: {
-                        Label("Route to \(picked.place.name)", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
+            if let picked {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .top) {
+                        Text(picked.place.name).font(.title3.weight(.bold)).lineLimit(1)
+                        Spacer()
+                        // Back to the other results.
+                        Button {
+                            selected = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
+                        }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(Theme.background)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
-                    if !navigation.status.isEmpty {
-                        Text(navigation.status).font(.footnote).foregroundStyle(.secondary)
+                    Text(picked.detail.isEmpty ? navigation.status : picked.detail)
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 12) {
+                        Button {
+                            navigation.start(to: picked.place)
+                        } label: {
+                            Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                                .font(.headline)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 12)
+                                .background(Theme.blue, in: Capsule())
+                        }
+                        .foregroundStyle(Theme.background)
+                        if !picked.detail.isEmpty, !navigation.status.isEmpty {
+                            Text(navigation.status).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                        }
                     }
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+            } else {
                 ScrollView { rows(pinned) }
             }
         }
