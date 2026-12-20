@@ -204,29 +204,25 @@ impl Pages {
         let count = self.playlists.len();
         let place = format!("{} of {count}", self.entry);
         // "Now playing" is not one of the playlists and does not look like
-        // one: its own header, a darker screen and the playing icon.
-        let (header, header_bg, body_bg, icon, line1, line2) = match self.entry.checked_sub(1) {
+        // one: its own header and the playing icon.
+        let (header, icon, line1, line2) = match self.entry.checked_sub(1) {
             Some(playlist) => (
                 "Playlists",
-                base,
-                light,
                 Icon::MUSIC,
                 self.playlists[playlist].as_str(),
                 place.as_str(),
             ),
             None => (
                 "Now playing",
-                Color::OrangeDark,
-                base,
                 Icon::ACTIVE_MUSIC,
                 track.title.as_str(),
                 track.artist.as_str(),
             ),
         };
         MenuScreen {
-            header_bg,
+            header_bg: base,
             header: white(header),
-            body_bg,
+            body_bg: light,
             up: (self.entry > 0)
                 .then(|| arrow(Icon::MENU_ARROW_UP))
                 .flatten(),
@@ -461,13 +457,13 @@ mod tests {
     #[test]
     fn playlists_screen_bytes() {
         let mut pages = on_playlists(&["Road", "Rain"]);
-        // Header orange-dark, "Now playing" in white, menu body, body
-        // orange; no up arrow (first entry), black down, left and right
+        // Header orange, "Now playing" in white, menu body, body
+        // orange-light; no up arrow (first entry), black down, left and right
         // arrows, white playing icon, the track's title and artist in white.
-        let mut expected = alloc::vec![0x01, 0x07, 0x0f, 11];
+        let mut expected = alloc::vec![0x01, 0x07, 0x0e, 11];
         expected.extend_from_slice(b"Now playing");
         expected.extend_from_slice(&[
-            0x00, 0x01, 0x0e, 0x00, 0x04, 0x01, 0x01, 0x01, 0x02, 0x01, 94, 0x00, 1, b't', 0x00, 1,
+            0x00, 0x01, 0x0d, 0x00, 0x04, 0x01, 0x01, 0x01, 0x02, 0x01, 94, 0x00, 1, b't', 0x00, 1,
             b'a', 0x00,
         ]);
         assert_eq!(pages.screen(&track(), None, 7), expected);
