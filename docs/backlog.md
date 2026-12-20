@@ -31,26 +31,19 @@
   alternatives, switching the dash to navigation when a route starts, and Google
   attribution on the dash (only the phone's settings name Google). The demo
   route and Google guidance can run at once and both draw on the dash.
-- **Play/pause through iOS from the app's state: unverified on the phone.**
-  Build 12, after the rider's tests of builds 9-11 (2026-12-20): explicit play
-  or pause from the app's state; the state set at once on each press
-  (`SpotifyController.expect`) with contradicting read-backs ignored for
-  `expectHold`; a state older than `stateFresh` (polling stops while the phone
-  is locked) read from Spotify's servers before the press goes out, about 0.2 s;
-  and a play through iOS followed by a Web API play when Spotify then shows up
-  paused (`replayOverWeb`; a cold-starting Spotify lost a play in build 11).
-  Check: Spotify swiped away while playing starts in one press from a locked
-  phone; quick presses alternate; the dash follows each press at once. Build 13
-  adds "Starting Spotify..." on the dash while a press starts Spotify, with
-  music presses ignored meanwhile; check the dash renders the text and that a
-  suspended (not closed) Spotify, which also has no player on the servers, shows
-  it only briefly.
+- **"Starting Spotify..." unverified on the dash.** Build 15: when a press finds
+  Spotify not running on its servers, in the background, the music page says so
+  and play/pause and next are ignored until Spotify is listed or
+  `startingWindow` passes. Check that the dash renders it, and that a Spotify
+  only suspended after a pause (also no player on the servers) shows it only
+  briefly.
 - **Background play may not start Spotify while guidance runs.** 2026-12-20,
   phone locked, Google guidance on, Spotify not running: two presses sent "play"
   through iOS (`MediaRemote`) and Spotify never showed up on its servers; with
   the app on screen the Connect handoff started it at once. Guess, unverified:
   the Navigation SDK's voice-guidance audio makes RoadSnitch the app iOS sends
-  play to. Retest on build 9 or later: same setup, guidance on versus off.
+  play to. Or it was the swipe case below: whether Spotify had been swiped away
+  before is not known. Retest without swiping: guidance on versus off.
 - **Navigation fallbacks if Google cuts the key.** Google's terms forbid the
   dash use (see "Google's terms" in `docs/plan/07-iphone-app.md`). Fallbacks,
   not researched to the end: Apple MapKit directions with our own guidance (the
@@ -242,7 +235,14 @@
   closed, iOS has no now-playing app, and MediaRemote's play goes to Apple
   Music. On screen the app avoids this (`openAndPlay`); in the background iOS
   lets no app open another, so there is no fix known. Rider's workaround: start
-  Spotify before setting off.
+  Spotify before setting off. Same for a Spotify the rider swipes away: with the
+  phone locked, no MediaRemote command restarted it (2026-12-20, test buttons in
+  build 14: play; pause then play; toggle twice, whose second toggle started
+  Apple Music, twice). Accepted rather than fixed: a rider does not swipe
+  Spotify away on the bike. Builds 9-13 tried to handle it (play or pause from
+  the app's own state, stale read-backs ignored, a read before the press, a Web
+  API replay) and build 15 removed all of it: none restarted Spotify, and each
+  added its own failure.
 - **Delete the private `roadsnitch-archive` repo.** The project's history before
   open-sourcing (2026-12-20) lives there, private. The rider asked to delete it
   once the public repo was fine, then to leave it for later; deleting needs

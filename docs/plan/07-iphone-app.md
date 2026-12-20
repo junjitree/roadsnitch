@@ -52,23 +52,12 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
   press), against about 125 ms to send over the Web API plus Spotify's relay to
   the phone; it also resumes after a pause without the Web API's "not running"
   and the switch to Spotify it caused. Now-playing is read back from the Web API
-  1 and 3 s after (`runningReadDelays`). Play/pause through iOS goes out as play
-  or pause from the app's state, not iOS's toggle: iOS keeps "playing" for a
-  Spotify swiped away while it played, so its toggle paused nothing and only a
-  second press played (phone locked, 2026-12-20). The app's state follows each
-  play or pause sent at once (`SpotifyController.expect`), and read-backs that
-  contradict it within `expectHold` are ignored: they lag the music by up to
-  about 3 s, and choosing from them made quick presses repeat the last command
-  (build 9). With the phone locked, polling stops, so a state older than
-  `stateFresh` is read from Spotify's servers before the press goes out. A play
-  through iOS to a Spotify still starting can be lost (build 11): when Spotify
-  then shows up paused, play is sent again over the Web API (`replayOverWeb`).
-  While a press starts a Spotify that was not running, the dash's music page
-  says "Starting Spotify..." and play/pause and next presses are ignored without
-  the click (volume still works), until Spotify shows up on its servers or
-  `startingWindow` passes ("Spotify didn't start", until the next press). Two
-  routes start a Spotify that is not running, for a press that the Web API finds
-  so (`SpotifyController.webCommand`):
+  1 and 3 s after (`runningReadDelays`). While a press starts a Spotify that was
+  not running, the dash's music page says "Starting Spotify..." and play/pause
+  and next presses are ignored without the click (volume still works), until
+  Spotify shows up on its servers or `startingWindow` passes ("Spotify didn't
+  start", until the next press). Two routes start a Spotify that is not running,
+  for a press that the Web API finds so (`SpotifyController.webCommand`):
   - App on screen (`openAndPlay`): the Connect handoff, Spotify app only
     (`.clientOnly`), which opens Spotify and returns to the app, plus a Web API
     play on the phone once Spotify's servers list it. Verified 2026-12-19 with
@@ -86,10 +75,11 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
     it, does nothing. With no network (any failure to reach Spotify's servers,
     token renewal included), play/pause is sent as iOS's toggle, since Spotify
     may be playing; unverified on the phone. Verified from the app on screen
-    (Spotify suspended, and closed); not verified from the background with the
-    phone locked. Caveat: iOS sends it to the app that played last; when iOS has
-    lost track of Spotify (both apps closed), play starts Apple Music. iOS does
-    not tell the app which app that is
+    (Spotify suspended, and closed), and for the first play after the app
+    started (2026-12-20). With the phone locked, a Spotify the rider swiped away
+    is restarted by no command (see the backlog). Caveat: iOS sends it to the
+    app that played last; when iOS has lost track of Spotify (both apps closed),
+    play starts Apple Music. iOS does not tell the app which app that is
     (`MRMediaRemoteGetNowPlayingApplicationDisplayID` answered "none" right
     after Spotify paused), so this cannot be checked first.
 

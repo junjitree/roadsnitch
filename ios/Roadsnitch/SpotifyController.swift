@@ -46,22 +46,12 @@ final class SpotifyController: NSObject, ObservableObject {
     static let startingWindow: TimeInterval = 6
     /// Spotify seen running within this long sends commands through iOS:
     /// iOS still has it as the app that played last. Long enough for a stop
-    /// at lights or for fuel; iOS kept Spotify after a minute's pause and
-    /// after Spotify was swiped away, and lost it only with both apps closed.
+    /// at lights or for fuel; iOS kept Spotify after a minute's pause. It
+    /// does not keep a Spotify swiped away (tests 2026-12-20, see the plan).
     static let runningWindow: TimeInterval = 10 * 60
     /// After a command through iOS to a running Spotify, when to read the
     /// player back, each wait after the one before.
     static let runningReadDelays: [TimeInterval] = [1, 2]
-    /// After a play or pause is sent, how long the Web API's read-backs
-    /// that contradict it are taken as older than the command: in the
-    /// 2026-12-20 log, some read-backs 1 s after a command still showed the
-    /// state before it, and every one after 3 s the new one. Shorter than
-    /// `runningReadDelays` in total, so the last read-back always counts.
-    static let expectHold: TimeInterval = 2
-    /// The app's state older than this was not kept up by polling, which
-    /// stops while iOS suspends the app (phone locked): a play/pause press
-    /// reads Spotify's servers first. One missed poll is allowed.
-    static let stateFresh: TimeInterval = 2 * pollInterval
     /// The SDK promises no callback for a connect attempt or a renewal;
     /// after this long without one, later attempts are allowed again.
     static let answerTimeout: Double = 15
@@ -151,11 +141,6 @@ final class SpotifyController: NSObject, ObservableObject {
     /// When Spotify was last seen with a player, by its servers or App
     /// Remote.
     private var lastSeenRunning: Date?
-    /// Playing or not as the last play or pause sent implies, until Spotify's
-    /// servers agree or `expectHold` passes.
-    private var expected: (playing: Bool, until: Date)?
-    /// When the app's playing state was last read or set by a command.
-    private var stateSeen: Date?
     /// `openAndPlay` is waiting for Spotify to start.
     private var opening = false
 
@@ -164,7 +149,6 @@ final class SpotifyController: NSObject, ObservableObject {
     private let pathMonitor = NWPathMonitor()
 
     init(log: EventLog) {
-        assert(Self.expectHold < Self.runningReadDelays.reduce(0, +), "the last read-back must count")
         self.log = log
         super.init()
         pathMonitor.pathUpdateHandler = { [weak self] path in
@@ -308,51 +292,25 @@ final class SpotifyController: NSObject, ObservableObject {
         Task { await readPlayer() }
     }
 
-    /// Reads the player from the Web API into the published state. Returns
-    /// whether that player plays, as read, or nil if Spotify reported none
-    /// or the read failed. No player means Spotify is not running, so it
+    /// Reads the player from the Web API into the published state; true if
+    /// Spotify reported one. No player means Spotify is not running, so it
     /// shows as paused, keeping the last track; a Spotify that iOS just
     /// started can play for a while before it reports to its servers.
     @discardableResult
-    private func readPlayer() async -> Bool? {
+    private func readPlayer() async -> Bool {
         do {
             let token = try await freshToken()
             guard let player = try await web.player(token: token) else {
-                stateSeen = Date()
-                show(title: title, artist: artist, playing: accepts(false) ? false : !paused, via: "web, no player")
-                return nil
+                show(title: title, artist: artist, playing: false, via: "web, no player")
+                return false
             }
-            stateSeen = Date()
-            show(
-                title: player.title, artist: player.artist,
-                playing: accepts(player.playing) ? player.playing : !paused, via: "web")
+            show(title: player.title, artist: player.artist, playing: player.playing, via: "web")
             lastSeenRunning = Date()
-            return player.playing
+            return true
         } catch {
             log.add("Spotify (web): reading the player failed: \(error.localizedDescription)")
-            return nil
-        }
-    }
-
-    /// Show the state a play or pause just sent implies, at once: the
-    /// Web API's read-back lags the music, and a quick second press must
-    /// go by the first.
-    private func expect(playing: Bool) {
-        expected = (playing, Date().addingTimeInterval(Self.expectHold))
-        stateSeen = Date()
-        show(title: title, artist: artist, playing: playing, via: "sent")
-    }
-
-    /// Whether a read-back of playing or not from the Web API is used: not
-    /// while it contradicts a command sent within `expectHold`.
-    private func accepts(_ playing: Bool) -> Bool {
-        guard let expected else { return true }
-        if playing != expected.playing, Date() < expected.until {
-            log.add("Spotify (web): read \(playing ? "playing" : "paused"), older than the last command; ignored")
             return false
         }
-        self.expected = nil
-        return true
     }
 
     // MARK: Playback
@@ -375,18 +333,8 @@ final class SpotifyController: NSObject, ObservableObject {
             // time iOS takes to fail the request.
             Task { await viaSystem(command, .offline("iOS reports no network")) }
         } else if let seen = lastSeenRunning, Date().timeIntervalSince(seen) < Self.runningWindow {
-            // Local, no round trips to Spotify's servers, unless the app's
-            // state is too old to choose play or pause from: Spotify may
-            // have been swiped away while the app was suspended.
-            let stale = stateSeen.map { Date().timeIntervalSince($0) > Self.stateFresh } ?? true
-            Task {
-                var route = SystemRoute.running
-                if command == .togglePlayPause, stale {
-                    log.add("Spotify: state from \(stateSeen.map { "\(Int(Date().timeIntervalSince($0))) s ago" } ?? "never"); reading it first")
-                    if await readPlayer() == nil { route = .notRunning }
-                }
-                await viaSystem(command, route)
-            }
+            // Local, no round trips to Spotify's servers.
+            Task { await viaSystem(command, .running) }
             retryRemote()
         } else if webAllowed {
             Task { await webCommand(command) }
@@ -463,11 +411,9 @@ final class SpotifyController: NSObject, ObservableObject {
                 let play = paused
                 do {
                     try await web.send(play ? .play : .pause, token: token)
-                    expect(playing: play)
                 } catch SpotifyWebAPI.Failure.http(403, _) {
                     log.add("Spotify (web): known state was stale; sending the other command")
                     try await web.send(play ? .pause : .play, token: token)
-                    expect(playing: !play)
                 }
             case .next: try await web.send(.next, token: token)
             case .previous: try await web.send(.previous, token: token)
@@ -580,16 +526,9 @@ final class SpotifyController: NSObject, ObservableObject {
             // tell this app whether anything plays (it answered "not
             // playing" while Spotify played), so the app cannot choose.
             action = .play
-        case (.togglePlayPause, .running):
-            // From the app's state, not iOS's toggle: iOS keeps "playing"
-            // for a Spotify swiped away while it played, so its toggle
-            // paused nothing and the second press played (2026-12-20). The
-            // app's state follows each command at once (`expect`), so quick
-            // presses alternate.
-            action = paused ? .play : .pause
-        case (.togglePlayPause, .offline):
-            // No servers to have read Spotify's state from; iOS's toggle
-            // goes by iOS's own.
+        case (.togglePlayPause, .running), (.togglePlayPause, .offline):
+            // Spotify may be playing; iOS's toggle goes by iOS's own state,
+            // which follows each command at once.
             action = .togglePlayPause
         case (.next, _): action = .nextTrack
         case (.previous, _): action = .previousTrack
@@ -603,11 +542,7 @@ final class SpotifyController: NSObject, ObservableObject {
         if case .notRunning = route, action == .play {
             starting = true
             note = ("Starting Spotify...", "")
-        }
-        switch action {
-        case .play: expect(playing: true)
-        case .pause: expect(playing: false)
-        default: break
+            publish()
         }
         status = "Sent through iOS"
         switch route {
@@ -618,13 +553,9 @@ final class SpotifyController: NSObject, ObservableObject {
             // Spotify tells its servers of the change shortly after acting
             // on it; read soon for the dash, then again in case that was
             // before the update.
-            var replayed = false
             for delay in Self.runningReadDelays {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                if await readPlayer() == false, action == .play, !replayed {
-                    replayed = true
-                    await replayOverWeb()
-                }
+                await readPlayer()
             }
             return
         case .notRunning:
@@ -633,17 +564,10 @@ final class SpotifyController: NSObject, ObservableObject {
         // A closed Spotify takes longer to start than a suspended one to
         // wake: read the player until it shows up.
         let sentAt = Date()
-        var replayed = false
         var listed = false
         repeat {
             try? await Task.sleep(nanoseconds: UInt64(Self.wakeDelay * 1_000_000_000))
-            switch await readPlayer() {
-            case nil: continue
-            case false? where !replayed:
-                replayed = true
-                await replayOverWeb()
-            default: listed = true
-            }
+            listed = await readPlayer()
         } while !listed && Date().timeIntervalSince(sentAt) < Self.startingWindow
         guard starting else { return }
         starting = false
@@ -653,26 +577,9 @@ final class SpotifyController: NSObject, ObservableObject {
         } else {
             note = ("Spotify didn't start", "Press play to try again")
             log.add("Spotify: not listed \(Int(Self.startingWindow)) s after play; giving up")
-            expected = nil
             paused = true
         }
         publish()
-    }
-
-    /// A play sent through iOS to a Spotify starting up can be lost: on
-    /// 2026-12-20 Spotify was listed paused 0.8 s after one and played only
-    /// on the next press. Once Spotify is listed, play over the Web API;
-    /// play is idempotent, so a read-back that was only stale costs one
-    /// request.
-    private func replayOverWeb() async {
-        do {
-            try await web.send(.play, token: try await freshToken())
-            log.add("Spotify (web): listed paused after a play through iOS; sent play")
-        } catch SpotifyWebAPI.Failure.http(403, _) {
-            // "Restriction violated": already playing.
-        } catch {
-            log.add("Spotify (web): play after a lost play failed: \(error.localizedDescription)")
-        }
     }
 
     /// App Remote's completion callback for commands.
@@ -805,9 +712,6 @@ extension SpotifyController: SPTAppRemotePlayerStateDelegate {
     nonisolated func playerStateDidChange(_ playerState: SPTAppRemotePlayerState) {
         MainActor.assumeIsolated {
             lastSeenRunning = Date()
-            // Spotify itself: newer than any expectation.
-            expected = nil
-            stateSeen = Date()
             show(title: playerState.track.name, artist: playerState.track.artist.name,
                  playing: !playerState.isPaused, via: "app")
         }
