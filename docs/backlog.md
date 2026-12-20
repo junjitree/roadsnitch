@@ -182,14 +182,18 @@
   list stayed empty; `SpotifyController.authorize` now holds a background task
   until the handoff answers (`authorizeWait`), untested. With no playlists read
   the list holds only "Now playing" and the dash does not say why; the app's
-  Spotify section does. The music page shows the picked playlist's name until
-  its first track is read (the song before showed there briefly); if the pick
-  fails, the name stays until the next read. Untested. Not built: Liked Songs
-  (not a playlist in Spotify's API; whether its collection URI plays the same
-  way is untried); albums and podcasts; a choice of which playlists show
-  (declined for now, the rider wants all of them); shuffle is left as Spotify
-  has it. A playlist name longer than the screen's line is cut off, as track
-  titles are.
+  Spotify section does. The music page is headed by the playlist the track plays
+  from when it is one of the rider's (`SpotifyController.publish`, from the
+  player's context URI), else by "Spotify". After a pick it shows that header
+  over empty lines until Spotify reports a track from the picked playlist;
+  reports of the music before are dropped meanwhile (`awaited`), since on build
+  36 a read still under way for an earlier press put the old song back for a
+  second. Untested, including `contextURI` over the direct link. Not built:
+  Liked Songs (not a playlist in Spotify's API; whether its collection URI plays
+  the same way is untried); albums and podcasts; a choice of which playlists
+  show (declined for now, the rider wants all of them); shuffle is left as
+  Spotify has it. A playlist name longer than the screen's line is cut off, as
+  track titles are.
 - **Main menu unverified at the bike.** Built like the official app's
   (`roadsnitch_features::pages`): music and navigation, up/down move, short
   right opens, MENU goes back (and left on "No route"). Each connection starts

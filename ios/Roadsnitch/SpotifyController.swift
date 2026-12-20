@@ -90,6 +90,11 @@ final class SpotifyController: NSObject, ObservableObject {
     @Published private(set) var title = ""
     @Published private(set) var artist = ""
     @Published private(set) var paused = true
+    /// The URI of the playlist or album the track plays from, if known.
+    private var context: String?
+    /// A playlist just picked, by URI, until Spotify reports playing from
+    /// it: what it reports meanwhile is the music before, and is not shown.
+    private var awaited: String?
     /// A press is starting a Spotify that was not running; until it shows
     /// up on Spotify's servers, the dash says so and its presses wait.
     @Published private(set) var starting = false
@@ -354,11 +359,12 @@ final class SpotifyController: NSObject, ObservableObject {
         do {
             let token = try await freshToken()
             guard let player = try await web.player(token: token) else {
-                show(title: title, artist: artist, playing: false, via: "web, no player")
+                show(title: title, artist: artist, playing: false, context: context, via: "web, no player")
                 return false
             }
             seen()
-            show(title: player.title, artist: player.artist, playing: player.playing, via: "web")
+            show(title: player.title, artist: player.artist, playing: player.playing,
+                 context: player.context, via: "web")
             lastSeenRunning = Date()
             return true
         } catch {
@@ -626,9 +632,14 @@ final class SpotifyController: NSObject, ObservableObject {
         }
         log.add("press: playlist \(index + 1) of \(playlists.count)")
         let playlist = playlists[index]
-        // The playlist's name until its track is read: the music page
-        // showed the song before for that long (2026-12-20).
-        show(title: playlist.name, artist: "", playing: !paused, via: "picked")
+        // The playlist's name over empty lines until Spotify reports a
+        // track from it: the music page showed the song before meanwhile,
+        // also from reads still under way for earlier presses (2026-12-20).
+        awaited = playlist.uri
+        context = playlist.uri
+        title = ""
+        artist = ""
+        publish()
         Task {
             do {
                 try await play(playlist)
@@ -637,6 +648,12 @@ final class SpotifyController: NSObject, ObservableObject {
                 await readBack()
             } catch {
                 status = "Playlist failed: \(error)"
+            }
+            // Never reported: show whatever Spotify does play.
+            if awaited == playlist.uri {
+                log.add("Spotify: the picked playlist was not reported playing")
+                awaited = nil
+                await readPlayer()
             }
         }
     }
@@ -854,18 +871,26 @@ final class SpotifyController: NSObject, ObservableObject {
     /// Send what the dash should show: the note if there is one, else the
     /// track.
     func publish() {
+        // Headed by the playlist it plays from, if it is one of the rider's.
+        let header = playlists.first { $0.uri == context }?.name ?? "Spotify"
         if let note {
-            onTrack?("Spotify", note.title, note.detail, !paused)
+            onTrack?(header, note.title, note.detail, !paused)
         } else {
-            onTrack?("Spotify", title, artist, !paused)
+            onTrack?(header, title, artist, !paused)
         }
     }
 
-    private func show(title: String, artist: String, playing: Bool, via source: String) {
+    private func show(title: String, artist: String, playing: Bool, context: String?, via source: String) {
+        if let awaited {
+            guard context == awaited else { return }
+            self.awaited = nil
+        }
         let changed = title != self.title || artist != self.artist || playing != !paused
+            || context != self.context
         guard changed else { return }
         self.title = title
         self.artist = artist
+        self.context = context
         paused = !playing
         log.add("Spotify (\(source)): \(playing ? "playing" : "paused") \(title) — \(artist)")
         publish()
@@ -984,7 +1009,7 @@ extension SpotifyController: SPTAppRemotePlayerStateDelegate {
         MainActor.assumeIsolated {
             lastSeenRunning = Date()
             show(title: playerState.track.name, artist: playerState.track.artist.name,
-                 playing: !playerState.isPaused, via: "app")
+                 playing: !playerState.isPaused, context: playerState.contextURI.absoluteString, via: "app")
         }
     }
 }
