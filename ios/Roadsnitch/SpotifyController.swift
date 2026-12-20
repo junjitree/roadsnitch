@@ -516,15 +516,12 @@ final class SpotifyController: NSObject, ObservableObject {
             // tell this app whether anything plays (it answered "not
             // playing" while Spotify played), so the app cannot choose.
             action = .play
-        case (.togglePlayPause, .running):
-            // From the state the app knows, not iOS's toggle: iOS keeps
-            // "playing" for a Spotify swiped away while it played, so its
-            // toggle paused nothing and the second press played (seen
+        case (.togglePlayPause, .running), (.togglePlayPause, .offline):
+            // Spotify may be playing; iOS's toggle goes by iOS's own state,
+            // which follows each command at once. The app's state lags the
+            // music by the 1-3 s its read-backs take: play or pause chosen
+            // from it repeated the last command on quick presses (tried
             // 2026-12-20).
-            action = paused ? .play : .pause
-        case (.togglePlayPause, .offline):
-            // No servers to have read Spotify's state from; iOS's toggle
-            // goes by iOS's own.
             action = .togglePlayPause
         case (.next, _): action = .nextTrack
         case (.previous, _): action = .previousTrack

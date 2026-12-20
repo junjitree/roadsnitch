@@ -31,16 +31,21 @@
   alternatives, switching the dash to navigation when a route starts, and Google
   attribution on the dash (only the phone's settings name Google). The demo
   route and Google guidance can run at once and both draw on the dash.
+- **Swiped-away Spotify takes two presses from a locked phone.** 2026-12-20:
+  Spotify swiped away while playing, then play/pause on the dash within
+  `runningWindow` goes through iOS's toggle, and iOS still holds "playing", so
+  the first press pauses nothing and the second plays (the rider's reading, fits
+  the log). Tried and dropped the same day: sending play or pause from the app's
+  own state; it lags the music by the 1-3 s its Web API read-backs take, so
+  quick presses repeated the last command (build 9, reverted in build 10). Not
+  tried: following each command with the state it implies until a read-back
+  newer than the command arrives.
 - **Background play may not start Spotify while guidance runs.** 2026-12-20,
   phone locked, Google guidance on, Spotify not running: two presses sent "play"
   through iOS (`MediaRemote`) and Spotify never showed up on its servers; with
   the app on screen the Connect handoff started it at once. Guess, unverified:
   the Navigation SDK's voice-guidance audio makes RoadSnitch the app iOS sends
   play to. Retest on build 9 or later: same setup, guidance on versus off.
-- **Show the app's version in the Build section.** `CFBundleShortVersionString`
-  and `CFBundleVersion` (set per CI run) are not on screen, so the installed
-  build can only be told apart by its features. The user asked for it to ride
-  along with the next build, not to get a build of its own.
 - **Navigation fallbacks if Google cuts the key.** Google's terms forbid the
   dash use (see "Google's terms" in `docs/plan/07-iphone-app.md`). Fallbacks,
   not researched to the end: Apple MapKit directions with our own guidance (the

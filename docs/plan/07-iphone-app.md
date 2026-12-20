@@ -52,12 +52,9 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
   press), against about 125 ms to send over the Web API plus Spotify's relay to
   the phone; it also resumes after a pause without the Web API's "not running"
   and the switch to Spotify it caused. Now-playing is read back from the Web API
-  1 and 3 s after (`runningReadDelays`). Through iOS on this route, play/pause
-  is sent as play or pause from the state the app shows, not as iOS's toggle:
-  iOS keeps "playing" for a Spotify swiped away while it played, so its toggle
-  paused nothing and only a second press played (phone locked, 2026-12-20). Two
-  routes start a Spotify that is not running, for a press that the Web API finds
-  so (`SpotifyController.webCommand`):
+  1 and 3 s after (`runningReadDelays`). Two routes start a Spotify that is not
+  running, for a press that the Web API finds so
+  (`SpotifyController.webCommand`):
   - App on screen (`openAndPlay`): the Connect handoff, Spotify app only
     (`.clientOnly`), which opens Spotify and returns to the app, plus a Web API
     play on the phone once Spotify's servers list it. Verified 2026-12-19 with

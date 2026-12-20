@@ -12,7 +12,6 @@ enum MediaRemote {
     /// Values of MediaRemote's `MRMediaRemoteCommand`.
     enum Command: UInt32 {
         case play = 0
-        case pause = 1
         case togglePlayPause = 2
         case nextTrack = 4
         case previousTrack = 5
