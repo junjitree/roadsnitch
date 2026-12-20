@@ -23,7 +23,8 @@ struct NavigationScreen: View {
     @State private var selected: String?
     /// The area the map shows while searching, or nil for the rider.
     @State private var area: MKMapRect?
-    @State private var overviews = 0
+    /// While guiding: the map shows the whole route, not the rider.
+    @State private var overview = false
     @FocusState private var typing: Bool
 
     /// The least the map shows across, in metres, however close the pins.
@@ -63,7 +64,7 @@ struct NavigationScreen: View {
                     navigation: navigation, phase: phase,
                     // Google's terms keep other providers' places off its map.
                     pins: phase == .search && search.source == .google ? pinned : [],
-                    selected: $selected, area: area, covered: card, overviews: overviews
+                    selected: $selected, area: area, covered: card, overview: overview
                 )
                 // Under the bar too: stopping at it leaves a black band.
                 .ignoresSafeArea()
@@ -107,6 +108,8 @@ struct NavigationScreen: View {
             typing = phase == .search
         }
         .onDisappear(perform: navigation.restLocation)
+        // Each ride starts following the rider.
+        .onChange(of: navigation.guiding) { _, _ in overview = false }
         // New results: show them all. A pick: show it with the rider.
         .onChange(of: search.results) { _, results in
             selected = nil
@@ -264,16 +267,18 @@ struct NavigationScreen: View {
             }
             .foregroundStyle(Theme.background)
             Spacer()
+            // One button both ways, in place of Google's own re-centre.
             Button {
-                overviews += 1
+                overview.toggle()
             } label: {
-                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                Image(systemName: overview ? "location.north.fill" : "point.topleft.down.to.point.bottomright.curvepath")
                     .font(.title3)
-                    .padding(12)
+                    .frame(width: 28, height: 28)
+                    .padding(10)
                     .background(Theme.surface, in: Circle())
             }
             .foregroundStyle(.primary)
-            .accessibilityLabel("Route overview")
+            .accessibilityLabel(overview ? "Follow me" : "Route overview")
         }
         .shadow(radius: 3)
         .padding(.horizontal, 12)
@@ -344,8 +349,8 @@ private struct NavigationMap: UIViewRepresentable {
     let area: MKMapRect?
     /// How much of the bottom the results card covers, in points.
     let covered: CGFloat
-    /// Goes up each time the rider asks for the whole route.
-    let overviews: Int
+    /// While guiding: show the whole route, not the rider.
+    let overview: Bool
 
     /// Street level, for the rider alone.
     private static let riderZoom: Float = 14
@@ -359,7 +364,7 @@ private struct NavigationMap: UIViewRepresentable {
         var phase: NavigationScreen.Phase?
         var area: MKMapRect?
         var covered: CGFloat = -1
-        var overviews = 0
+        var overview = false
 
         init(_ parent: NavigationMap) { self.parent = parent }
 
@@ -393,6 +398,9 @@ private struct NavigationMap: UIViewRepresentable {
         if !state.routed, phase != .search, navigation.show(on: map) {
             state.routed = true
             map.settings.isNavigationHeaderEnabled = false
+            // The screen's own button switches between the route and the
+            // rider, so Google's re-centre button would be a second one.
+            map.settings.isRecenterButtonEnabled = false
             map.settings.compassButton = true
             map.isTrafficEnabled = true
             // Night colours at any hour: the app is dark, and so is the
@@ -420,11 +428,10 @@ private struct NavigationMap: UIViewRepresentable {
         case let (old?, new?): sameArea = MKMapRectEqualToRect(old, new)
         default: sameArea = false
         }
-        let asked = overviews != state.overviews
-        guard phase != state.phase || !sameArea || asked else { return }
+        guard phase != state.phase || !sameArea || overview != state.overview else { return }
         state.phase = phase
         state.area = area
-        state.overviews = overviews
+        state.overview = overview
         switch phase {
         case .search:
             if state.routed { map.cameraMode = .free }
@@ -438,7 +445,7 @@ private struct NavigationMap: UIViewRepresentable {
         case .preview:
             if state.routed { map.cameraMode = .overview }
         case .guiding:
-            if state.routed { map.cameraMode = asked ? .overview : .following }
+            if state.routed { map.cameraMode = overview ? .overview : .following }
         }
     }
 }
