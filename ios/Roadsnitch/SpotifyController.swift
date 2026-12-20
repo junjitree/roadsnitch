@@ -82,6 +82,11 @@ final class SpotifyController: NSObject, ObservableObject {
     @Published private(set) var title = ""
     @Published private(set) var artist = ""
     @Published private(set) var paused = true
+    /// A press is starting a Spotify that was not running; until it shows
+    /// up on Spotify's servers, the dash says so and its presses wait.
+    @Published private(set) var starting = false
+    /// Shown on the dash in place of the track while set.
+    private var note: (title: String, detail: String)?
 
     /// Called with app name, title, artist and whether it plays, whenever
     /// one of them changes.
@@ -358,6 +363,11 @@ final class SpotifyController: NSObject, ObservableObject {
     /// connects.
     private func perform(_ command: Command) {
         log.add("press: \(command)")
+        if note != nil, !starting {
+            // "Didn't start" stays up only until the next press.
+            note = nil
+            publish()
+        }
         if connected {
             remote(command)
         } else if !online {
@@ -370,11 +380,12 @@ final class SpotifyController: NSObject, ObservableObject {
             // have been swiped away while the app was suspended.
             let stale = stateSeen.map { Date().timeIntervalSince($0) > Self.stateFresh } ?? true
             Task {
+                var route = SystemRoute.running
                 if command == .togglePlayPause, stale {
                     log.add("Spotify: state from \(stateSeen.map { "\(Int(Date().timeIntervalSince($0))) s ago" } ?? "never"); reading it first")
-                    await readPlayer()
+                    if await readPlayer() == nil { route = .notRunning }
                 }
-                await viaSystem(command, .running)
+                await viaSystem(command, route)
             }
             retryRemote()
         } else if webAllowed {
@@ -589,6 +600,10 @@ final class SpotifyController: NSObject, ObservableObject {
             return
         }
         log.add("Spotify (iOS): sent \(action) for \(command); \(route)")
+        if case .notRunning = route, action == .play {
+            starting = true
+            note = ("Starting Spotify...", "")
+        }
         switch action {
         case .play: expect(playing: true)
         case .pause: expect(playing: false)
@@ -619,6 +634,7 @@ final class SpotifyController: NSObject, ObservableObject {
         // wake: read the player until it shows up.
         let sentAt = Date()
         var replayed = false
+        var listed = false
         repeat {
             try? await Task.sleep(nanoseconds: UInt64(Self.wakeDelay * 1_000_000_000))
             switch await readPlayer() {
@@ -626,9 +642,21 @@ final class SpotifyController: NSObject, ObservableObject {
             case false? where !replayed:
                 replayed = true
                 await replayOverWeb()
-            default: return
+            default: listed = true
             }
-        } while Date().timeIntervalSince(sentAt) < Self.startingWindow
+        } while !listed && Date().timeIntervalSince(sentAt) < Self.startingWindow
+        guard starting else { return }
+        starting = false
+        if listed {
+            note = nil
+            log.add("Spotify: started after \(Int(Date().timeIntervalSince(sentAt))) s")
+        } else {
+            note = ("Spotify didn't start", "Press play to try again")
+            log.add("Spotify: not listed \(Int(Self.startingWindow)) s after play; giving up")
+            expected = nil
+            paused = true
+        }
+        publish()
     }
 
     /// A play sent through iOS to a Spotify starting up can be lost: on
@@ -660,6 +688,16 @@ final class SpotifyController: NSObject, ObservableObject {
         }
     }
 
+    /// Send what the dash should show: the note if there is one, else the
+    /// track.
+    func publish() {
+        if let note {
+            onTrack?("Spotify", note.title, note.detail, !paused)
+        } else {
+            onTrack?("Spotify", title, artist, !paused)
+        }
+    }
+
     private func show(title: String, artist: String, playing: Bool, via source: String) {
         let changed = title != self.title || artist != self.artist || playing != !paused
         guard changed else { return }
@@ -667,7 +705,7 @@ final class SpotifyController: NSObject, ObservableObject {
         self.artist = artist
         paused = !playing
         log.add("Spotify (\(source)): \(playing ? "playing" : "paused") \(title) — \(artist)")
-        onTrack?("Spotify", title, artist, playing)
+        publish()
     }
 }
 

@@ -48,7 +48,7 @@ final class AppModel: ObservableObject {
     private func handle(_ function: Int32) {
         if function == Int32(RS_FUNCTION_MODE_APP.rawValue) {
             // The rider switched the dash to the app: redraw.
-            dash.show(app: "Spotify", title: spotify.title, artist: spotify.artist, playing: !spotify.paused)
+            spotify.publish()
             dash.resend()
             return
         }
@@ -59,6 +59,12 @@ final class AppModel: ObservableObject {
             } else {
                 log.add("press \(function) does nothing on this page")
             }
+            return
+        }
+        let music = [RS_PRESS_TOGGLE_PLAY_PAUSE, RS_PRESS_NEXT_TRACK].map { Int32($0.rawValue) }
+        if music.contains(command), spotify.starting {
+            // No sound: the press was not taken, and the dash says why.
+            log.add("press \(function): ignored while Spotify starts")
             return
         }
         // Commands reconnect Spotify first if needed (SpotifyController).

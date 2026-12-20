@@ -63,8 +63,12 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
   `stateFresh` is read from Spotify's servers before the press goes out. A play
   through iOS to a Spotify still starting can be lost (build 11): when Spotify
   then shows up paused, play is sent again over the Web API (`replayOverWeb`).
-  Two routes start a Spotify that is not running, for a press that the Web API
-  finds so (`SpotifyController.webCommand`):
+  While a press starts a Spotify that was not running, the dash's music page
+  says "Starting Spotify..." and play/pause and next presses are ignored without
+  the click (volume still works), until Spotify shows up on its servers or
+  `startingWindow` passes ("Spotify didn't start", until the next press). Two
+  routes start a Spotify that is not running, for a press that the Web API finds
+  so (`SpotifyController.webCommand`):
   - App on screen (`openAndPlay`): the Connect handoff, Spotify app only
     (`.clientOnly`), which opens Spotify and returns to the app, plus a Web API
     play on the phone once Spotify's servers list it. Verified 2026-12-19 with

@@ -40,7 +40,11 @@
   and a play through iOS followed by a Web API play when Spotify then shows up
   paused (`replayOverWeb`; a cold-starting Spotify lost a play in build 11).
   Check: Spotify swiped away while playing starts in one press from a locked
-  phone; quick presses alternate; the dash follows each press at once.
+  phone; quick presses alternate; the dash follows each press at once. Build 13
+  adds "Starting Spotify..." on the dash while a press starts Spotify, with
+  music presses ignored meanwhile; check the dash renders the text and that a
+  suspended (not closed) Spotify, which also has no player on the servers, shows
+  it only briefly.
 - **Background play may not start Spotify while guidance runs.** 2026-12-20,
   phone locked, Google guidance on, Spotify not running: two presses sent "play"
   through iOS (`MediaRemote`) and Spotify never showed up on its servers; with
