@@ -40,12 +40,18 @@ struct NavigationScreen: View {
     private static let cardShare = 0.36
     private static let cornerRadius: CGFloat = 20
     /// Results offered under the search bar while typing.
-    private static let dropdownRows = 5
-    /// The route card's height above the bottom safe area, which the map
-    /// keeps its own marks and the route clear of.
-    private static let routeCard: CGFloat = 92
-    /// The picked place's card, likewise.
-    private static let placeCard: CGFloat = 150
+    private static let dropdownRows = 4
+    /// The app is used on the bike, in riding gloves, at a stop: with the
+    /// phone in a mount or pulled from a jacket. Everything tapped is at
+    /// least this tall and wide, and kept this far from its neighbour.
+    private static let target: CGFloat = 64
+    private static let gap: CGFloat = 16
+    /// The cards' heights above the bottom safe area, which the map keeps
+    /// its own marks and the route clear of: the picked place, the route
+    /// before the start, and the route while guiding.
+    private static let placeCard: CGFloat = 196
+    private static let previewCard: CGFloat = 184
+    private static let guidingCard: CGFloat = 96
 
     private var phase: Phase {
         navigation.destination == nil ? .search : navigation.guiding ? .guiding : .preview
@@ -67,7 +73,7 @@ struct NavigationScreen: View {
         GeometryReader { screen in
             let shown = phase == .search && !pinned.isEmpty && !typing
             let list = !shown ? 0 : picked == nil ? screen.size.height * Self.cardShare : Self.placeCard
-            let card = phase == .search ? list : Self.routeCard
+            let card = phase == .search ? list : phase == .preview ? Self.previewCard : Self.guidingCard
             ZStack(alignment: .bottom) {
                 NavigationMap(
                     navigation: navigation, phase: phase,
@@ -86,7 +92,7 @@ struct NavigationScreen: View {
                     if card > 0 { results.frame(height: card) }
                 case .preview: route.frame(height: card)
                 case .guiding:
-                    VStack(alignment: .trailing, spacing: 12) {
+                    VStack(alignment: .trailing, spacing: Self.gap) {
                         controls
                         route.frame(height: card)
                     }
@@ -97,8 +103,8 @@ struct NavigationScreen: View {
             if phase == .search, typing, !listed.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     if search.query.isEmpty {
-                        Text("Recent").font(.footnote).foregroundStyle(.secondary)
-                            .padding(.horizontal, 16).padding(.top, 12)
+                        Text("Recent").font(.subheadline).foregroundStyle(.secondary)
+                            .padding(.horizontal, 20).padding(.top, 12)
                     }
                     rows(Array(listed.prefix(Self.dropdownRows)))
                 }
@@ -148,31 +154,36 @@ struct NavigationScreen: View {
     /// The whole width of the top. Searching: back, the text, and a button
     /// to clear it. With a route: back and where it goes.
     private var bar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 0) {
             Button(action: back) {
-                Image(systemName: "chevron.left").fontWeight(.semibold)
+                Image(systemName: "chevron.left").font(.title2.weight(.semibold))
+                    .frame(width: Self.target, height: Self.target)
+                    .contentShape(Rectangle())
             }
             if let destination = navigation.destination {
-                Text("To \(destination.name)").lineLimit(1)
+                Text("To \(destination.name)").font(.title3.weight(.semibold)).lineLimit(1)
                 Spacer()
             } else {
                 TextField("Where to?", text: $search.query)
+                    .font(.title3)
                     .focused($typing)
                     .submitLabel(.search)
                     .autocorrectionDisabled()
+                    .frame(height: Self.target)
                 if !search.query.isEmpty {
                     Button {
                         search.query = ""
                         typing = true
                     } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
+                            .frame(width: Self.target, height: Self.target)
+                            .contentShape(Rectangle())
                     }
                 }
             }
         }
         .foregroundStyle(.primary)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.trailing, 4)
         .background(Theme.surface, in: Capsule())
         .shadow(radius: 4)
         .padding(.horizontal, 12)
@@ -194,14 +205,13 @@ struct NavigationScreen: View {
     /// Placeholders the rider asked to see: the buttons do nothing yet, and
     /// no home or work place is stored anywhere.
     private var shortcuts: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Self.gap) {
             ForEach([("Home", "house.fill"), ("Work", "briefcase.fill")], id: \.0) { title, icon in
                 Button {
                 } label: {
                     Label(title, systemImage: icon)
-                        .font(.subheadline)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: Self.target)
                         .background(Theme.surface, in: Capsule())
                 }
                 .foregroundStyle(.primary)
@@ -232,85 +242,97 @@ struct NavigationScreen: View {
         card {
             if let picked {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .top) {
-                        Text(picked.place.name).font(.title3.weight(.bold)).lineLimit(1)
-                        Spacer()
+                    Text(picked.place.name).font(.title2.weight(.bold)).lineLimit(1)
+                    Text(picked.detail).font(.body).foregroundStyle(.secondary).lineLimit(1)
+                    Text(navigation.status).font(.subheadline).foregroundStyle(Theme.yellow).lineLimit(1)
+                    Spacer(minLength: 0)
+                    HStack(spacing: Self.gap) {
                         // Back to the other results.
-                        Button {
-                            selected = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
-                        }
-                    }
-                    Text(picked.detail.isEmpty ? navigation.status : picked.detail)
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer(minLength: 8)
-                    HStack(spacing: 12) {
-                        Button {
+                        leave("xmark", "Close") { selected = nil }
+                        main("Directions", "arrow.triangle.turn.up.right.diamond.fill") {
                             navigation.start(to: picked.place)
-                        } label: {
-                            Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                                .font(.headline)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 12)
-                                .background(Theme.blue, in: Capsule())
-                        }
-                        .foregroundStyle(Theme.background)
-                        if !picked.detail.isEmpty, !navigation.status.isEmpty {
-                            Text(navigation.status).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                         }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
+                .padding(Self.gap)
             } else {
                 ScrollView { rows(pinned) }
             }
         }
     }
 
-    /// With a route, as a maps app has it: the time left, large, with the
-    /// distance and arrival time under it, and the action on the right:
-    /// Start (or Cancel) for a preview, Exit while guiding.
+    /// With a route: the time left, large, with the distance and arrival
+    /// time. Before the start it sits over Cancel and Start; while guiding,
+    /// beside Exit.
     private var route: some View {
         card {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(navigation.remaining?.time ?? "Route ready")
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(Theme.green)
-                    if let remaining = navigation.remaining {
-                        Text(remaining.detail).font(.subheadline).foregroundStyle(.secondary)
+            if phase == .preview {
+                VStack(alignment: .leading, spacing: 0) {
+                    remaining
+                    Spacer(minLength: 0)
+                    HStack(spacing: Self.gap) {
+                        leave("xmark", "Cancel", action: navigation.stop)
+                        main("Start", "location.north.fill", action: navigation.go)
                     }
                 }
-                Spacer()
-                if phase == .preview {
-                    Button("Cancel", action: navigation.stop).foregroundStyle(.secondary)
-                    pill("Start", Theme.blue, action: navigation.go)
-                } else {
-                    pill("Exit", Theme.red, action: navigation.stop)
+                .padding(Self.gap)
+            } else {
+                HStack(spacing: Self.gap) {
+                    Button(action: navigation.stop) {
+                        Label("Exit", systemImage: "xmark")
+                            .font(.title3.weight(.bold))
+                            .padding(.horizontal, 20)
+                            .frame(height: Self.target)
+                            .background(Theme.red, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+                    }
+                    .foregroundStyle(Theme.background)
+                    remaining
+                    Spacer(minLength: 0)
                 }
+                .padding(.horizontal, Self.gap)
+                .frame(maxHeight: .infinity)
             }
-            .padding(.horizontal, 20)
-            .frame(maxHeight: .infinity)
         }
     }
 
-    private func pill(_ title: String, _ color: Color, action: @escaping () -> Void) -> some View {
+    private var remaining: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(navigation.remaining?.time ?? "Route ready")
+                .font(.title.weight(.bold))
+                .foregroundStyle(Theme.green)
+            if let remaining = navigation.remaining {
+                Text(remaining.detail).font(.title3).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+
+    /// A card's main action: a bar across what is left of its width.
+    private func main(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.headline)
-                .padding(.horizontal, 22)
-                .padding(.vertical, 12)
-                .background(color, in: Capsule())
+            Label(title, systemImage: icon)
+                .font(.title3.weight(.bold))
+                .frame(maxWidth: .infinity, minHeight: Self.target)
+                .background(Theme.blue, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
         }
         .foregroundStyle(Theme.background)
+    }
+
+    /// The way out of a card, at its left and apart from the main action.
+    private func leave(_ icon: String, _ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.title2.weight(.bold))
+                .frame(width: Self.target, height: Self.target)
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        }
+        .foregroundStyle(Theme.red)
+        .accessibilityLabel(name)
     }
 
     /// While guiding, down the right edge above the card: the whole route
     /// or back to the rider, and the voice on or off.
     private var controls: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Self.gap) {
             // One button both ways, in place of Google's own re-centre.
             round(overview ? "location.north.fill" : "point.topleft.down.to.point.bottomright.curvepath") {
                 overview.toggle()
@@ -323,15 +345,14 @@ struct NavigationScreen: View {
             .accessibilityLabel(navigation.muted ? "Turn the voice on" : "Turn the voice off")
         }
         .shadow(radius: 3)
-        .padding(.trailing, 12)
+        .padding(.trailing, Self.gap)
     }
 
     private func round(_ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.title3)
-                .frame(width: 28, height: 28)
-                .padding(12)
+                .font(.title2)
+                .frame(width: Self.target, height: Self.target)
                 .background(Theme.surface, in: Circle())
         }
         .foregroundStyle(.primary)
@@ -343,25 +364,22 @@ struct NavigationScreen: View {
                 Button {
                     selected = result.id
                 } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(Theme.red)
+                    HStack(spacing: 14) {
+                        Image(systemName: "mappin.circle.fill").font(.title).foregroundStyle(Theme.red)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(result.place.name).lineLimit(1)
+                            Text(result.place.name).font(.title3).lineLimit(1)
                             if !result.detail.isEmpty {
-                                Text(result.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(result.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
                         Spacer()
-                        if selected == result.id {
-                            Image(systemName: "checkmark").foregroundStyle(.tint)
-                        }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: Self.target + 8)
                     .contentShape(Rectangle())
                 }
                 .foregroundStyle(.primary)
-                Divider().padding(.leading, 52)
+                Divider().padding(.leading, 68)
             }
             if !search.error.isEmpty {
                 Text(search.error).font(.footnote).foregroundStyle(.secondary).padding(16)

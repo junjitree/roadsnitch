@@ -42,6 +42,17 @@
   that showing the map costs nothing; the field mask's billing tier. Each pause
   in typing is one billed request; autocomplete sessions would be cheaper per
   destination and are not used.
+- **Design rule from the rider (2026-12-20): the phone screens are used on the
+  bike, in riding gloves, at a stop**, with the phone in a mount or pulled out
+  of a jacket; never while moving. `NavigationScreen` was resized for it
+  (`target`, `gap`): every tap target at least that size and that far apart,
+  main actions as bars low on the screen (Directions, Start), the way out as a
+  separate square at the left (Close, Cancel) or a red Exit apart from anything
+  else, larger text for the time left and place names. The sizes are a first
+  guess, unseen in gloves. Not done under this rule: the settings screen
+  (`ContentView`) keeps standard list rows; the search still needs typing, which
+  the rider chose to keep; the map still needs pinch and drag to move, with no
+  zoom buttons; Home and Work are still placeholders.
 - **Navigation is one screen now, unseen (2026-12-20).** The rider's main
   complaint about the first versions was the separate search and route pages.
   `NavigationScreen.swift` replaces `PlaceSearchView`, `RouteMapScreen` and the
