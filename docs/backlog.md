@@ -184,6 +184,22 @@
   the music page opened empty after a launch while Spotify was not playing, so
   the track last shown is now kept across launches
   (`SpotifyController.lastTrack`).
+- **Messages on the dash: a lead, and a probe in the app to remove once run
+  (2026-12-20).** Honda's FAQ for the official app says its iPhone version reads
+  received messages aloud (and nothing more, "due to limitations of the iOS
+  system"). iOS lets no app read another app's notifications, so the likely
+  mechanism is the dash: an accessory can read them through Apple's notification
+  service (ANCS), which fits the "Share System Notifications" switch iOS shows
+  for the dash, and the dash would then hand them to the app. The CBR650R offers
+  three services the Android app never names (`CC036C66-…`, `146A0176-…`,
+  `E95A363A-…`, listed in `docs/protocol.md`), which is where that could happen.
+  All of this is inference; nothing has been observed. `DashLink` now logs those
+  services' characteristics and, once the session is ready, reads the readable
+  ones and subscribes to the notifying ones (`probe`, `unknownServices`); it
+  writes nothing to them and leaves the firmware-update service alone. Not run.
+  If messages do arrive there, the same path may carry calls with the caller's
+  name.
+
 - **Answering or declining a call from the handlebar: not possible with the
   phone and bike alone (2026-12-20).** The rider asked for it. Everything below
   was tried during ringing Messenger calls; none with a cellular call. All test
