@@ -65,35 +65,35 @@ final class PlaceSearch: ObservableObject {
     }
 }
 
-/// Search and recent places, laid out like a maps app: the map fills the
-/// screen with the results as pins, the search field sits on top and the
-/// results in a panel at the bottom. Picking one frames it with the rider,
-/// and a button starts guidance to it.
+/// Search and recent places, laid out like a maps app. While the rider
+/// types, the results fill the screen under the search bar. Otherwise the
+/// map fills it, with the results as pins and in a card at the bottom;
+/// picking one frames it with the rider, and a button starts guidance.
 struct PlaceSearchView: View {
     @ObservedObject var navigation: GoogleNavigation
     @StateObject private var search = PlaceSearch()
     @Environment(\.dismiss) private var dismiss
     @State private var camera: MapCameraPosition = .automatic
     @State private var selected: String?
-    @State private var expanded = false
     @FocusState private var typing: Bool
 
     /// The least the map shows across, in metres, however close the pins.
     private static let leastSpan: CLLocationDistance = 3_000
     /// Room left around the pins, as a share of what they span.
     private static let margin = 0.25
-    /// The results panel's share of the screen's height, small and large.
-    private static let panelShares = (small: 0.34, large: 0.7)
+    /// The results card's share of the screen's height.
+    private static let cardShare = 0.36
+    private static let cornerRadius: CGFloat = 20
 
     private var shown: [PlaceSearch.Result] {
         search.query.isEmpty ? navigation.recents.map { .init(place: $0, detail: "") } : search.results
     }
 
-    private var picked: GoogleNavigation.Place? { shown.first { $0.id == selected }?.place }
+    private var picked: PlaceSearch.Result? { shown.first { $0.id == selected } }
 
     var body: some View {
         GeometryReader { screen in
-            let panel = screen.size.height * (expanded ? Self.panelShares.large : Self.panelShares.small)
+            let card = shown.isEmpty || typing ? 0 : screen.size.height * Self.cardShare
             ZStack(alignment: .bottom) {
                 Map(position: $camera, selection: $selected) {
                     UserAnnotation()
@@ -101,35 +101,30 @@ struct PlaceSearchView: View {
                         Marker(result.place.name, coordinate: result.place.coordinate).tag(result.id)
                     }
                 }
-                // The panel covers the bottom, so the map frames above it.
-                .safeAreaPadding(.bottom, panel)
+                // The card covers the bottom, so the map frames above it.
+                .safeAreaPadding(.bottom, card)
                 .ignoresSafeArea(edges: .bottom)
-                results.frame(height: panel)
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Where to?", text: $search.query)
-                        .focused($typing)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                    if !search.query.isEmpty {
-                        Button {
-                            search.query = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        }
+                if typing {
+                    rows.background(Color(.systemBackground))
+                } else if card > 0 {
+                    VStack(spacing: 0) {
+                        if let picked { routeButton(picked.place) }
+                        rows
                     }
+                    .frame(height: card)
+                    .background(
+                        Color(.systemBackground)
+                            .clipShape(
+                                UnevenRoundedRectangle(
+                                    topLeadingRadius: Self.cornerRadius, topTrailingRadius: Self.cornerRadius)
+                            )
+                            .shadow(radius: 8)
+                            .ignoresSafeArea(edges: .bottom))
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.regularMaterial, in: Capsule())
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .top, spacing: 0) { searchBar }
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             navigation.requestLocation()
             search.near = navigation.lastLocation
@@ -144,56 +139,92 @@ struct PlaceSearchView: View {
         .onChange(of: selected) { _, _ in
             guard let picked else { return }
             typing = false
-            withAnimation { frame([picked.coordinate]) }
+            withAnimation { frame([picked.place.coordinate]) }
         }
     }
 
-    private var results: some View {
-        VStack(spacing: 0) {
+    /// The whole width of the top: back, the text, and a button to clear it.
+    private var searchBar: some View {
+        HStack(spacing: 12) {
             Button {
-                withAnimation { expanded.toggle() }
+                if typing { typing = false } else { dismiss() }
             } label: {
-                Capsule().fill(.secondary).frame(width: 36, height: 5).padding(8).frame(maxWidth: .infinity)
+                Image(systemName: "chevron.left").fontWeight(.semibold)
             }
-            if let picked {
+            TextField("Where to?", text: $search.query)
+                .focused($typing)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !search.query.isEmpty {
                 Button {
-                    go(to: picked)
+                    search.query = ""
+                    typing = true
                 } label: {
-                    Label("Route to \(picked.name)", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                        .frame(maxWidth: .infinity)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderedProminent)
-                .padding(.horizontal)
-                .padding(.bottom, 8)
             }
-            List {
-                Section(search.query.isEmpty && !shown.isEmpty ? "Recent" : "") {
-                    ForEach(shown) { result in
-                        Button {
-                            selected = result.id
-                        } label: {
-                            HStack {
-                                Image(systemName: "mappin.circle.fill").foregroundStyle(.red)
-                                VStack(alignment: .leading) {
-                                    Text(result.place.name)
-                                    if !result.detail.isEmpty {
-                                        Text(result.detail).font(.caption).foregroundStyle(.secondary)
-                                    }
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color(.systemBackground), in: Capsule())
+        .shadow(radius: 4)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(typing ? Color(.systemBackground) : .clear)
+    }
+
+    private func routeButton(_ place: GoogleNavigation.Place) -> some View {
+        Button {
+            go(to: place)
+        } label: {
+            Label("Route to \(place.name)", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+        }
+        .buttonStyle(.borderedProminent)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+    }
+
+    private var rows: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if search.query.isEmpty, !shown.isEmpty {
+                    Text("Recent").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.top, 12)
+                }
+                ForEach(shown) { result in
+                    Button {
+                        selected = result.id
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(.red)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(result.place.name).lineLimit(1)
+                                if !result.detail.isEmpty {
+                                    Text(result.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
-                                Spacer()
-                                if selected == result.id { Image(systemName: "checkmark") }
+                            }
+                            Spacer()
+                            if selected == result.id {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
                             }
                         }
-                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
                     }
+                    .foregroundStyle(.primary)
+                    Divider().padding(.leading, 52)
                 }
                 if !search.error.isEmpty {
-                    Text(search.error).font(.footnote).foregroundStyle(.secondary)
+                    Text(search.error).font(.footnote).foregroundStyle(.secondary).padding(16)
                 }
             }
-            .listStyle(.plain)
         }
-        .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16))
+        .scrollDismissesKeyboard(.immediately)
     }
 
     /// Moves the map to show these places together with the rider, with a

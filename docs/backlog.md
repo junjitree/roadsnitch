@@ -34,14 +34,16 @@
   simulated position, so the next route starts from there. The rider heard voice
   guidance after "End route" (`GoogleNavigation.stop` ran, per the log); whether
   that was one prompt finishing or new ones is not established. Place search
-  (`PlaceSearch.swift`) now pins its results on an Apple map above the list, and
-  a pick is confirmed with a "Route to" button, where it used to start a route
-  (and a billed destination) on the first tap; it uses `MKLocalSearch` per pause
-  in typing in place of the completer, compiled on CI only, with result quality
-  for half-typed names unseen. Unknown: whether closing the map disturbs
-  guidance (Google's reference says neither way), whether the map bills
-  separately from the destination, and how the screen behaves when the app is
-  reopened mid-route.
+  (`PlaceSearch.swift`) now pins its results on a full-screen Apple map, with
+  the search bar across the top, the results full-screen while typing and in a
+  card at the bottom otherwise (the rider called an earlier panel layout very
+  bad; this one is unseen), and a pick is confirmed with a "Route to" button,
+  where it used to start a route (and a billed destination) on the first tap; it
+  uses `MKLocalSearch` per pause in typing in place of the completer, compiled
+  on CI only, with result quality for half-typed names unseen. Unknown: whether
+  closing the map disturbs guidance (Google's reference says neither way),
+  whether the map bills separately from the destination, and how the screen
+  behaves when the app is reopened mid-route.
 - **Google navigation built, not yet run on the phone (2026-12-20).**
   `GoogleNavigation` (Navigation SDK 11.4.0, headless session) and `PlaceSearch`
   (MapKit) compile on CI; nothing has been seen working. Check on the phone: the
