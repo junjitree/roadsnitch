@@ -198,7 +198,11 @@
   Spotify's authorize screen instead of the quick "X" and stayed in Spotify,
   each time ending in "Authorization failed" (error 1, once `invalid_grant`);
   music still played through the Web API backup. Tapping Agree cleared it on
-  2026-12-19. Build 16 logs Spotify's underlying error for the cause.
+  2026-12-19. Build 20's log gave the cause: "network connection was lost" on
+  the token request to accounts.spotify.com, because `openAndPlay` ended its
+  background task once its own play went through, and iOS suspended the app
+  while Spotify was still handing back. Build 21 keeps it awake until the
+  handoff answers; unverified that the quick "X" is back.
 - **Volume uses an undocumented workaround.** `SystemVolume` moves the slider of
   an `MPVolumeView` kept nearly transparent in the window. It worked at the bike
   with the phone locked (2026-12-19), but Apple does not document it, so an iOS
@@ -251,18 +255,18 @@
   the app logged nothing after the call); opening `spotify:` (iOS answered
   false). Build 20 works around it instead: `SpotifyController.warmUp` starts a
   closed Spotify paused whenever the app comes on screen, so a press later
-  resumes it as the app that played last. Unverified: that the press from a
-  locked phone then reaches Spotify, how much audio leaks between the play and
-  the pause, and whether the authorize screen (rather than the quick "X") leaves
-  the rider in Spotify. The log also says, after each command through iOS,
-  whether another app's audio plays. Same for a Spotify the rider swipes away:
-  with the phone locked, no MediaRemote command restarted it (2026-12-20, test
-  buttons in build 14: play; pause then play; toggle twice, whose second toggle
-  started Apple Music, twice). Accepted rather than fixed: a rider does not
-  swipe Spotify away on the bike. Builds 9-13 tried to handle it (play or pause
-  from the app's own state, stale read-backs ignored, a read before the press, a
-  Web API replay) and build 15 removed all of it: none restarted Spotify, and
-  each added its own failure.
+  resumes it as the app that played last. On its first run (build 20) the pause
+  came 2 s after opening, but the handoff resumed play 5 s later as it handed
+  back; build 21 pauses again after the handoff's answer. Unverified: that the
+  press from a locked phone then reaches Spotify, and how much audio leaks. The
+  log also says, after each command through iOS, whether another app's audio
+  plays. Same for a Spotify the rider swipes away: with the phone locked, no
+  MediaRemote command restarted it (2026-12-20, test buttons in build 14: play;
+  pause then play; toggle twice, whose second toggle started Apple Music,
+  twice). Accepted rather than fixed: a rider does not swipe Spotify away on the
+  bike. Builds 9-13 tried to handle it (play or pause from the app's own state,
+  stale read-backs ignored, a read before the press, a Web API replay) and build
+  15 removed all of it: none restarted Spotify, and each added its own failure.
 - **Delete the private `roadsnitch-archive` repo.** The project's history before
   open-sourcing (2026-12-20) lives there, private. The rider asked to delete it
   once the public repo was fine, then to leave it for later; deleting needs

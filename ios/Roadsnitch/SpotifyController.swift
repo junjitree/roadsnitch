@@ -68,6 +68,9 @@ final class SpotifyController: NSObject, ObservableObject {
     /// phone, and how often to look.
     static let listingWait: TimeInterval = 15
     static let listingPoll: TimeInterval = 1
+    /// After the handoff's answer, how long to watch for the play it
+    /// resumes: 0.2 s after it on 2026-12-20, undoing `warmUp`'s pause.
+    static let handoffResumeWait: TimeInterval = 3
     private static let keychainService = "roadsnitch.spotify-session"
     private static let keychainAccount = "session"
 
@@ -156,6 +159,9 @@ final class SpotifyController: NSObject, ObservableObject {
     private var lastSeenRunning: Date?
     /// `openAndPlay` is waiting for Spotify to start.
     private var opening = false
+    /// The session manager has answered `openAndPlay`'s handoff.
+    private var handoffAnswered = false
+    private var handoffWaiter: CheckedContinuation<Void, Never>?
 
     /// Whether iOS reports a usable network, from `pathMonitor`.
     private var online = true
@@ -515,15 +521,20 @@ final class SpotifyController: NSObject, ObservableObject {
             return
         }
         opening = true
+        handoffAnswered = false
         log.add("Spotify: opening Spotify through Connect, Web API play as backup")
         status = "Opening Spotify…"
         // Keeps this app running while Spotify is in front.
         let task = UIApplication.shared.beginBackgroundTask(withName: "open Spotify and play")
         sessionManager.initiateSession(with: Self.scopes, options: .clientOnly, campaign: nil)
         Task {
-            if await playOnPhoneWhenListed(), thenPause {
-                await pauseOncePlaying()
-            }
+            let played = await playOnPhoneWhenListed()
+            if played, thenPause { await pauseOncePlaying(within: Self.listingWait) }
+            // Awake until Spotify hands back: suspended earlier, this app
+            // lost the handoff's token request ("network connection was
+            // lost", 2026-12-20) and Spotify asked to authorize again.
+            await handoffAnswer()
+            if played, thenPause { await pauseOncePlaying(within: Self.handoffResumeWait) }
             opening = false
             UIApplication.shared.endBackgroundTask(task)
         }
@@ -563,14 +574,14 @@ final class SpotifyController: NSObject, ObservableObject {
     /// Pauses as soon as Spotify's servers report it playing: a pause that
     /// reaches them before the play would be undone by it, as they lag
     /// commands by up to seconds.
-    private func pauseOncePlaying() async {
+    private func pauseOncePlaying(within window: TimeInterval) async {
         let started = Date()
-        while Date().timeIntervalSince(started) < Self.listingWait {
+        while Date().timeIntervalSince(started) < window {
             do {
                 let token = try await freshToken()
                 if let player = try await web.player(token: token), player.playing {
                     try await web.send(.pause, token: token)
-                    log.add("Spotify: started paused after \(Int(Date().timeIntervalSince(started))) s")
+                    log.add("Spotify: paused after \(Int(Date().timeIntervalSince(started))) s of play")
                     try? await Task.sleep(nanoseconds: UInt64(Self.settleDelay * 1_000_000_000))
                     await readPlayer()
                     return
@@ -581,7 +592,27 @@ final class SpotifyController: NSObject, ObservableObject {
             }
             try? await Task.sleep(nanoseconds: UInt64(Self.listingPoll * 1_000_000_000))
         }
-        log.add("Spotify: not seen playing \(Int(Self.listingWait)) s after the start; left as is")
+        log.add("Spotify: not seen playing within \(Int(window)) s; left as is")
+    }
+
+    /// Returns once the session manager answers the handoff, or after
+    /// `listingWait`.
+    private func handoffAnswer() async {
+        guard !handoffAnswered else { return }
+        await withCheckedContinuation { continuation in
+            handoffWaiter = continuation
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(Self.listingWait * 1_000_000_000))
+                if handoffWaiter != nil { log.add("Spotify: no answer to the handoff; going on") }
+                answerHandoff()
+            }
+        }
+    }
+
+    private func answerHandoff() {
+        handoffAnswered = true
+        handoffWaiter?.resume()
+        handoffWaiter = nil
     }
 
     /// Hands the command to iOS, as the lock screen's buttons do: iOS wakes
@@ -732,6 +763,7 @@ extension SpotifyController: SPTSessionManagerDelegate {
         DispatchQueue.main.async { [self] in
             MainActor.assumeIsolated {
                 store(session)
+                answerHandoff()
                 status = "Authorized"
                 // Already linked (Connect tapped again): connect() does
                 // nothing, so say so here.
@@ -757,6 +789,7 @@ extension SpotifyController: SPTSessionManagerDelegate {
             MainActor.assumeIsolated {
                 renewing = false
                 pending = nil
+                answerHandoff()
                 status = "Authorization failed: \(error.localizedDescription)"
                 // "Error 1" only says authorization failed; Spotify puts the
                 // reason in the underlying error.
