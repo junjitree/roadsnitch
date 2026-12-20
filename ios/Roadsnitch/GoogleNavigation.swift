@@ -31,6 +31,11 @@ final class GoogleNavigation: NSObject, ObservableObject {
     private static let recentCount = 10
     /// How long "arrived" stays up before the route ends.
     private static let holdAtArrival: Duration = .seconds(5)
+    /// `GMSRouteStatus.locationUnavailable`, as the error's code.
+    private static let locationUnavailable = 9
+    /// How often and how long to wait for a first position.
+    private static let locationRetries = 5
+    private static let locationWait: Duration = .seconds(2)
     private static let keyService = "roadsnitch.google-api-key"
     private static let keyAccount = "default"
 
@@ -128,6 +133,15 @@ final class GoogleNavigation: NSObject, ObservableObject {
         if location.authorizationStatus == .notDetermined {
             location.requestWhenInUseAuthorization()
         }
+        // So a position is known by the time a route or a search wants one.
+        location.startUpdatingLocation()
+    }
+
+    /// The map is off screen: without a route, nothing needs the position.
+    func restLocation() {
+        guard destination == nil else { return }
+        location.stopUpdatingLocation()
+        session?.roadSnappedLocationProvider?.stopUpdatingLocation()
     }
 
     /// Route to a place and start guidance, once Google's terms dialog has
@@ -178,19 +192,36 @@ final class GoogleNavigation: NSObject, ObservableObject {
         count()
         status = "Finding a route…"
         log.add("navigation: routing (\(motorcycleRoutes ? "two-wheeler" : "driving")), destination \(usedToday) today")
-        navigator.setDestinations([waypoint]) { [weak self] _, error in
+        // Google needs the rider's position to route from. Its provider
+        // was only started with guidance, and a route asked for soon after
+        // launch failed with "location unavailable" (2026-12-20).
+        session.roadSnappedLocationProvider?.startUpdatingLocation()
+        request(waypoint, to: place, retries: Self.locationRetries)
+        remember(place)
+    }
+
+    /// Asks Google for the route, again after a pause while it has no
+    /// position yet.
+    private func request(_ waypoint: GMSNavigationWaypoint, to place: Place, retries: Int) {
+        session?.navigator?.setDestinations([waypoint]) { [weak self] _, error in
+            let code = (error as NSError?)?.code
             let error = error.map { "\($0.localizedDescription) (\(($0 as NSError).code))" }
             Task { @MainActor in
                 guard let self else { return }
-                if let error {
-                    self.status = "No route: \(error)"
-                    self.log.add("navigation: no route: \(error)")
+                guard let error else {
+                    self.preview(place)
                     return
                 }
-                self.preview(place)
+                self.log.add("navigation: no route: \(error)")
+                guard code == Self.locationUnavailable, retries > 0 else {
+                    self.status = "No route: \(error)"
+                    return
+                }
+                self.status = "Waiting for your position…"
+                try? await Task.sleep(for: Self.locationWait)
+                self.request(waypoint, to: place, retries: retries - 1)
             }
         }
-        remember(place)
     }
 
     /// The route is found: show it and wait for the rider to start.

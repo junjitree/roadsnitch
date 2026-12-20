@@ -102,6 +102,7 @@ struct NavigationScreen: View {
             search.key = navigation.searchKey
             typing = phase == .search
         }
+        .onDisappear(perform: navigation.restLocation)
         // New results: show them all. A pick: show it with the rider.
         .onChange(of: search.results) { _, results in
             selected = nil
