@@ -27,6 +27,21 @@
   `Theme.yellow` for good and failing statuses, which are plain strings today.
   Compiled on CI only; how the two-level `foregroundStyle` reads on buttons and
   section headers is a guess.
+- **Place search through Google, written and unseen (2026-12-20).** The rider
+  found Apple's map on the search screen out of date. With a Google key,
+  `PlaceSearch` now asks Places API (New) Text Search over HTTPS (no new
+  dependency), sending the key with the `X-Ios-Bundle-Identifier` header so an
+  iOS-restricted key is accepted, and the screen draws Google's map
+  (`GoogleSearchMap`); Google's terms keep its places on its own map. It falls
+  back to Apple's search and map, with a note in the results, when there is no
+  key, Google answers anything but 200 (Places API (New) not enabled on the
+  key), or `PlaceSearch.dailyLimit` Google searches were made that day.
+  Unverified: that the request is accepted at all with the rider's key and
+  restriction; the free amount (Google's pages said 5,000 Text Search Pro
+  requests a month, on pages mixing old and new price lists, not a dated sheet);
+  that showing the map costs nothing; the field mask's billing tier. Each pause
+  in typing is one billed request; autocomplete sessions would be cheaper per
+  destination and are not used.
 - **Route map in the app, built and not run (2026-12-20).** The rider's
   complaint about the official app: taking the phone out shows only the turn the
   dash already shows. `RouteMap.swift` shows Google's navigation map attached to

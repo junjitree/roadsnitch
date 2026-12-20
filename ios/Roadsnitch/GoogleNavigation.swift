@@ -206,6 +206,9 @@ final class GoogleNavigation: NSObject, ObservableObject {
         }
     }
 
+    /// The key the SDK was given in this run, for Google's place search.
+    var searchKey: String? { hasKey ? providedKey : nil }
+
     /// Where the phone last was, if iOS has said.
     var lastLocation: CLLocationCoordinate2D? { location.location?.coordinate }
 

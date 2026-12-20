@@ -1,9 +1,12 @@
 import MapKit
 import SwiftUI
 
-/// Place search through Apple's MapKit, which is free; Google's Places API
-/// would be a second billed product. Results follow the typed text, each
-/// with its position, so they can be pinned on a map before one is chosen.
+/// Place search. With the rider's Google key it asks Google's Places API
+/// (Text Search), whose places match the Google map and the route; that is
+/// billed per request beyond a monthly free amount, so requests are counted
+/// against a daily limit. Without a key, past the limit, or when Google
+/// refuses (the API not enabled on the key), it asks Apple's MapKit, which
+/// is free. Results follow the typed text, each with its position.
 @MainActor
 final class PlaceSearch: ObservableObject {
     struct Result: Identifiable, Hashable {
@@ -13,18 +16,38 @@ final class PlaceSearch: ObservableObject {
         var id: String { place.id }
     }
 
+    /// Whose places the results are. Google's terms keep its places on its
+    /// own map, so the screen draws the map to match.
+    enum Source {
+        case google, apple
+    }
+
     /// How long typing must pause before a search is sent.
     private static let pause: Duration = .milliseconds(400)
-    /// How far around the rider results are preferred, in metres.
+    /// How far around the rider results are preferred, in metres; the most
+    /// Google's `locationBias` circle accepts.
     private static let reach: CLLocationDistance = 50_000
+    /// Google searches allowed a day. Google's price list gave Text Search
+    /// 5,000 free a month when this was written (2026-12-20); this stays
+    /// under that over a 31-day month.
+    static let dailyLimit = 150
+    private static let endpoint = URL(string: "https://places.googleapis.com/v1/places:searchText")
+    private static let fields = "places.displayName,places.formattedAddress,places.location"
 
     @Published var query = "" {
         didSet { search() }
     }
     @Published private(set) var results: [Result] = []
     @Published private(set) var error = ""
+    @Published private(set) var source = Source.apple
+    /// Why Apple's search is in use although a key is set, if it is.
+    @Published private(set) var note = ""
     /// Where to prefer results, if known.
     var near: CLLocationCoordinate2D?
+    /// The rider's Google key, if there is one.
+    var key: String? {
+        didSet { source = key == nil ? .apple : .google }
+    }
     private var running: Task<Void, Never>?
 
     private func search() {
@@ -38,29 +61,108 @@ final class PlaceSearch: ObservableObject {
         running = Task {
             try? await Task.sleep(for: Self.pause)
             guard !Task.isCancelled else { return }
-            let request = MKLocalSearch.Request()
-            request.naturalLanguageQuery = text
-            request.resultTypes = [.address, .pointOfInterest]
-            if let near {
-                request.region = MKCoordinateRegion(
-                    center: near, latitudinalMeters: Self.reach, longitudinalMeters: Self.reach)
-            }
             do {
-                let response = try await MKLocalSearch(request: request).start()
+                var found: [Result]?
+                if source == .google, let key { found = try await google(text, key: key) }
+                let places = try await found ?? apple(text)
                 guard !Task.isCancelled else { return }
-                results = response.mapItems.map { item in
-                    let coordinate = item.placemark.coordinate
-                    return Result(
-                        place: .init(
-                            name: item.name ?? text, latitude: coordinate.latitude, longitude: coordinate.longitude),
-                        detail: item.placemark.title ?? "")
-                }
-                error = results.isEmpty ? "Nothing found" : ""
+                results = places
+                error = places.isEmpty ? "Nothing found" : ""
             } catch {
                 guard !Task.isCancelled else { return }
                 results = []
                 self.error = "Search failed: \(error.localizedDescription)"
             }
+        }
+    }
+
+    /// Google's places for the text, or nil, with Apple's search taking
+    /// over, when today's limit is used up or Google refuses the request.
+    private func google(_ text: String, key: String) async throws -> [Result]? {
+        guard let endpoint = Self.endpoint else { return nil }
+        guard countToday() <= Self.dailyLimit else {
+            fallBack("Today's \(Self.dailyLimit) Google searches are used; using Apple's")
+            return nil
+        }
+        struct Coordinate: Codable {
+            let latitude: Double
+            let longitude: Double
+        }
+        struct Circle: Encodable {
+            let center: Coordinate
+            let radius: Double
+        }
+        struct Bias: Encodable {
+            let circle: Circle
+        }
+        struct Query: Encodable {
+            let textQuery: String
+            let locationBias: Bias?
+        }
+        struct Answer: Decodable {
+            struct Name: Decodable {
+                let text: String
+            }
+            struct Found: Decodable {
+                let displayName: Name?
+                let formattedAddress: String?
+                let location: Coordinate
+            }
+            let places: [Found]?
+        }
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(key, forHTTPHeaderField: "X-Goog-Api-Key")
+        // A key restricted to iOS apps is matched against this header.
+        request.setValue(Bundle.main.bundleIdentifier, forHTTPHeaderField: "X-Ios-Bundle-Identifier")
+        request.setValue(Self.fields, forHTTPHeaderField: "X-Goog-FieldMask")
+        let bias = near.map {
+            Bias(circle: Circle(center: Coordinate(latitude: $0.latitude, longitude: $0.longitude), radius: Self.reach))
+        }
+        request.httpBody = try JSONEncoder().encode(Query(textQuery: text, locationBias: bias))
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            fallBack("Google's search answered \(status) (is Places API (New) enabled for the key?); using Apple's")
+            return nil
+        }
+        return try JSONDecoder().decode(Answer.self, from: data).places?.map { found in
+            Result(
+                place: .init(
+                    name: found.displayName?.text ?? text, latitude: found.location.latitude,
+                    longitude: found.location.longitude),
+                detail: found.formattedAddress ?? "")
+        } ?? []
+    }
+
+    private func fallBack(_ why: String) {
+        source = .apple
+        note = why
+    }
+
+    /// Counts one more Google search today and returns today's total.
+    private func countToday() -> Int {
+        let defaults = UserDefaults.standard
+        let today = Date.now.formatted(.iso8601.year().month().day())
+        let count = (defaults.string(forKey: "places-day") == today ? defaults.integer(forKey: "places-count") : 0) + 1
+        defaults.set(today, forKey: "places-day")
+        defaults.set(count, forKey: "places-count")
+        return count
+    }
+
+    private func apple(_ text: String) async throws -> [Result] {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = text
+        request.resultTypes = [.address, .pointOfInterest]
+        if let near {
+            request.region = MKCoordinateRegion(center: near, latitudinalMeters: Self.reach, longitudinalMeters: Self.reach)
+        }
+        return try await MKLocalSearch(request: request).start().mapItems.map { item in
+            let coordinate = item.placemark.coordinate
+            return Result(
+                place: .init(name: item.name ?? text, latitude: coordinate.latitude, longitude: coordinate.longitude),
+                detail: item.placemark.title ?? "")
         }
     }
 }
@@ -76,6 +178,8 @@ struct PlaceSearchView: View {
     @StateObject private var search = PlaceSearch()
     @Environment(\.dismiss) private var dismiss
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+    /// What Google's map shows: the same area as `camera`, or the rider.
+    @State private var area: MKMapRect?
     @State private var selected: String?
     @FocusState private var typing: Bool
 
@@ -105,16 +209,24 @@ struct PlaceSearchView: View {
         GeometryReader { screen in
             let card = pinned.isEmpty || typing ? 0 : screen.size.height * Self.cardShare
             ZStack(alignment: .bottom) {
-                Map(position: $camera, selection: $selected) {
-                    UserAnnotation()
-                    ForEach(pinned) { result in
-                        Marker(result.place.name, coordinate: result.place.coordinate)
-                            .tint(Theme.red)
-                            .tag(result.id)
+                Group {
+                    if search.source == .google {
+                        GoogleSearchMap(
+                            pins: pinned, selected: $selected, area: area, rider: navigation.lastLocation,
+                            covered: card)
+                    } else {
+                        Map(position: $camera, selection: $selected) {
+                            UserAnnotation()
+                            ForEach(pinned) { result in
+                                Marker(result.place.name, coordinate: result.place.coordinate)
+                                    .tint(Theme.red)
+                                    .tag(result.id)
+                            }
+                        }
+                        // The card covers the bottom, so the map frames above it.
+                        .safeAreaPadding(.bottom, card)
                     }
                 }
-                // The card covers the bottom, so the map frames above it.
-                .safeAreaPadding(.bottom, card)
                 .ignoresSafeArea(edges: .bottom)
                 if card > 0 {
                     VStack(spacing: 0) {
@@ -157,6 +269,7 @@ struct PlaceSearchView: View {
         .onAppear {
             navigation.requestLocation()
             search.near = navigation.lastLocation
+            search.key = navigation.searchKey
             typing = true
         }
         // New results: show them all. A pick: show it with the rider.
@@ -267,6 +380,9 @@ struct PlaceSearchView: View {
             if !search.error.isEmpty {
                 Text(search.error).font(.footnote).foregroundStyle(.secondary).padding(16)
             }
+            if !search.note.isEmpty {
+                Text(search.note).font(.footnote).foregroundStyle(Theme.yellow).padding(16)
+            }
         }
     }
 
@@ -277,6 +393,7 @@ struct PlaceSearchView: View {
         let points = (places + [navigation.lastLocation].compactMap { $0 }).map(MKMapPoint.init)
         guard !places.isEmpty, let first = points.first else {
             camera = .userLocation(fallback: .automatic)
+            area = nil
             return
         }
         var rect = points.dropFirst().reduce(MKMapRect(origin: first, size: .init())) {
@@ -287,6 +404,7 @@ struct PlaceSearchView: View {
         let height = max(rect.height * (1 + 2 * Self.margin), least)
         rect = rect.insetBy(dx: (rect.width - width) / 2, dy: (rect.height - height) / 2)
         camera = .rect(rect)
+        area = rect
     }
 
     private func go(to place: GoogleNavigation.Place) {
