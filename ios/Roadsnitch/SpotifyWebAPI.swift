@@ -32,7 +32,12 @@ struct SpotifyWebAPI {
     struct Playlist: Codable, Equatable {
         let name: String
         let uri: String
+
+        /// The entry `likedSongs` makes, which is no playlist to Spotify.
+        var isLikedSongs: Bool { uri.hasSuffix(SpotifyWebAPI.collectionSuffix) }
     }
+
+    private static let collectionSuffix = ":collection"
 
     enum Failure: Error, CustomStringConvertible {
         /// The access token is no longer accepted.
@@ -146,7 +151,7 @@ struct SpotifyWebAPI {
         struct Profile: Decodable { let id: String }
         let data = try await send("GET", Self.profileURL, body: nil, token: token)
         let id = try JSONDecoder().decode(Profile.self, from: data).id
-        return Playlist(name: "Liked Songs", uri: "spotify:user:\(id):collection")
+        return Playlist(name: "Liked Songs", uri: "spotify:user:\(id)" + Self.collectionSuffix)
     }
 
     private func request(_ method: String, _ path: String, token: String) async throws -> Data {

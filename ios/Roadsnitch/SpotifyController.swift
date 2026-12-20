@@ -40,6 +40,7 @@ final class SpotifyController: NSObject, ObservableObject {
     /// UserDefaults key of the playlists last read, so the dash lists them
     /// when it wakes the app in the background.
     private static let playlistsKey = "spotify-playlists"
+    private static let likedContextKey = "spotify-liked-context"
     /// How often now-playing is fetched from the Web API while App Remote is
     /// not connected (only while iOS lets the app run).
     static let pollInterval: TimeInterval = 5
@@ -98,9 +99,16 @@ final class SpotifyController: NSObject, ObservableObject {
     @Published private(set) var paused = true
     /// The URI of the playlist or album the track plays from, if known.
     private var context: String?
-    /// A playlist just picked, by URI, until Spotify reports playing from
-    /// it: what it reports meanwhile is the music before, and is not shown.
-    private var awaited: String?
+    /// A playlist just picked, and the context that played before it, until
+    /// Spotify reports something else than that: what it reports meanwhile
+    /// is the music before, and is not shown.
+    private var awaited: (playlist: SpotifyWebAPI.Playlist, before: String?)?
+    /// The context Spotify reports while Liked Songs plays. It is not the
+    /// collection URI the play request takes (seen 2026-12-20: a playlist
+    /// URI of Spotify's own), so it is learnt from the first pick.
+    private var likedContext = UserDefaults.standard.string(forKey: SpotifyController.likedContextKey) {
+        didSet { UserDefaults.standard.set(likedContext, forKey: Self.likedContextKey) }
+    }
     /// A press is starting a Spotify that was not running; until it shows
     /// up on Spotify's servers, the dash says so and its presses wait.
     @Published private(set) var starting = false
@@ -365,7 +373,11 @@ final class SpotifyController: NSObject, ObservableObject {
         do {
             let token = try await freshToken()
             guard let player = try await web.player(token: token) else {
-                show(title: title, artist: artist, playing: false, context: context, via: "web, no player")
+                // Not while a pick waits for its first report: this one
+                // carries no news of it.
+                if awaited == nil {
+                    show(title: title, artist: artist, playing: false, context: context, via: "web, no player")
+                }
                 return false
             }
             seen()
@@ -644,7 +656,7 @@ final class SpotifyController: NSObject, ObservableObject {
         // The playlist's name over empty lines until Spotify reports a
         // track from it: the music page showed the song before meanwhile,
         // also from reads still under way for earlier presses (2026-12-20).
-        awaited = playlist.uri
+        awaited = (playlist, context)
         context = playlist.uri
         title = ""
         artist = ""
@@ -659,7 +671,7 @@ final class SpotifyController: NSObject, ObservableObject {
                 status = "Playlist failed: \(error)"
             }
             // Never reported: show whatever Spotify does play.
-            if awaited == playlist.uri {
+            if awaited?.playlist == playlist {
                 log.add("Spotify: the picked playlist was not reported playing")
                 awaited = nil
                 await readPlayer()
@@ -681,7 +693,7 @@ final class SpotifyController: NSObject, ObservableObject {
     /// where it is (resumed if paused) and is not started again.
     private func carriesOn(_ playlist: SpotifyWebAPI.Playlist, token: String) async throws -> Bool {
         guard let player = try await web.player(token: token) else { return false }
-        guard player.context == playlist.uri else {
+        guard plays(playlist, in: player.context) else {
             log.add("Spotify (web): on \(player.context ?? "no playlist"), not the one picked")
             return false
         }
@@ -881,12 +893,18 @@ final class SpotifyController: NSObject, ObservableObject {
     /// track.
     func publish() {
         // Headed by the playlist it plays from, if it is one of the rider's.
-        let header = playlists.first { $0.uri == context }.map { Self.header($0.name) } ?? "Spotify"
+        let header = playlists.first { plays($0, in: context) }.map { Self.header($0.name) } ?? "Spotify"
         if let note {
             onTrack?(header, note.title, note.detail, !paused)
         } else {
             onTrack?(header, title, artist, !paused)
         }
+    }
+
+    /// Whether this context, as the player reports it, is this playlist.
+    private func plays(_ playlist: SpotifyWebAPI.Playlist, in context: String?) -> Bool {
+        guard let context else { return false }
+        return context == playlist.uri || (playlist.isLikedSongs && context == likedContext)
     }
 
     /// A playlist's name as a header: cut to `headerLength` characters, the
@@ -899,8 +917,16 @@ final class SpotifyController: NSObject, ObservableObject {
 
     private func show(title: String, artist: String, playing: Bool, context: String?, via source: String) {
         if let awaited {
-            guard context == awaited else { return }
+            // Still the music before, unless the pick was of that itself.
+            guard context != awaited.before || plays(awaited.playlist, in: context) else { return }
             self.awaited = nil
+            // Whatever follows a pick of Liked Songs is how Spotify reports
+            // it, unless that is one of the rider's playlists.
+            if awaited.playlist.isLikedSongs, let context, !playlists.contains(where: { $0.uri == context }),
+               context != likedContext {
+                likedContext = context
+                log.add("Spotify: Liked Songs is reported as \(context)")
+            }
         }
         let changed = title != self.title || artist != self.artist || playing != !paused
             || context != self.context
