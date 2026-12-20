@@ -126,12 +126,19 @@ struct NavigationScreen: View {
                     // Google's terms keep other providers' places off its map.
                     pins: phase == .search && search.source == .google ? pinned : [],
                     selected: $selected, area: area,
-                    // Google's map adds the bottom safe area itself, so
-                    // only the card is named here. While guiding the map
-                    // ends behind the card's top edge, as below.
-                    covered: card == 0
-                        ? (player ? Self.musicBar + Self.edge + Self.cardGap : 0)
-                        : phase == .guiding ? Self.cornerRadius + Self.cardGap : card + Self.cardGap,
+                    // What lies over the map, for it to keep its own marks
+                    // and the camera clear of: the bars at the top, and at
+                    // the bottom a card or the music bar. Where the map
+                    // runs into the bottom safe area, that too; while
+                    // guiding it ends behind the card's top edge instead.
+                    covered: UIEdgeInsets(
+                        top: screen.safeAreaInsets.top + Self.cardGap, left: 0,
+                        bottom: phase == .guiding
+                            ? Self.cornerRadius + Self.cardGap
+                            : screen.safeAreaInsets.bottom
+                                + (card > 0
+                                    ? card + Self.cardGap : player ? Self.musicBar + Self.edge + Self.cardGap : 0),
+                        right: 0),
                     overview: overview
                 )
                 // While guiding the map ends just behind the card's top
@@ -596,8 +603,8 @@ private struct NavigationMap: UIViewRepresentable {
     @Binding var selected: String?
     /// The area to show while searching, or nil for the rider.
     let area: MKMapRect?
-    /// How much of the bottom the results card covers, in points.
-    let covered: CGFloat
+    /// How far in from each edge the screen's bars and cards cover the map.
+    let covered: UIEdgeInsets
     /// While guiding: show the whole route, not the rider.
     let overview: Bool
 
@@ -612,7 +619,7 @@ private struct NavigationMap: UIViewRepresentable {
         var routed = false
         var phase: NavigationScreen.Phase?
         var area: MKMapRect?
-        var covered: CGFloat = -1
+        var covered: UIEdgeInsets?
         var overview = false
 
         init(_ parent: NavigationMap) { self.parent = parent }
@@ -635,6 +642,11 @@ private struct NavigationMap: UIViewRepresentable {
         }
         let map = GMSMapView(options: options)
         map.isMyLocationEnabled = true
+        // The screen names everything that covers the map, the safe areas
+        // included. Left to add those itself, the map knew nothing of the
+        // bars the screen lays over its top, and its compass sat against
+        // them (seen on the phone, 2026-12-20).
+        map.paddingAdjustmentBehavior = .never
         map.delegate = context.coordinator
         return map
     }
@@ -671,7 +683,7 @@ private struct NavigationMap: UIViewRepresentable {
         }
         if state.covered != covered {
             state.covered = covered
-            map.padding = UIEdgeInsets(top: 0, left: 0, bottom: covered, right: 0)
+            map.padding = covered
         }
         let sameArea: Bool
         switch (state.area, area) {
