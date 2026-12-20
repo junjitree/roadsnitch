@@ -29,6 +29,8 @@ struct NavigationScreen: View {
 
     /// The least the map shows across, in metres, however close the pins.
     private static let leastSpan: CLLocationDistance = 3_000
+    /// What the map shows across, in metres, around a picked place.
+    private static let pickSpan: CLLocationDistance = 1_500
     /// Room left around the pins, as a share of what they span.
     private static let margin = 0.25
     /// The results card's share of the screen's height.
@@ -88,11 +90,7 @@ struct NavigationScreen: View {
                         Text("Recent").font(.footnote).foregroundStyle(.secondary)
                             .padding(.horizontal, 16).padding(.top, 12)
                     }
-                    // One named place was chosen: go straight to its route.
-                    rows(Array(listed.prefix(Self.dropdownRows))) { result in
-                        selected = result.id
-                        navigation.start(to: result.place)
-                    }
+                    rows(Array(listed.prefix(Self.dropdownRows)))
                 }
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
                 .shadow(radius: 4)
@@ -115,7 +113,7 @@ struct NavigationScreen: View {
         .onDisappear(perform: navigation.restLocation)
         // Each ride starts following the rider.
         .onChange(of: navigation.guiding) { _, _ in overview = false }
-        // New results: show them all. A pick: show it with the rider.
+        // New results: show them all. A pick: move in on it.
         .onChange(of: search.results) { _, results in
             selected = nil
             frame(results.map(\.place.coordinate))
@@ -123,7 +121,11 @@ struct NavigationScreen: View {
         .onChange(of: selected) { _, _ in
             guard let picked else { return }
             typing = false
-            frame([picked.place.coordinate])
+            // Its neighbourhood, not the whole way from the rider: the
+            // route's preview shows that.
+            let centre = MKMapPoint(picked.place.coordinate)
+            let span = Self.pickSpan * MKMapPointsPerMeterAtLatitude(picked.place.coordinate.latitude)
+            area = MKMapRect(x: centre.x - span / 2, y: centre.y - span / 2, width: span, height: span)
         }
     }
 
@@ -232,8 +234,7 @@ struct NavigationScreen: View {
                         Text(navigation.status).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                // One of several pins: show it first, route on the button.
-                ScrollView { rows(pinned) { selected = $0.id } }
+                ScrollView { rows(pinned) }
             }
         }
     }
@@ -306,11 +307,11 @@ struct NavigationScreen: View {
         .foregroundStyle(.primary)
     }
 
-    private func rows(_ results: [PlaceSearch.Result], pick: @escaping (PlaceSearch.Result) -> Void) -> some View {
+    private func rows(_ results: [PlaceSearch.Result]) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(results) { result in
                 Button {
-                    pick(result)
+                    selected = result.id
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(Theme.red)
