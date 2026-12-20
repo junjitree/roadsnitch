@@ -198,6 +198,24 @@
   one ringing Messenger call was not reported at all, cause unknown (guess:
   Messenger was on screen and rang inside its own app). For answering, iOS's own
   Announce Calls does it by voice through AirPods.
+
+- **Untried lead for answering a call: have the TFT send the key press itself
+  (2026-12-20).** The official Android app answers with Android's own
+  `TelecomManager.acceptRingingCall` (`DmPhoneManager`), which has no iOS
+  counterpart, so its call pages do not help. But the assignment message can
+  tell the TFT to send a HID usage straight to the phone instead of reporting
+  the press to the app: `AssignmentBuilder` does this for VOLUME_UP and
+  VOLUME_DOWN (`01 ‖ id ‖ function ‖ 01 ‖ 07 ‖ usage ‖ 00`), and the app's GATT
+  table names the standard HID service. A key press from a paired keyboard
+  reaches iOS as hardware input, not as an app's request, so it is not subject
+  to the limits that stopped the two tests above. All of the following is
+  unverified: that the CBR650R's TFT offers the HID service to an iPhone at all
+  (iOS hides that service from apps, so the app's service list cannot show it;
+  the rider's Bluetooth settings or the Linux `info` command can); that the TFT
+  accepts the HID event type for a function other than 5 and 6, which no button
+  on this bike was seen to send; that the usage-page byte accepts anything but
+  `07`; and which usage, if any, makes iOS answer a ringing call. Needs the real
+  bike: the fake dash has no HID side.
 - **Fake dash: refuse menu screens the TFT cannot draw.** The CBR650R kept its
   last screen when sent a menu screen with an icon and two text lines
   (2026-12-20, build 42: acknowledged with receipt status 1, not drawn), and
