@@ -176,14 +176,14 @@ final class GoogleNavigation: NSObject, ObservableObject {
                     self.log.add("navigation: no route: \(error)")
                     return
                 }
-                self.begin(place, navigator: navigator)
+                self.begin(place)
             }
         }
         remember(place)
     }
 
-    private func begin(_ place: Place, navigator: GMSNavigator) {
-        guard let session else { return }
+    private func begin(_ place: Place) {
+        guard let session, let navigator = session.navigator else { return }
         navigator.isGuidanceActive = true
         if let provider = session.roadSnappedLocationProvider {
             provider.allowsBackgroundLocationUpdates = true
