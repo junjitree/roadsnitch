@@ -41,6 +41,7 @@ final class SpotifyController: NSObject, ObservableObject {
     /// when it wakes the app in the background.
     private static let playlistsKey = "spotify-playlists"
     private static let likedContextKey = "spotify-liked-context"
+    private static let lastTrackKey = "spotify-last-track"
     /// How often now-playing is fetched from the Web API while App Remote is
     /// not connected (only while iOS lets the app run).
     static let pollInterval: TimeInterval = 5
@@ -94,11 +95,22 @@ final class SpotifyController: NSObject, ObservableObject {
     @Published private(set) var status = "Not connected" {
         didSet { log.add("Spotify: \(status)") }
     }
-    @Published private(set) var title = ""
-    @Published private(set) var artist = ""
+    /// The track last shown, kept across launches: a Spotify that is not
+    /// playing reports nothing, and the music page opened empty.
+    private struct LastTrack: Codable {
+        let title: String
+        let artist: String
+        let context: String?
+    }
+
+    private static let lastTrack: LastTrack? = UserDefaults.standard.data(forKey: lastTrackKey)
+        .flatMap { try? JSONDecoder().decode(LastTrack.self, from: $0) }
+
+    @Published private(set) var title = SpotifyController.lastTrack?.title ?? ""
+    @Published private(set) var artist = SpotifyController.lastTrack?.artist ?? ""
     @Published private(set) var paused = true
     /// The URI of the playlist or album the track plays from, if known.
-    private var context: String?
+    private var context: String? = SpotifyController.lastTrack?.context
     /// A playlist just picked, the context that played before it and
     /// whether Spotify has been told to play it, until Spotify then reports
     /// something else than the context before: what it reports meanwhile is
@@ -954,6 +966,9 @@ final class SpotifyController: NSObject, ObservableObject {
         self.context = context
         paused = !playing
         log.add("Spotify (\(source)): \(playing ? "playing" : "paused") \(title) — \(artist)")
+        if let data = try? JSONEncoder().encode(LastTrack(title: title, artist: artist, context: context)) {
+            UserDefaults.standard.set(data, forKey: Self.lastTrackKey)
+        }
         publish()
     }
 }
