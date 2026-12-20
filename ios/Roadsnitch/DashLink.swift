@@ -92,6 +92,11 @@ final class DashLink: NSObject, ObservableObject {
     @Published private(set) var ready = false
     /// Request IDs for `keyTest`, started clear of the setup's own.
     private var keyTestID: UInt16 = 0x0100
+    /// Test: a function `assign` skips, so the dash is left to do whatever
+    /// it does with a button no app has claimed. Applies at the next connect.
+    @Published var unclaimed = (UserDefaults.standard.object(forKey: "key-test-unclaimed") as? Int).map(UInt8.init) {
+        didSet { UserDefaults.standard.set(unclaimed.map(Int.init), forKey: "key-test-unclaimed") }
+    }
     @Published private(set) var slot = DashLink.storedSlot()
     @Published private(set) var savedDash = UserDefaults.standard.string(forKey: DashLink.storedSlot().savedKey)
 
@@ -488,6 +493,12 @@ final class DashLink: NSObject, ObservableObject {
         status = "Claiming buttons…"
         var failures = 0
         for write in Rust.take(roadsnitch_assignment_writes(true)) {
+            // Test, see `KeyTestSection`: one function left unclaimed. A
+            // function assignment is `01 ‖ id(2) ‖ function ‖ event`.
+            if let unclaimed, write.count >= 4, write[0] == 0x01, write[3] == unclaimed {
+                log.add("key test: function \(unclaimed) left unclaimed")
+                continue
+            }
             drain(RS_UUID_ASSIGNMENT_CONTROL)
             try await self.write(RS_UUID_ASSIGNMENT_CONTROL, write, "assignment")
             guard let result = try await nextNotification(RS_UUID_ASSIGNMENT_CONTROL) else {

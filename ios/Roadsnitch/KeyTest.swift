@@ -56,13 +56,21 @@ struct KeyTestSection: View {
             Button("Make the dash send this key") {
                 dash.keyTest(function: button.function, key: (key.page, key.usage))
             }
+            .disabled(!dash.ready)
             Button("Back to normal for this button") {
                 dash.keyTest(function: button.function, key: nil)
             }
+            .disabled(!dash.ready)
+            Toggle("Leave this button unclaimed", isOn: Binding(
+                get: { dash.unclaimed == button.function },
+                set: { dash.unclaimed = $0 ? button.function : nil }
+            ))
+            Text("Unclaimed applies from the next connect, until switched off: the dash is not asked for this button at all.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Text("The Log shows whether the dash accepted. Reconnecting also puts every button back.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
-        .disabled(!dash.ready)
     }
 }
