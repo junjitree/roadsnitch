@@ -10,7 +10,7 @@ struct RoadsnitchApp: App {
         WindowGroup {
             ContentView(
                 model: model, spotify: model.spotify, dash: model.dash, sound: model.sound,
-                demoRoute: model.demoRoute, log: model.log)
+                demoRoute: model.demoRoute, navigation: model.navigation, log: model.log)
                 .onOpenURL { model.spotify.handle(url: $0) }
                 .background(SystemVolumeHost(volume: model.volume).frame(width: 1, height: 1).opacity(0.01))
         }
@@ -30,8 +30,10 @@ struct ContentView: View {
     @ObservedObject var dash: DashLink
     @ObservedObject var sound: PressSound
     @ObservedObject var demoRoute: DemoRoute
+    @ObservedObject var navigation: GoogleNavigation
     @ObservedObject var log: EventLog
     @State private var importingSound = false
+    @State private var googleKey = ""
 
     var body: some View {
         NavigationStack {
@@ -82,7 +84,39 @@ struct ContentView: View {
                     }
                 }
 
-                Section("Navigation") {
+                Section {
+                    if !navigation.hasKey {
+                        SecureField("Google API key", text: $googleKey)
+                        Button("Save key") {
+                            navigation.saveKey(googleKey)
+                            googleKey = ""
+                        }
+                        .disabled(googleKey.isEmpty)
+                    } else if let destination = navigation.destination {
+                        Text("To \(destination.name)").font(.headline)
+                        Button("End route", role: .destructive, action: navigation.stop)
+                    } else {
+                        NavigationLink("Where to?") { PlaceSearchView(navigation: navigation) }
+                    }
+                    if !navigation.status.isEmpty {
+                        Text(navigation.status).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if navigation.hasKey {
+                        Toggle("Motorcycle routes, where Google has them", isOn: $navigation.motorcycleRoutes)
+                        Stepper(value: $navigation.dailyLimit, in: GoogleNavigation.dailyLimitRange) {
+                            Text("Destinations today: \(navigation.usedToday) of \(navigation.dailyLimit)")
+                        }
+                        Button("Remove Google key", role: .destructive, action: navigation.forgetKey)
+                    }
+                } header: {
+                    Text("Navigation")
+                } footer: {
+                    Text(
+                        "Guidance by Google Maps, on your own API key. Google's terms forbid using it with a device built into a vehicle (Maps Platform Terms 3.2.3(f)); adding a key accepts that risk to your Google Cloud account."
+                    )
+                }
+
+                Section("Demo route") {
                     if demoRoute.running {
                         Button("Stop the demo route", action: demoRoute.stop)
                     } else {

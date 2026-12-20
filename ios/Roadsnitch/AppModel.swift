@@ -11,6 +11,7 @@ final class AppModel: ObservableObject {
     let volume: SystemVolume
     let sound: PressSound
     let demoRoute = DemoRoute()
+    let navigation: GoogleNavigation
 
     /// Experiment: Spotify asks apps to disconnect in the background; riding
     /// with a locked phone needs the opposite. Off restores Spotify's advice.
@@ -25,6 +26,7 @@ final class AppModel: ObservableObject {
         dash = DashLink(log: log)
         volume = SystemVolume(log: log)
         sound = PressSound(log: log)
+        navigation = GoogleNavigation(log: log)
         log.add("roadsnitch, Rust library \(String(cString: roadsnitch_version()))")
         spotify.onTrack = { [weak self] app, title, artist, playing in
             self?.dash.show(app: app, title: title, artist: artist, playing: playing)
@@ -34,6 +36,10 @@ final class AppModel: ObservableObject {
             self?.dash.showRoute(step.maneuver, side: step.side, exit: step.exit, metres: metres, road: step.road)
         }
         demoRoute.onEnd = { [weak self] in self?.dash.clearRoute() }
+        navigation.onStep = { [weak self] maneuver, side, exit, metres, road in
+            self?.dash.showRoute(maneuver, side: side, exit: exit, metres: metres, road: road)
+        }
+        navigation.onEnd = { [weak self] in self?.dash.clearRoute() }
         // Woken in the background by the dash: fetch now-playing for its
         // screen without waiting for the app to be opened.
         dash.onReady = { [weak self] in self?.spotify.connect() }
@@ -65,7 +71,10 @@ final class AppModel: ObservableObject {
         case Int32(RS_PRESS_REPEAT_MANEUVER.rawValue):
             log.add("repeat manoeuvre: no voice guidance yet")
             sound.play()
-        case Int32(RS_PRESS_END_ROUTE.rawValue): demoRoute.stop(); sound.play()
+        case Int32(RS_PRESS_END_ROUTE.rawValue):
+            demoRoute.stop()
+            navigation.stop()
+            sound.play()
         default:
             log.add("press \(function): unknown command \(command)")
         }

@@ -9,6 +9,9 @@ packages:
   SpotifyiOS:
     url: https://github.com/spotify/ios-sdk
     exactVersion: 5.0.1
+  GoogleNavigation:
+    url: https://github.com/googlemaps/ios-navigation-sdk
+    exactVersion: 11.4.0
 targets:
   Roadsnitch:
     type: application
@@ -32,10 +35,13 @@ targets:
         # host:port of tools/log-sink.py; empty turns live logs off.
         RoadsnitchLogSink: $(ROADSNITCH_LOG_SINK)
         NSBluetoothAlwaysUsageDescription:
-          roadsnitch talks to your motorcycle's dash over Bluetooth.
+          RoadSnitch talks to your motorcycle's dash over Bluetooth.
+        NSLocationWhenInUseUsageDescription:
+          RoadSnitch uses your location for turn-by-turn navigation.
         # bluetooth-central keeps the dash link (and so the app) alive with
-        # the phone locked; audio lets press sounds play then.
-        UIBackgroundModes: [bluetooth-central, audio]
+        # the phone locked; audio lets press sounds and voice guidance play
+        # then; location keeps guidance going.
+        UIBackgroundModes: [bluetooth-central, audio, location]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.junjitree.roadsnitch
@@ -52,3 +58,4 @@ targets:
         ROADSNITCH_LOG_SINK: ''
     dependencies:
       - package: SpotifyiOS
+      - package: GoogleNavigation
