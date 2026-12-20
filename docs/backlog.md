@@ -205,17 +205,24 @@
   counterpart, so its call pages do not help. But the assignment message can
   tell the TFT to send a HID usage straight to the phone instead of reporting
   the press to the app: `AssignmentBuilder` does this for VOLUME_UP and
-  VOLUME_DOWN (`01 ‖ id ‖ function ‖ 01 ‖ 07 ‖ usage ‖ 00`), and the app's GATT
-  table names the standard HID service. A key press from a paired keyboard
-  reaches iOS as hardware input, not as an app's request, so it is not subject
-  to the limits that stopped the two tests above. All of the following is
-  unverified: that the CBR650R's TFT offers the HID service to an iPhone at all
-  (iOS hides that service from apps, so the app's service list cannot show it;
-  the rider's Bluetooth settings or the Linux `info` command can); that the TFT
-  accepts the HID event type for a function other than 5 and 6, which no button
-  on this bike was seen to send; that the usage-page byte accepts anything but
-  `07`; and which usage, if any, makes iOS answer a ringing call. Needs the real
-  bike: the fake dash has no HID side.
+  VOLUME_DOWN (`01 ‖ id ‖ function ‖ 01 ‖ 07 ‖ usage ‖ 00`). The app's GATT
+  table lists the HID service, but that table lists every standard Bluetooth
+  service (blood pressure, glucose and the rest), so it says nothing about the
+  bike. A key press from a paired keyboard reaches iOS as hardware input, not as
+  an app's request, so it is not subject to the limits that stopped the two
+  tests above. All of the following is unverified: that the CBR650R's TFT offers
+  the HID service to an iPhone at all (iOS hides that service from apps, so the
+  app's service list cannot show it; the rider's Bluetooth settings or the Linux
+  `info` command can); that the TFT accepts the HID event type for a function
+  other than 5 and 6, which no button on this bike was seen to send; that the
+  usage-page byte accepts anything but `07`; and which usage, if any, makes iOS
+  answer a ringing call. Needs the real bike: the fake dash has no HID side. The
+  rider's Bluetooth settings show a "Share System Notifications" switch for the
+  dash entry (which entry, bike or fake dash, was not established). That switch
+  governs Apple's notification service for accessories (ANCS), through which an
+  accessory, not an app, can read notifications and answer or decline a call.
+  Whether the TFT uses it is unknown, and its firmware is not ours to change; a
+  box between phone and bike could use it.
 - **Fake dash: refuse menu screens the TFT cannot draw.** The CBR650R kept its
   last screen when sent a menu screen with an icon and two text lines
   (2026-12-20, build 42: acknowledged with receipt status 1, not drawn), and
