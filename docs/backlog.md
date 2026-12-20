@@ -53,7 +53,14 @@
   tapping a set one routes straight to the preview, an unset one starts a search
   whose picked place is saved, and the settings can set, change or clear them.
   Without a Google key in use the page shows a plain screen pointing at the
-  settings, since Google's map cannot be made before its key is given. Open
+  settings, since Google's map cannot be made before its key is given. The
+  track's cover is shown on the music bar and behind the round play/pause button
+  (`SpotifyController.art`), fetched from the Spotify app (`imageAPI`, written
+  from memory of the SDK and unseen working) or from the Web API's album images.
+  While guiding, the map view now ends just behind the route card's top edge:
+  twice the rider's arrow sat hidden behind the card although
+  `GMSMapView.padding` named the card's height, so padding alone does not move
+  Google's following camera enough; whether this cures it is unseen. Open
   points: there is no Spotify-connected indicator (the controller has no single
   trustworthy flag for it); the settings screen keeps standard-size rows;
   location now runs whenever the app is in front with a key (stopped on

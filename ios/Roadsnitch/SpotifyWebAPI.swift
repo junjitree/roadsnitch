@@ -11,6 +11,8 @@ struct SpotifyWebAPI {
         let playing: Bool
         /// The URI of the playlist or album it plays from, if any.
         let context: String?
+        /// The album's cover, if Spotify lists one.
+        let art: URL?
     }
 
     /// A Spotify Connect device on the account.
@@ -71,9 +73,16 @@ struct SpotifyWebAPI {
         struct Body: Decodable {
             struct Item: Decodable {
                 struct Artist: Decodable { let name: String }
+                struct Album: Decodable {
+                    struct Image: Decodable { let url: String }
+                    /// Widest first, as Spotify lists them.
+                    let images: [Image]
+                }
+
                 let name: String
                 /// Absent for podcast episodes.
                 let artists: [Artist]?
+                let album: Album?
             }
 
             struct Context: Decodable { let uri: String }
@@ -88,7 +97,8 @@ struct SpotifyWebAPI {
             title: item.name,
             artist: item.artists?.map(\.name).joined(separator: ", ") ?? "",
             playing: body.is_playing,
-            context: body.context?.uri)
+            context: body.context?.uri,
+            art: item.album?.images.first.flatMap { URL(string: $0.url) })
     }
 
     func send(_ command: Command, token: String) async throws {

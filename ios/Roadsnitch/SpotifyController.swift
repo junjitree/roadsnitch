@@ -109,6 +109,11 @@ final class SpotifyController: NSObject, ObservableObject {
     @Published private(set) var title = SpotifyController.lastTrack?.title ?? ""
     @Published private(set) var artist = SpotifyController.lastTrack?.artist ?? ""
     @Published private(set) var paused = true
+    /// The cover of the track shown, once fetched; nil until then.
+    @Published private(set) var art: UIImage?
+    /// What `art` was, or is being, fetched for: a track URI or a cover URL.
+    private var artKey: String?
+    private static let artSize = CGSize(width: 256, height: 256)
     /// The URI of the playlist or album the track plays from, if known.
     private var context: String? = SpotifyController.lastTrack?.context
     /// A playlist just picked, the context that played before it and
@@ -396,6 +401,7 @@ final class SpotifyController: NSObject, ObservableObject {
             seen()
             show(title: player.title, artist: player.artist, playing: player.playing,
                  context: player.context, via: "web")
+            loadArt(from: player.art)
             lastSeenRunning = Date()
             return true
         } catch {
@@ -945,6 +951,32 @@ final class SpotifyController: NSObject, ObservableObject {
         return kept.trimmingCharacters(in: .whitespaces) + headerCut
     }
 
+    /// Fetches the cover Spotify's servers list for the track shown.
+    private func loadArt(from url: URL?) {
+        guard let url, artKey != url.absoluteString else { return }
+        artKey = url.absoluteString
+        Task {
+            guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data),
+                  artKey == url.absoluteString
+            else { return }
+            art = image
+        }
+    }
+
+    /// Fetches the cover of the track shown from the Spotify app.
+    private func loadArt(of track: SPTAppRemoteTrack) {
+        let uri = track.uri
+        guard artKey != uri else { return }
+        artKey = uri
+        appRemote?.imageAPI?.fetchImage(forItem: track, with: Self.artSize) { [weak self] image, _ in
+            guard let image = image as? UIImage else { return }
+            Task { @MainActor in
+                guard let self, self.artKey == uri else { return }
+                self.art = image
+            }
+        }
+    }
+
     private func show(title: String, artist: String, playing: Bool, context: String?, via source: String) {
         if let awaited {
             // Still the music before, unless the pick was of that itself.
@@ -961,6 +993,11 @@ final class SpotifyController: NSObject, ObservableObject {
         let changed = title != self.title || artist != self.artist || playing != !paused
             || context != self.context
         guard changed else { return }
+        // Another track: its cover is fetched by whoever reported it.
+        if title != self.title || artist != self.artist {
+            art = nil
+            artKey = nil
+        }
         self.title = title
         self.artist = artist
         self.context = context
@@ -1086,6 +1123,7 @@ extension SpotifyController: SPTAppRemotePlayerStateDelegate {
             lastSeenRunning = Date()
             show(title: playerState.track.name, artist: playerState.track.artist.name,
                  playing: !playerState.isPaused, context: playerState.contextURI.absoluteString, via: "app")
+            loadArt(of: playerState.track)
         }
     }
 }

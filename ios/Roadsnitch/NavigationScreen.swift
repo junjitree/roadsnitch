@@ -36,9 +36,8 @@ struct NavigationScreen: View {
     /// The least the map shows across, in metres, however close the pins.
     private static let leastSpan: CLLocationDistance = 3_000
     /// Clear map kept above a card, so Google's marks do not touch its
-    /// edge, and the larger room kept for the rider's arrow while guiding.
+    /// edge.
     private static let cardGap: CGFloat = 4
-    private static let arrowGap: CGFloat = 58
     /// What the map shows across, in metres, around a picked place.
     private static let pickSpan: CLLocationDistance = 1_500
     /// Room left around the pins, as a share of what they span.
@@ -63,6 +62,7 @@ struct NavigationScreen: View {
     private static let guidingCard: CGFloat = 96
     /// The music bar, and the room under it.
     private static let musicBar: CGFloat = 80
+    private static let artSide: CGFloat = 56
     private static let edge: CGFloat = 12
 
     private var phase: Phase {
@@ -126,18 +126,21 @@ struct NavigationScreen: View {
                     // Google's terms keep other providers' places off its map.
                     pins: phase == .search && search.source == .google ? pinned : [],
                     selected: $selected, area: area,
-                    // Google's map adds the bottom safe area itself: adding
-                    // it here too left its logo floating well above the
-                    // card (seen on the phone, 2026-12-20). While guiding
-                    // the extra stays, as the card once hid the rider's
-                    // arrow and the cure has not been seen without it.
+                    // Google's map adds the bottom safe area itself, so
+                    // only the card is named here. While guiding the map
+                    // ends behind the card's top edge, as below.
                     covered: card == 0
                         ? (player ? Self.musicBar + Self.edge + Self.cardGap : 0)
-                        : phase == .guiding ? card + Self.arrowGap : card + Self.cardGap,
+                        : phase == .guiding ? Self.cornerRadius + Self.cardGap : card + Self.cardGap,
                     overview: overview
                 )
+                // While guiding the map ends just behind the card's top
+                // edge: lying under the card and told to keep clear of it,
+                // Google's following camera still put the rider's arrow
+                // behind it (seen on the phone twice, 2026-12-20).
+                .padding(.bottom, phase == .guiding ? card - Self.cornerRadius : 0)
                 // Under the bar too: stopping at it leaves a black band.
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: phase == .guiding ? [.top, .horizontal] : .all)
                 switch phase {
                 case .search:
                     if card > 0 { results.frame(height: card) } else if player { music.padding(.bottom, Self.edge) }
@@ -466,7 +469,22 @@ struct NavigationScreen: View {
             .accessibilityLabel(navigation.muted ? "Turn the voice on" : "Turn the voice off")
             // The music bar, shrunk: the track's name is on the dash.
             if hasMusic {
-                round("playpause.fill", action: spotify.togglePlayPause).accessibilityLabel("Play or pause")
+                Button(action: spotify.togglePlayPause) {
+                    Image(systemName: "playpause.fill")
+                        .font(.title2)
+                        .frame(width: Self.target, height: Self.target)
+                        .background {
+                            // The cover, darkened so the symbol reads on it.
+                            if let art = spotify.art {
+                                Image(uiImage: art).resizable().scaledToFill().overlay(Color.black.opacity(0.45))
+                            } else {
+                                Theme.surface
+                            }
+                        }
+                        .clipShape(Circle())
+                }
+                .foregroundStyle(spotify.art == nil ? Theme.text : .white)
+                .accessibilityLabel("Play or pause")
             }
         }
         .shadow(radius: 3)
@@ -487,7 +505,14 @@ struct NavigationScreen: View {
     /// follows the state lags behind the music while the state comes back.
     private var music: some View {
         HStack(spacing: 14) {
-            Image(systemName: "music.note").font(.title2).foregroundStyle(Theme.green)
+            if let art = spotify.art {
+                Image(uiImage: art).resizable().scaledToFill()
+                    .frame(width: Self.artSide, height: Self.artSide)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            } else {
+                Image(systemName: "music.note").font(.title2).foregroundStyle(Theme.green)
+                    .frame(width: Self.artSide, height: Self.artSide)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(spotify.title).font(.headline).lineLimit(1)
                 Text(spotify.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -502,7 +527,7 @@ struct NavigationScreen: View {
             .accessibilityLabel("Play or pause")
         }
         .foregroundStyle(.primary)
-        .padding(.leading, 20)
+        .padding(.leading, 12)
         .padding(.trailing, 8)
         .frame(height: Self.musicBar)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
