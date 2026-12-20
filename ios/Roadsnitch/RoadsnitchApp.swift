@@ -124,6 +124,8 @@ struct ContentView: View {
                     )
                 }
 
+                KeyTestSection(dash: dash)
+
                 Section("Demo route") {
                     if demoRoute.running {
                         Button("Stop the demo route", action: demoRoute.stop)

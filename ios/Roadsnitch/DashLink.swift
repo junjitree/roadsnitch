@@ -90,6 +90,8 @@ final class DashLink: NSObject, ObservableObject {
     @Published private(set) var found: [Found] = []
     @Published private(set) var scanning = false
     @Published private(set) var ready = false
+    /// Request IDs for `keyTest`, started clear of the setup's own.
+    private var keyTestID: UInt16 = 0x0100
     @Published private(set) var slot = DashLink.storedSlot()
     @Published private(set) var savedDash = UserDefaults.standard.string(forKey: DashLink.storedSlot().savedKey)
 
@@ -505,6 +507,36 @@ final class DashLink: NSObject, ObservableObject {
     }
 
     /// Send a screen command and log its receipt.
+    /// Test (2026-12-20), see `KeyTestSection`: asks the dash to send a HID
+    /// key to the phone for one function in place of reporting its press,
+    /// or with no key to report it again, and logs the dash's answer. The
+    /// bytes follow the official app's volume assignment; they are built
+    /// here, outside the Rust library, because they are a guess under test.
+    func keyTest(function: UInt8, key: (page: UInt8, usage: UInt8)?) {
+        keyTestID &+= 1
+        let id = withUnsafeBytes(of: keyTestID.littleEndian) { Data($0) }
+        let event: [UInt8] = key.map { [0x01, $0.page, $0.usage, 0x00] } ?? [0x02]
+        let message = Data([0x01]) + id + Data([function] + event)
+        Task {
+            do {
+                drain(RS_UUID_ASSIGNMENT_CONTROL)
+                try await write(RS_UUID_ASSIGNMENT_CONTROL, message, "key test")
+                let result = try await nextNotification(RS_UUID_ASSIGNMENT_CONTROL)
+                let verdict: String
+                switch result.map({ Rust.with($0, { roadsnitch_assignment_result($0, $1) }) }) {
+                case 1: verdict = "accepted"
+                case 0: verdict = "refused"
+                case nil: verdict = "no answer in time"
+                default: verdict = "unreadable"
+                }
+                log.add("key test: function \(function) \(Data(event).hex): \(verdict) (\(result?.hex ?? "-"))")
+                try await write(RS_UUID_ASSIGNMENT_CONTROL, Rust.take(roadsnitch_assignment_end()), "assignment end")
+            } catch {
+                log.add("key test failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
     private func sendScreen(_ command: Data) async throws {
         drain(RS_UUID_DATA_CONTROL_POINT)
         try await write(RS_UUID_DATA_CONTROL_POINT, command, "screen")

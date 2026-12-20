@@ -216,13 +216,17 @@
   `info` command can); that the TFT accepts the HID event type for a function
   other than 5 and 6, which no button on this bike was seen to send; that the
   usage-page byte accepts anything but `07`; and which usage, if any, makes iOS
-  answer a ringing call. Needs the real bike: the fake dash has no HID side. The
-  rider's Bluetooth settings show a "Share System Notifications" switch for the
-  dash entry (which entry, bike or fake dash, was not established). That switch
-  governs Apple's notification service for accessories (ANCS), through which an
-  accessory, not an app, can read notifications and answer or decline a call.
-  Whether the TFT uses it is unknown, and its firmware is not ours to change; a
-  box between phone and bike could use it.
+  answer a ringing call. Needs the real bike: the fake dash has no HID side.
+  Test code for this is in the app, to remove once it has answered the question:
+  `KeyTestSection` (`KeyTest.swift`) and `DashLink.keyTest` let the rider pick a
+  button and a key and send the assignment to a connected dash, and the log
+  records the dash's answer. Not run at the bike. The rider's Bluetooth settings
+  show a "Share System Notifications" switch for the dash entry (which entry,
+  bike or fake dash, was not established). That switch governs Apple's
+  notification service for accessories (ANCS), through which an accessory, not
+  an app, can read notifications and answer or decline a call. Whether the TFT
+  uses it is unknown, and its firmware is not ours to change; a box between
+  phone and bike could use it.
 - **Fake dash: refuse menu screens the TFT cannot draw.** The CBR650R kept its
   last screen when sent a menu screen with an icon and two text lines
   (2026-12-20, build 42: acknowledged with receipt status 1, not drawn), and
