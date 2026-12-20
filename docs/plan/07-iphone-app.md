@@ -106,7 +106,8 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
   Connect Spotify), keeps them in UserDefaults for a dash that wakes the app
   locked, and plays one by its context URI (`SpotifyController.playPlaylist`),
   starting a closed Spotify first the way a play press does. All playlists are
-  listed (the rider's call).
+  listed (the rider's call), after Liked Songs, which the app adds as the
+  collection context of the rider's account (`SpotifyWebAPI.likedSongs`).
 - Apple Music afterwards, through Apple's own framework.
 
 ## Dash link

@@ -617,8 +617,11 @@ final class SpotifyController: NSObject, ObservableObject {
         Task {
             do {
                 let token = try await freshToken()
-                let read = try await web.playlists(token: token)
-                log.add("Spotify (web): \(read.count) playlists")
+                // Liked Songs first: it is no playlist to Spotify's API, and
+                // the list is the only way to it from the dash.
+                let liked = try await web.likedSongs(token: token)
+                let read = [liked] + (try await web.playlists(token: token))
+                log.add("Spotify (web): Liked Songs and \(read.count - 1) playlists")
                 guard read != playlists else { return }
                 playlists = read
                 UserDefaults.standard.set(try JSONEncoder().encode(read), forKey: Self.playlistsKey)

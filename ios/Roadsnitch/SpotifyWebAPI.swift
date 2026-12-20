@@ -53,6 +53,7 @@ struct SpotifyWebAPI {
     private static let host = "https://api.spotify.com/"
     private static let base = host + "v1/me/player"
     private static let playlistsURL = host + "v1/me/playlists"
+    private static let profileURL = host + "v1/me"
     /// Playlists per request, the most Spotify gives at once.
     private static let playlistsPage = 50
     /// Per request; a press on the bike should fail visibly, not hang.
@@ -135,6 +136,17 @@ struct SpotifyWebAPI {
             url = body.next
         }
         return all
+    }
+
+    /// The user's Liked Songs as something to play. Spotify's API lists it
+    /// with no playlist; its app reports it as the context
+    /// `spotify:user:<id>:collection`, which the play endpoint is reported
+    /// to take though its documentation does not name it.
+    func likedSongs(token: String) async throws -> Playlist {
+        struct Profile: Decodable { let id: String }
+        let data = try await send("GET", Self.profileURL, body: nil, token: token)
+        let id = try JSONDecoder().decode(Profile.self, from: data).id
+        return Playlist(name: "Liked Songs", uri: "spotify:user:\(id):collection")
     }
 
     private func request(_ method: String, _ path: String, token: String) async throws -> Data {
