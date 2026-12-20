@@ -207,8 +207,14 @@ The dash side, without Google: `roadsnitch_features::navigation` draws The
 guidance screen (manoeuvre icon, distance, end and repeat buttons) and its
 "End?" confirmation, the main menu's navigation item opens it, and "No route"
 shows when nothing runs. The app's "Play a demo route" button plays a made-up
-route through it, for the fake dash and the bike. Next: the Navigation SDK as
-the source, feeding the same `DashLink.showRoute`.
+route through it, for the fake dash and the bike.
+
+The Google source (`GoogleNavigation`, `PlaceSearch`): the key field, MapKit
+search with recent places, guidance through a headless `GMSNavigationSession`
+feeding `DashLink.showRoute`, the End press, a motorcycle-routes toggle and the
+daily limit. Builds on CI; not yet run on the phone. Next, after that run:
+favourites, the share sheet, the route preview, and switching the dash to
+navigation when a route starts (see the backlog).
 
 ## Before starting
 

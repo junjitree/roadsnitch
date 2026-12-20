@@ -17,15 +17,25 @@
   Bluetooth); no ESP32 or nRF52840 dongle. The T14 can stand in for the ESP32 at
   the bike (BLE central to the dash) and at the desk (AMS client to the iPhone).
   A desktop with a BLE adapter is at home and but cannot reach the bike.
-- **Navigation is the hardest later feature.** The Google Maps and Apple Maps
-  apps share live guidance only with CarPlay/Android Auto/Apple's own devices;
-  Google Maps' lock-screen Live Activity is not believed to reach accessories
-  through ANCS (unverified). Our route to Google's directions is Google's
-  Navigation SDK for iOS inside a phone app: its turn-by-turn data feed
-  (`GMSNavigatorListener` `didChangeNavInfo`, `GMSNavigationNavInfo`) is
-  documented for non-map displays and names two-wheelers. Billed per destination
-  with a monthly free allowance; check its terms before building. Needs a
-  Mac/Xcode and an Apple developer account. Notifications look feasible: ANCS is
+- **Google navigation built, not yet run on the phone (2026-12-20).**
+  `GoogleNavigation` (Navigation SDK 11.4.0, headless session) and `PlaceSearch`
+  (MapKit) compile on CI; nothing has been seen working. Check on the phone: the
+  key is accepted (its iOS restriction must list the bundle ID SideStore signs
+  with, shown under Build), Google's terms dialog appears even though the search
+  screen closes as it opens, a route starts, guidance keeps going with the phone
+  locked (when-in-use location plus the `location` background mode), and the
+  voice prompts mix with Spotify. Our guesses: which way the dash draws each
+  roundabout and U-turn icon (`GoogleNavigation.dash`), `simpleRoadName` as the
+  header, unsided ramps shown as straight on. Not built from the plan:
+  favourites, the share sheet from Google Maps, a route preview with
+  alternatives, switching the dash to navigation when a route starts, and Google
+  attribution on the dash (only the phone's settings name Google). The demo
+  route and Google guidance can run at once and both draw on the dash.
+- **Navigation fallbacks if Google cuts the key.** Google's terms forbid the
+  dash use (see "Google's terms" in `docs/plan/07-iphone-app.md`). Fallbacks,
+  not researched to the end: Apple MapKit directions with our own guidance (the
+  Apple Maps clauses of the developer agreement not read in full), or Ferrostar
+  with a self-hosted Valhalla. Notifications look feasible separately: ANCS is
   available to a separate BLE device such as an ESP32.
 - **Single pairing slot on the TFT.** Our bridge replaces the official app
   rather than running beside it: pairing it means "Reset Bluetooth pairing" on
