@@ -152,6 +152,8 @@ struct ContentView: View {
                 }
 
                 Section("Build") {
+                    let info = Bundle.main.infoDictionary
+                    Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (build \(info?["CFBundleVersion"] as? String ?? "?"))")
                     Text("Rust library \(String(cString: roadsnitch_version()))")
                     // SideStore and AltStore may change the bundle ID when
                     // signing; Spotify's dashboard needs the one actually used.
