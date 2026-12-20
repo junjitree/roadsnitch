@@ -59,8 +59,12 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
   play or pause sent at once (`SpotifyController.expect`), and read-backs that
   contradict it within `expectHold` are ignored: they lag the music by up to
   about 3 s, and choosing from them made quick presses repeat the last command
-  (build 9). Two routes start a Spotify that is not running, for a press that
-  the Web API finds so (`SpotifyController.webCommand`):
+  (build 9). With the phone locked, polling stops, so a state older than
+  `stateFresh` is read from Spotify's servers before the press goes out. A play
+  through iOS to a Spotify still starting can be lost (build 11): when Spotify
+  then shows up paused, play is sent again over the Web API (`replayOverWeb`).
+  Two routes start a Spotify that is not running, for a press that the Web API
+  finds so (`SpotifyController.webCommand`):
   - App on screen (`openAndPlay`): the Connect handoff, Spotify app only
     (`.clientOnly`), which opens Spotify and returns to the app, plus a Web API
     play on the phone once Spotify's servers list it. Verified 2026-12-19 with

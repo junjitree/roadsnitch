@@ -32,12 +32,15 @@
   attribution on the dash (only the phone's settings name Google). The demo
   route and Google guidance can run at once and both draw on the dash.
 - **Play/pause through iOS from the app's state: unverified on the phone.**
-  Build 11: explicit play or pause, the app's state set at once and
-  contradicting read-backs ignored for `expectHold` (see the Spotify section of
-  `docs/plan/07-iphone-app.md`). Check: swiped-away Spotify starts in one press
-  from a locked phone; quick presses alternate; the dash follows each press at
-  once. Risk: a press that did not take shows the wrong state on the dash until
-  the 3 s read-back.
+  Build 12, after the rider's tests of builds 9-11 (2026-12-20): explicit play
+  or pause from the app's state; the state set at once on each press
+  (`SpotifyController.expect`) with contradicting read-backs ignored for
+  `expectHold`; a state older than `stateFresh` (polling stops while the phone
+  is locked) read from Spotify's servers before the press goes out, about 0.2 s;
+  and a play through iOS followed by a Web API play when Spotify then shows up
+  paused (`replayOverWeb`; a cold-starting Spotify lost a play in build 11).
+  Check: Spotify swiped away while playing starts in one press from a locked
+  phone; quick presses alternate; the dash follows each press at once.
 - **Background play may not start Spotify while guidance runs.** 2026-12-20,
   phone locked, Google guidance on, Spotify not running: two presses sent "play"
   through iOS (`MediaRemote`) and Spotify never showed up on its servers; with

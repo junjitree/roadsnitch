@@ -58,6 +58,10 @@ final class SpotifyController: NSObject, ObservableObject {
     /// state before it, and every one after 3 s the new one. Shorter than
     /// `runningReadDelays` in total, so the last read-back always counts.
     static let expectHold: TimeInterval = 2
+    /// The app's state older than this was not kept up by polling, which
+    /// stops while iOS suspends the app (phone locked): a play/pause press
+    /// reads Spotify's servers first. One missed poll is allowed.
+    static let stateFresh: TimeInterval = 2 * pollInterval
     /// The SDK promises no callback for a connect attempt or a renewal;
     /// after this long without one, later attempts are allowed again.
     static let answerTimeout: Double = 15
@@ -145,6 +149,8 @@ final class SpotifyController: NSObject, ObservableObject {
     /// Playing or not as the last play or pause sent implies, until Spotify's
     /// servers agree or `expectHold` passes.
     private var expected: (playing: Bool, until: Date)?
+    /// When the app's playing state was last read or set by a command.
+    private var stateSeen: Date?
     /// `openAndPlay` is waiting for Spotify to start.
     private var opening = false
 
@@ -297,26 +303,29 @@ final class SpotifyController: NSObject, ObservableObject {
         Task { await readPlayer() }
     }
 
-    /// Reads the player from the Web API into the published state; true if
-    /// Spotify reported one. No player means Spotify is not running, so it
+    /// Reads the player from the Web API into the published state. Returns
+    /// whether that player plays, as read, or nil if Spotify reported none
+    /// or the read failed. No player means Spotify is not running, so it
     /// shows as paused, keeping the last track; a Spotify that iOS just
     /// started can play for a while before it reports to its servers.
     @discardableResult
-    private func readPlayer() async -> Bool {
+    private func readPlayer() async -> Bool? {
         do {
             let token = try await freshToken()
             guard let player = try await web.player(token: token) else {
+                stateSeen = Date()
                 show(title: title, artist: artist, playing: accepts(false) ? false : !paused, via: "web, no player")
-                return false
+                return nil
             }
+            stateSeen = Date()
             show(
                 title: player.title, artist: player.artist,
                 playing: accepts(player.playing) ? player.playing : !paused, via: "web")
             lastSeenRunning = Date()
-            return true
+            return player.playing
         } catch {
             log.add("Spotify (web): reading the player failed: \(error.localizedDescription)")
-            return false
+            return nil
         }
     }
 
@@ -325,6 +334,7 @@ final class SpotifyController: NSObject, ObservableObject {
     /// go by the first.
     private func expect(playing: Bool) {
         expected = (playing, Date().addingTimeInterval(Self.expectHold))
+        stateSeen = Date()
         show(title: title, artist: artist, playing: playing, via: "sent")
     }
 
@@ -355,8 +365,17 @@ final class SpotifyController: NSObject, ObservableObject {
             // time iOS takes to fail the request.
             Task { await viaSystem(command, .offline("iOS reports no network")) }
         } else if let seen = lastSeenRunning, Date().timeIntervalSince(seen) < Self.runningWindow {
-            // Local, no round trips to Spotify's servers.
-            Task { await viaSystem(command, .running) }
+            // Local, no round trips to Spotify's servers, unless the app's
+            // state is too old to choose play or pause from: Spotify may
+            // have been swiped away while the app was suspended.
+            let stale = stateSeen.map { Date().timeIntervalSince($0) > Self.stateFresh } ?? true
+            Task {
+                if command == .togglePlayPause, stale {
+                    log.add("Spotify: state from \(stateSeen.map { "\(Int(Date().timeIntervalSince($0))) s ago" } ?? "never"); reading it first")
+                    await readPlayer()
+                }
+                await viaSystem(command, .running)
+            }
             retryRemote()
         } else if webAllowed {
             Task { await webCommand(command) }
@@ -584,9 +603,13 @@ final class SpotifyController: NSObject, ObservableObject {
             // Spotify tells its servers of the change shortly after acting
             // on it; read soon for the dash, then again in case that was
             // before the update.
+            var replayed = false
             for delay in Self.runningReadDelays {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                await readPlayer()
+                if await readPlayer() == false, action == .play, !replayed {
+                    replayed = true
+                    await replayOverWeb()
+                }
             }
             return
         case .notRunning:
@@ -595,10 +618,33 @@ final class SpotifyController: NSObject, ObservableObject {
         // A closed Spotify takes longer to start than a suspended one to
         // wake: read the player until it shows up.
         let sentAt = Date()
+        var replayed = false
         repeat {
             try? await Task.sleep(nanoseconds: UInt64(Self.wakeDelay * 1_000_000_000))
-            if await readPlayer() { return }
+            switch await readPlayer() {
+            case nil: continue
+            case false? where !replayed:
+                replayed = true
+                await replayOverWeb()
+            default: return
+            }
         } while Date().timeIntervalSince(sentAt) < Self.startingWindow
+    }
+
+    /// A play sent through iOS to a Spotify starting up can be lost: on
+    /// 2026-12-20 Spotify was listed paused 0.8 s after one and played only
+    /// on the next press. Once Spotify is listed, play over the Web API;
+    /// play is idempotent, so a read-back that was only stale costs one
+    /// request.
+    private func replayOverWeb() async {
+        do {
+            try await web.send(.play, token: try await freshToken())
+            log.add("Spotify (web): listed paused after a play through iOS; sent play")
+        } catch SpotifyWebAPI.Failure.http(403, _) {
+            // "Restriction violated": already playing.
+        } catch {
+            log.add("Spotify (web): play after a lost play failed: \(error.localizedDescription)")
+        }
     }
 
     /// App Remote's completion callback for commands.
@@ -723,6 +769,7 @@ extension SpotifyController: SPTAppRemotePlayerStateDelegate {
             lastSeenRunning = Date()
             // Spotify itself: newer than any expectation.
             expected = nil
+            stateSeen = Date()
             show(title: playerState.track.name, artist: playerState.track.artist.name,
                  playing: !playerState.isPaused, via: "app")
         }
