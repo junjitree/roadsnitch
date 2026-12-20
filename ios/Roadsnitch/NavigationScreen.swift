@@ -148,29 +148,38 @@ struct NavigationScreen: View {
         }
     }
 
+    /// The map, under everything else on the page.
+    private func map(card: CGFloat, covered: UIEdgeInsets) -> some View {
+        let guiding = phase == .guiding
+        // Google's terms keep other providers' places off its map.
+        let pins: [PlaceSearch.Result] = phase == .search && search.source == .google ? pinned : []
+        // While guiding the map ends just behind the card's top edge: lying
+        // under the card and told to keep clear of it, Google's following
+        // camera still put the rider's arrow behind it (seen on the phone
+        // twice, 2026-12-20).
+        let lift: CGFloat = guiding ? card - Self.cornerRadius : 0
+        // Under the top bar too: stopping at it leaves a black band.
+        let edges: Edge.Set = guiding ? [.top, .horizontal] : .all
+        return NavigationMap(
+            navigation: navigation, phase: phase, pins: pins, selected: $selected, onTap: closeMusic, area: area,
+            covered: covered, overview: overview
+        )
+        .padding(.bottom, lift)
+        .ignoresSafeArea(edges: edges)
+    }
+
+    /// A tap on the map closes the opened music card.
+    private func closeMusic() {
+        withAnimation { musicOpen = false }
+    }
+
     private var page: some View {
         GeometryReader { screen in
             let card: CGFloat = cardHeight(in: screen.size.height)
             // The music bar has the bottom while nothing else needs it.
             let player: Bool = phase == .search && card == 0 && !typing && hasMusic
             ZStack(alignment: .bottom) {
-                NavigationMap(
-                    navigation: navigation, phase: phase,
-                    // Google's terms keep other providers' places off its map.
-                    pins: phase == .search && search.source == .google ? pinned : [],
-                    selected: $selected, area: area,
-                    // A tap on the map closes the opened music card.
-                    onTap: { withAnimation { musicOpen = false } },
-                    covered: covered(card: card, player: player, safe: screen.safeAreaInsets),
-                    overview: overview
-                )
-                // While guiding the map ends just behind the card's top
-                // edge: lying under the card and told to keep clear of it,
-                // Google's following camera still put the rider's arrow
-                // behind it (seen on the phone twice, 2026-12-20).
-                .padding(.bottom, phase == .guiding ? card - Self.cornerRadius : 0)
-                // Under the bar too: stopping at it leaves a black band.
-                .ignoresSafeArea(edges: phase == .guiding ? [.top, .horizontal] : .all)
+                map(card: card, covered: covered(card: card, player: player, safe: screen.safeAreaInsets))
                 switch phase {
                 case .search:
                     if card > 0 { results.frame(height: card) } else if player { music.padding(.bottom, Self.edge) }
