@@ -54,22 +54,24 @@
   route, footer and traffic draw. A map created with no size and no camera
   stayed blank until touched; `RouteMap` now makes it screen-sized and looking
   at the rider (which of the two fixed it is not known), opens following the
-  rider, and has a "Whole route" button; opening straight on the overview was
-  not retried after that fix. After a simulated drive ends, Google keeps the
-  simulated position, so the next route starts from there. The rider heard voice
-  guidance after "End route" (`GoogleNavigation.stop` ran, per the log); whether
-  that was one prompt finishing or new ones is not established. Place search
-  (`PlaceSearch.swift`) now pins its results on a full-screen Apple map, with
-  the search bar across the top, the first results (or the recent places) in a
-  dropdown under it while typing and all results in a card at the bottom
-  otherwise; recent places are not pinned until picked, at the rider's request.
-  Under the bar are "Home" and "Work" pills the rider asked to see: placeholders
-  in `PlaceSearchView.shortcuts` that do nothing, with no saved place behind
-  them yet. The rider rejected two earlier layouts (a translucent panel, then
-  results covering the screen while typing); this one is unseen, and a pick is
-  confirmed with a "Route to" button, where it used to start a route (and a
-  billed destination) on the first tap; it uses `MKLocalSearch` per pause in
-  typing in place of the completer, compiled on CI only, with result quality for
+  rider, and has a "Whole route" button; its bar and that button were restyled
+  to match the place search (a pill across the top with back, the destination
+  and "End"), unseen; opening straight on the overview was not retried after
+  that fix. After a simulated drive ends, Google keeps the simulated position,
+  so the next route starts from there. The rider heard voice guidance after "End
+  route" (`GoogleNavigation.stop` ran, per the log); whether that was one prompt
+  finishing or new ones is not established. Place search (`PlaceSearch.swift`)
+  now pins its results on a full-screen Apple map, with the search bar across
+  the top, the first results (or the recent places) in a dropdown under it while
+  typing and all results in a card at the bottom otherwise; recent places are
+  not pinned until picked, at the rider's request. Under the bar are "Home" and
+  "Work" pills the rider asked to see: placeholders in
+  `PlaceSearchView.shortcuts` that do nothing, with no saved place behind them
+  yet. The rider rejected two earlier layouts (a translucent panel, then results
+  covering the screen while typing); this one is unseen, and a pick is confirmed
+  with a "Route to" button, where it used to start a route (and a billed
+  destination) on the first tap; it uses `MKLocalSearch` per pause in typing in
+  place of the completer, compiled on CI only, with result quality for
   half-typed names unseen. Unknown: whether closing the map disturbs guidance
   (Google's reference says neither way), whether the map bills separately from
   the destination, and how the screen behaves when the app is reopened

@@ -11,28 +11,47 @@ struct RouteMapScreen: View {
     @State private var overviews = 0
 
     var body: some View {
-        NavigationStack {
-            RouteMap(navigation: navigation, overviews: overviews)
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(navigation.destination.map { "To \($0.name)" } ?? "Route")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
-                    }
-                    ToolbarItem(placement: .bottomBar) {
-                        Button("Whole route") { overviews += 1 }
-                    }
-                    ToolbarItem(placement: .destructiveAction) {
-                        Button("End route", role: .destructive) {
+        RouteMap(navigation: navigation, overviews: overviews)
+            .ignoresSafeArea(edges: .bottom)
+            // The same bar and pills as the place search.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 12) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "chevron.left").fontWeight(.semibold)
+                        }
+                        Text(navigation.destination.map { "To \($0.name)" } ?? "Route").lineLimit(1)
+                        Spacer()
+                        Button("End") {
                             navigation.stop()
                             dismiss()
                         }
                         .foregroundStyle(Theme.red)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Theme.surface, in: Capsule())
+                    .shadow(radius: 4)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    Button {
+                        overviews += 1
+                    } label: {
+                        Label("Whole route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                            .font(.subheadline)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Theme.surface, in: Capsule())
+                    }
+                    .shadow(radius: 2)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
                 }
-        }
-        .themed()
+                .foregroundStyle(.primary)
+            }
+            .themed()
     }
 }
 
