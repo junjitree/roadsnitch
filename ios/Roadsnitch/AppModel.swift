@@ -49,6 +49,7 @@ final class AppModel: ObservableObject {
         if function == Int32(RS_FUNCTION_MODE_APP.rawValue) {
             // The rider switched the dash to the app: redraw.
             dash.show(app: "Spotify", title: spotify.title, artist: spotify.artist, playing: !spotify.paused)
+            dash.resend()
             return
         }
         let (command, pageChanged) = dash.press(function)

@@ -162,7 +162,23 @@ fn screens_match_features() {
     );
     // SAFETY: live `screens`, NUL-terminated strings.
     unsafe {
-        roadsnitch_screens_set_track(screens, app.as_ptr(), title.as_ptr(), artist.as_ptr(), true);
+        assert!(roadsnitch_screens_set_track(
+            screens,
+            app.as_ptr(),
+            title.as_ptr(),
+            artist.as_ptr(),
+            true
+        ));
+        assert!(
+            !roadsnitch_screens_set_track(
+                screens,
+                app.as_ptr(),
+                title.as_ptr(),
+                artist.as_ptr(),
+                true
+            ),
+            "the same track again shows nothing new"
+        );
     }
     let track = Track {
         app: "Spotify".into(),
@@ -255,6 +271,14 @@ fn route_through_the_c_interface() {
         road: "Main St".into(),
     };
     // SAFETY: live `screens`, NUL-terminated road, valid out-pointer.
+    let set = |metres| unsafe {
+        let mut redraw = true;
+        let accepted =
+            roadsnitch_screens_set_route(screens, 4, 1, 0, metres, road.as_ptr(), &mut redraw);
+        assert!(accepted);
+        redraw
+    };
+    // SAFETY: live `screens`, NUL-terminated road, valid out-pointer.
     unsafe {
         assert!(!roadsnitch_screens_set_route(
             screens,
@@ -262,21 +286,25 @@ fn route_through_the_c_interface() {
             0,
             0,
             120,
-            road.as_ptr()
+            road.as_ptr(),
+            &mut redraw
         ));
-        assert!(roadsnitch_screens_set_route(
-            screens,
-            4,
-            1,
-            0,
-            120,
-            road.as_ptr()
-        ));
+        assert!(!redraw, "a refused step redraws nothing");
+    }
+    assert!(!set(120), "the music page is up: the route does not show");
+    // SAFETY: live `screens`, valid out-pointer.
+    unsafe {
         // Menu, down to navigation, open it.
         for f in [8, 2, 4] {
             assert_eq!(roadsnitch_screens_press(screens, f, &mut redraw), -1);
             assert!(redraw);
         }
+    }
+    assert!(set(130), "the distance shown changed");
+    assert!(!set(130), "the same step again");
+    assert!(set(120));
+    // SAFETY: live `screens`, valid out-pointer.
+    unsafe {
         let shown = take(roadsnitch_screens_write(screens));
         assert_eq!(shown[2..], navigation::screen(&guidance, 0)[2..]);
         let code = |c| press_code(c);
@@ -298,7 +326,8 @@ fn route_through_the_c_interface() {
             code(Command::Navigation(navigation::Press::End))
         );
         assert!(redraw);
-        roadsnitch_screens_clear_route(screens);
+        assert!(roadsnitch_screens_clear_route(screens));
+        assert!(!roadsnitch_screens_clear_route(screens), "already cleared");
         let shown = take(roadsnitch_screens_write(screens));
         assert_eq!(shown[2..], navigation::idle_screen(0)[2..]);
         roadsnitch_screens_free(screens);

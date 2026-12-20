@@ -120,7 +120,9 @@ typedef enum {
 typedef struct RsScreens RsScreens;
 RsScreens *roadsnitch_screens_new(void);
 void roadsnitch_screens_free(RsScreens *screens);
-void roadsnitch_screens_set_track(RsScreens *screens, const char *app,
+// Each setter below returns (or sets *redraw_out) whether the page the dash
+// shows changed and must be sent again.
+bool roadsnitch_screens_set_track(RsScreens *screens, const char *app,
                                   const char *title, const char *artist,
                                   bool playing);
 RsBytesList roadsnitch_screens_setup_writes(RsScreens *screens,
@@ -131,8 +133,9 @@ RsBytes roadsnitch_screens_write(RsScreens *screens);
 // metres to it and the road it leads onto; false if the codes name none.
 bool roadsnitch_screens_set_route(RsScreens *screens, int32_t kind,
                                   int32_t side, uint8_t exit,
-                                  uint32_t distance_m, const char *road);
-void roadsnitch_screens_clear_route(RsScreens *screens);
+                                  uint32_t distance_m, const char *road,
+                                  bool *redraw_out);
+bool roadsnitch_screens_clear_route(RsScreens *screens);
 // A press on the current page: the RsPress to run, or -1; *redraw_out is set
 // when the page changed and must be sent again (after running the command).
 int32_t roadsnitch_screens_press(RsScreens *screens, int32_t function,

@@ -336,6 +336,21 @@ pub struct RsScreens {
     ids: ScreenIds,
 }
 
+impl RsScreens {
+    /// The current page as it would be drawn, under a fixed request ID: two
+    /// of these differ only if a change shows on the dash.
+    fn shown(&self) -> Vec<u8> {
+        self.pages.screen(&self.track, self.route.as_ref(), 0)
+    }
+
+    /// Apply a change and tell whether the current page must be sent again.
+    fn change(&mut self, apply: impl FnOnce(&mut Self)) -> bool {
+        let before = self.shown();
+        apply(self);
+        self.shown() != before
+    }
+}
+
 /// Start on the music page with an empty, paused track. Free with
 /// `roadsnitch_screens_free`.
 #[unsafe(no_mangle)]
@@ -380,6 +395,7 @@ unsafe fn text(s: *const c_char) -> String {
 }
 
 /// Set the track the music page shows. Takes effect on the next screen write.
+/// Returns whether the current page changed and must be sent again.
 ///
 /// # Safety
 /// `screens` must be live; each string null or valid and NUL-terminated.
@@ -390,11 +406,11 @@ pub unsafe extern "C" fn roadsnitch_screens_set_track(
     title: *const c_char,
     artist: *const c_char,
     playing: bool,
-) {
+) -> bool {
     // SAFETY: guaranteed by the caller as documented above.
     let screens = unsafe { &mut *screens };
     // SAFETY: forwarded from this function's contract.
-    screens.track = unsafe {
+    let track = unsafe {
         Track {
             app: text(app),
             title: text(title),
@@ -402,6 +418,7 @@ pub unsafe extern "C" fn roadsnitch_screens_set_track(
             playing,
         }
     };
+    screens.change(|s| s.track = track)
 }
 
 /// The DataCommunication ControlPoint writes that put the current page up on
@@ -500,11 +517,13 @@ fn maneuver(kind: i32, side: i32, exit: u8) -> Option<Maneuver> {
 
 /// Set the route's next manoeuvre (an `RsManeuver`, an `RsSide`, and for
 /// roundabouts the exit number or 0), the metres to it and the road it leads
-/// onto. Takes effect on the next screen write. Returns false, leaving the
-/// route as it was, if the codes name no manoeuvre.
+/// onto. Takes effect on the next screen write, and sets `redraw_out` when
+/// the current page changed and must be sent again. Returns false, leaving
+/// the route as it was, if the codes name no manoeuvre.
 ///
 /// # Safety
-/// `screens` must be live; `road` null or valid and NUL-terminated.
+/// `screens` must be live; `road` null or valid and NUL-terminated;
+/// `redraw_out` valid for one `bool`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn roadsnitch_screens_set_route(
     screens: *mut RsScreens,
@@ -513,29 +532,33 @@ pub unsafe extern "C" fn roadsnitch_screens_set_route(
     exit: u8,
     distance_m: u32,
     road: *const c_char,
+    redraw_out: *mut bool,
 ) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let (screens, redraw_out) = unsafe { (&mut *screens, &mut *redraw_out) };
+    *redraw_out = false;
     let Some(maneuver) = maneuver(kind, side, exit) else {
         return false;
     };
-    // SAFETY: guaranteed by the caller as documented above.
-    let screens = unsafe { &mut *screens };
-    screens.route = Some(Guidance {
+    let guidance = Guidance {
         maneuver,
         distance_m,
         // SAFETY: forwarded from this function's contract.
         road: unsafe { text(road) },
-    });
+    };
+    *redraw_out = screens.change(|s| s.route = Some(guidance));
     true
 }
 
 /// No route is running any more. Takes effect on the next screen write.
+/// Returns whether the current page changed and must be sent again.
 ///
 /// # Safety
 /// `screens` must be live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn roadsnitch_screens_clear_route(screens: *mut RsScreens) {
+pub unsafe extern "C" fn roadsnitch_screens_clear_route(screens: *mut RsScreens) -> bool {
     // SAFETY: guaranteed by the caller as documented above.
-    unsafe { (*screens).route = None };
+    unsafe { &mut *screens }.change(|s| s.route = None)
 }
 
 /// Act on a press on the current page: returns the command to run (an

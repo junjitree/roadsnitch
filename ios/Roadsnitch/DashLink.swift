@@ -244,9 +244,14 @@ final class DashLink: NSObject, ObservableObject {
     // MARK: Screens
 
     /// Show this track on the dash's music page (now, if the link is ready
-    /// and the music page is up).
+    /// and the music page is up). Sends nothing when the page the dash shows
+    /// stays the same, as with each step of a route.
     func show(app: String, title: String, artist: String, playing: Bool) {
-        roadsnitch_screens_set_track(screens, app, title, artist, playing)
+        if roadsnitch_screens_set_track(screens, app, title, artist, playing) { redraw() }
+    }
+
+    /// Send the page the dash shows again, changed or not.
+    func resend() {
         redraw()
     }
 
@@ -254,19 +259,19 @@ final class DashLink: NSObject, ObservableObject {
     /// `RsManeuver`, an `RsSide`, a roundabout exit or 0, the metres to it
     /// and the road it leads onto (empty if unknown).
     func showRoute(_ maneuver: RsManeuver, side: RsSide, exit: UInt8, metres: UInt32, road: String) {
+        var changed = false
         guard roadsnitch_screens_set_route(
-            screens, Int32(maneuver.rawValue), Int32(side.rawValue), exit, metres, road)
+            screens, Int32(maneuver.rawValue), Int32(side.rawValue), exit, metres, road, &changed)
         else {
             log.add("route step refused: manoeuvre \(maneuver.rawValue), side \(side.rawValue)")
             return
         }
-        redraw()
+        if changed { redraw() }
     }
 
     /// No route any more: the navigation page says so.
     func clearRoute() {
-        roadsnitch_screens_clear_route(screens)
-        redraw()
+        if roadsnitch_screens_clear_route(screens) { redraw() }
     }
 
     /// Act on a press on the page the dash shows. Returns the command it
