@@ -184,52 +184,41 @@
   the music page opened empty after a launch while Spotify was not playing, so
   the track last shown is now kept across launches
   (`SpotifyController.lastTrack`).
-- **Answering or declining a call from the handlebar: tried, not possible
-  (2026-12-20).** The rider asked for it. iOS has no public way, and both
-  private ones failed on the phone, during ringing Messenger calls.
-  MediaRemote's toggle, play and pause (build 45): iOS accepted each, gave it to
-  Spotify, and the call rang on. The private TelephonyUtilities framework
-  (`TUCallCenter` `answerCall:`, build 47): the app ended about a second after
-  each press and iOS relaunched it, three times in a row; which step ended it is
-  not known, since the log line was lost with the app. Not tried with a cellular
-  call. The test code is removed. What does work and is not built:
-  `CXCallObserver` (public) reported a ringing call, its end and an outgoing
-  call, so the dash could show an "Incoming call" popup, without a caller name;
-  one ringing Messenger call was not reported at all, cause unknown (guess:
-  Messenger was on screen and rang inside its own app). For answering, iOS's own
-  Announce Calls does it by voice through AirPods.
-
-- **Untried lead for answering a call: have the TFT send the key press itself
-  (2026-12-20).** The official Android app answers with Android's own
-  `TelecomManager.acceptRingingCall` (`DmPhoneManager`), which has no iOS
-  counterpart, so its call pages do not help. But the assignment message can
-  tell the TFT to send a HID usage straight to the phone instead of reporting
-  the press to the app: `AssignmentBuilder` does this for VOLUME_UP and
-  VOLUME_DOWN (`01 ‖ id ‖ function ‖ 01 ‖ 07 ‖ usage ‖ 00`). The app's GATT
-  table lists the HID service, but that table lists every standard Bluetooth
-  service (blood pressure, glucose and the rest), so it says nothing about the
-  bike. A key press from a paired keyboard reaches iOS as hardware input, not as
-  an app's request, so it is not subject to the limits that stopped the two
-  tests above. All of the following is unverified: that the CBR650R's TFT offers
-  the HID service to an iPhone at all (iOS hides that service from apps, so the
-  app's service list cannot show it; the rider's Bluetooth settings or the Linux
-  `info` command can); that the TFT accepts the HID event type for a function
-  other than 5 and 6, which no button on this bike was seen to send; that the
-  usage-page byte accepts anything but `07`; and which usage, if any, makes iOS
-  answer a ringing call. Needs the real bike: the fake dash has no HID side.
-  Test code for this is in the app, to remove once it has answered the question:
-  `KeyTestSection` (`KeyTest.swift`) and `DashLink.keyTest` let the rider pick a
-  button and a key and send the assignment to a connected dash, and the log
-  records the dash's answer. Not run at the bike. The same section can leave one
-  button unclaimed from the next connect (`DashLink.unclaimed`), for the rider's
-  question of whether the dash does something of its own with a button no app
-  asked for, such as answering a call; no evidence either way. The rider's
-  Bluetooth settings show a "Share System Notifications" switch for the dash
-  entry (which entry, bike or fake dash, was not established). That switch
-  governs Apple's notification service for accessories (ANCS), through which an
-  accessory, not an app, can read notifications and answer or decline a call.
-  Whether the TFT uses it is unknown, and its firmware is not ours to change; a
-  box between phone and bike could use it.
+- **Answering or declining a call from the handlebar: not possible with the
+  phone and bike alone (2026-12-20).** The rider asked for it. Everything below
+  was tried during ringing Messenger calls; none with a cellular call. All test
+  code is removed.
+  - MediaRemote's toggle, play and pause from the app (build 45, fake dash): iOS
+    accepted each, gave it to Spotify, and the call rang on.
+  - The private TelephonyUtilities framework (`TUCallCenter` `answerCall:`,
+    build 47, fake dash): the app ended about a second after each press and iOS
+    relaunched it, three times in a row. Which step ended it is not known; the
+    log line was lost with the app.
+  - A function left unclaimed at connect (build 51, CBR650R, VOLUME_MUTE skipped
+    in the setup writes): the dash reported nothing for long-press down and did
+    nothing of its own; the call rang on.
+  - A HID key from the TFT (build 51, CBR650R): the write
+    `01 ‖ id ‖ 07 ‖ 01 ‖ 07 ‖ 80 ‖ 00` (VOLUME_MUTE as keyboard volume up, the
+    shape `AssignmentBuilder` uses for functions 5 and 6) got status 1,
+    accepted, and the next long-press down still arrived as a function 7
+    notification, with no volume change on the phone. Other usage pages were not
+    tried after that. Whether the TFT ignores the event type for this function
+    or has no HID link to an iPhone is not known.
+  - The official Android app answers with `TelecomManager.acceptRingingCall`
+    (`DmPhoneManager`), which has no iOS counterpart. Its GATT table lists the
+    HID service, but it lists every standard service, so that says nothing about
+    the bike.
+  - What works and is not built: `CXCallObserver` (public) reported a ringing
+    call, its end and an outgoing call, so the dash could show an "Incoming
+    call" popup without a caller name. One ringing Messenger call was not
+    reported at all, cause unknown (guess: Messenger was on screen and rang
+    inside its own app). iOS's Announce Calls answers by voice through AirPods.
+  - What would work with hardware: the rider's Bluetooth settings show "Share
+    System Notifications" for the dash entry (which entry was not established).
+    That switch governs Apple's notification service for accessories (ANCS),
+    through which an accessory, not an app, reads notifications and answers or
+    declines calls. The TFT's firmware is not ours; a box between phone and bike
+    could use it, and could show callers and messages too.
 - **Fake dash: refuse menu screens the TFT cannot draw.** The CBR650R kept its
   last screen when sent a menu screen with an icon and two text lines
   (2026-12-20, build 42: acknowledged with receipt status 1, not drawn), and
