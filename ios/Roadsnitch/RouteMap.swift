@@ -86,6 +86,10 @@ private struct RouteMap: UIViewRepresentable {
         map.settings.isNavigationHeaderEnabled = false
         map.settings.compassButton = true
         map.isTrafficEnabled = true
+        // Day colours at any hour, as the place search's map has: Google's
+        // navigation map otherwise goes dark at night, and the rider
+        // preferred the two alike.
+        map.lightingMode = .normal
         return map
     }
 
