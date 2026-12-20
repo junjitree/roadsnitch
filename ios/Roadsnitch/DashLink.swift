@@ -94,8 +94,8 @@ final class DashLink: NSObject, ObservableObject {
     private var keyTestID: UInt16 = 0x0100
     /// Test: a function `assign` skips, so the dash is left to do whatever
     /// it does with a button no app has claimed. Applies at the next connect.
-    @Published var unclaimed = (UserDefaults.standard.object(forKey: "key-test-unclaimed") as? Int).map(UInt8.init) {
-        didSet { UserDefaults.standard.set(unclaimed.map(Int.init), forKey: "key-test-unclaimed") }
+    @Published var unclaimed = (UserDefaults.standard.object(forKey: "key-test-unclaimed") as? Int).flatMap { UInt8(exactly: $0) } {
+        didSet { UserDefaults.standard.set(unclaimed.map { Int($0) }, forKey: "key-test-unclaimed") }
     }
     @Published private(set) var slot = DashLink.storedSlot()
     @Published private(set) var savedDash = UserDefaults.standard.string(forKey: DashLink.storedSlot().savedKey)
