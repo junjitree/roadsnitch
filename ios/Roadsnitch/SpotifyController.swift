@@ -66,6 +66,12 @@ final class SpotifyController: NSObject, ObservableObject {
     /// most this often: it fails until Connect Spotify is tapped.
     static let remoteRetryInterval: TimeInterval = 30
 
+    /// The most characters of a playlist's name in the music page's header,
+    /// the mark of a cut included. The fake dash's header ran edge to edge
+    /// at 24; the TFT's width is not measured.
+    static let headerLength = 18
+    static let headerCut = "..."
+
     /// After opening Spotify, how long to wait for its servers to list the
     /// phone, and how often to look.
     static let listingWait: TimeInterval = 15
@@ -872,12 +878,20 @@ final class SpotifyController: NSObject, ObservableObject {
     /// track.
     func publish() {
         // Headed by the playlist it plays from, if it is one of the rider's.
-        let header = playlists.first { $0.uri == context }?.name ?? "Spotify"
+        let header = playlists.first { $0.uri == context }.map { Self.header($0.name) } ?? "Spotify"
         if let note {
             onTrack?(header, note.title, note.detail, !paused)
         } else {
             onTrack?(header, title, artist, !paused)
         }
+    }
+
+    /// A playlist's name as a header: cut to `headerLength` characters, the
+    /// cut marked, so that it stays clear of the screen's edges.
+    private static func header(_ name: String) -> String {
+        guard name.count > headerLength else { return name }
+        let kept = name.prefix(headerLength - headerCut.count)
+        return kept.trimmingCharacters(in: .whitespaces) + headerCut
     }
 
     private func show(title: String, artist: String, playing: Bool, context: String?, via source: String) {
