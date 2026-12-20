@@ -9,6 +9,8 @@ struct SpotifyWebAPI {
         let title: String
         let artist: String
         let playing: Bool
+        /// The URI of the playlist or album it plays from, if any.
+        let context: String?
     }
 
     /// A Spotify Connect device on the account.
@@ -68,15 +70,19 @@ struct SpotifyWebAPI {
                 let artists: [Artist]?
             }
 
+            struct Context: Decodable { let uri: String }
+
             let is_playing: Bool
             let item: Item?
+            let context: Context?
         }
         let body = try JSONDecoder().decode(Body.self, from: data)
         guard let item = body.item else { return nil }
         return Player(
             title: item.name,
             artist: item.artists?.map(\.name).joined(separator: ", ") ?? "",
-            playing: body.is_playing)
+            playing: body.is_playing,
+            context: body.context?.uri)
     }
 
     func send(_ command: Command, token: String) async throws {
