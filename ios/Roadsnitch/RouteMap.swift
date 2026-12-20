@@ -8,16 +8,20 @@ import SwiftUI
 struct RouteMapScreen: View {
     @ObservedObject var navigation: GoogleNavigation
     @Environment(\.dismiss) private var dismiss
+    @State private var overviews = 0
 
     var body: some View {
         NavigationStack {
-            RouteMap(navigation: navigation)
+            RouteMap(navigation: navigation, overviews: overviews)
                 .ignoresSafeArea(edges: .bottom)
                 .navigationTitle(navigation.destination.map { "To \($0.name)" } ?? "Route")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Close") { dismiss() }
+                    }
+                    ToolbarItem(placement: .bottomBar) {
+                        Button("Whole route") { overviews += 1 }
                     }
                     ToolbarItem(placement: .destructiveAction) {
                         Button("End route", role: .destructive) {
@@ -33,42 +37,31 @@ struct RouteMapScreen: View {
 /// Google's navigation map, driven by the session that guides the dash.
 private struct RouteMap: UIViewRepresentable {
     let navigation: GoogleNavigation
+    /// Goes up each time the rider asks for the whole route.
+    let overviews: Int
 
-    func makeUIView(context: Context) -> RouteMapHost {
+    final class Coordinator {
+        var overviews = 0
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> GMSMapView {
         let map = GMSMapView()
         // Before any other navigation call on the map, as Google advises.
         navigation.show(on: map)
         map.settings.isNavigationHeaderEnabled = false
         map.settings.compassButton = true
         map.isTrafficEnabled = true
-        return RouteMapHost(map: map)
+        return map
     }
 
-    func updateUIView(_ host: RouteMapHost, context: Context) {}
-}
-
-/// Holds the map so the overview can wait for a size: asked of a map with
-/// no size yet, it left the map blank until the rider touched it (seen on
-/// the phone, 2026-12-20).
-private final class RouteMapHost: UIView {
-    private let map: GMSMapView
-    private var framed = false
-
-    init(map: GMSMapView) {
-        self.map = map
-        super.init(frame: .zero)
-        addSubview(map)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("not built from a storyboard") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        map.frame = bounds
-        guard !framed, !bounds.isEmpty else { return }
-        framed = true
-        // The whole route first; Google's re-centre button follows the rider.
+    /// The map opens following the rider, Google's default. Opening on the
+    /// overview left it blank until touched, even once it had a size (seen
+    /// on the phone, 2026-12-20), so the overview is only set on request.
+    func updateUIView(_ map: GMSMapView, context: Context) {
+        guard overviews != context.coordinator.overviews else { return }
+        context.coordinator.overviews = overviews
         map.cameraMode = .overview
     }
 }
