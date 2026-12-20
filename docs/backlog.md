@@ -31,15 +31,13 @@
   alternatives, switching the dash to navigation when a route starts, and Google
   attribution on the dash (only the phone's settings name Google). The demo
   route and Google guidance can run at once and both draw on the dash.
-- **Swiped-away Spotify takes two presses from a locked phone.** 2026-12-20:
-  Spotify swiped away while playing, then play/pause on the dash within
-  `runningWindow` goes through iOS's toggle, and iOS still holds "playing", so
-  the first press pauses nothing and the second plays (the rider's reading, fits
-  the log). Tried and dropped the same day: sending play or pause from the app's
-  own state; it lags the music by the 1-3 s its Web API read-backs take, so
-  quick presses repeated the last command (build 9, reverted in build 10). Not
-  tried: following each command with the state it implies until a read-back
-  newer than the command arrives.
+- **Play/pause through iOS from the app's state: unverified on the phone.**
+  Build 11: explicit play or pause, the app's state set at once and
+  contradicting read-backs ignored for `expectHold` (see the Spotify section of
+  `docs/plan/07-iphone-app.md`). Check: swiped-away Spotify starts in one press
+  from a locked phone; quick presses alternate; the dash follows each press at
+  once. Risk: a press that did not take shows the wrong state on the dash until
+  the 3 s read-back.
 - **Background play may not start Spotify while guidance runs.** 2026-12-20,
   phone locked, Google guidance on, Spotify not running: two presses sent "play"
   through iOS (`MediaRemote`) and Spotify never showed up on its servers; with
