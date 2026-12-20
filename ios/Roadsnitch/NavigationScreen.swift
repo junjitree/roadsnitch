@@ -42,6 +42,8 @@ struct NavigationScreen: View {
     private static let cornerRadius: CGFloat = 20
     /// Results offered under the search bar while typing.
     private static let dropdownRows = 4
+    /// Recent places offered before anything is typed.
+    private static let recentRows = 2
     /// The app is used on the bike, in riding gloves, at a stop: with the
     /// phone in a mount or pulled from a jacket. Everything tapped is at
     /// least this tall and wide, and kept this far from its neighbour.
@@ -60,7 +62,8 @@ struct NavigationScreen: View {
 
     /// What the dropdown offers: the results, or the recent places.
     private var listed: [PlaceSearch.Result] {
-        search.query.isEmpty ? navigation.recents.map { .init(place: $0, detail: "") } : search.results
+        search.query.isEmpty
+            ? navigation.recents.prefix(Self.recentRows).map { .init(place: $0, detail: "") } : search.results
     }
 
     /// What the map and the card show: the results, or a picked recent place.
