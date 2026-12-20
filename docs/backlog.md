@@ -193,14 +193,18 @@
   earlier press put the old song back for a second. Untested, including
   `contextURI` over the direct link. Liked Songs heads the playlists
   (`SpotifyWebAPI.likedSongs`), played as the context
-  `spotify:user:<id>:collection`: Spotify's documentation does not name that
-  context for the play endpoint, so whether it plays, and whether the player
-  reports the same URI back (which the header and the no-restart check compare),
-  is untried. If it is refused, the fallback is reading the liked tracks (the
-  `user-library-read` scope) and playing them as a list of track URIs. Not
-  built: albums and podcasts; a choice of which playlists show (declined for
-  now, the rider wants all of them); shuffle is left as Spotify has it. A
-  playlist name longer than the screen's line is cut off, as track titles are.
+  `spotify:user:<id>:collection`, which Spotify's documentation does not name
+  for the play endpoint. Seen on build 39: it plays, but the player reports
+  another context back (a `spotify:playlist:37i9…` URI, the same on every pick
+  that session), so the dash waited out its whole read-back before showing the
+  track, the header said "Spotify" and a second pick restarted it.
+  `SpotifyController.likedContext` now learns the reported context from the
+  first pick and `plays` compares against it; after a pick the dash drops only
+  reports of the context that played before. Untested, as is whether the
+  reported context is the same across sessions. Not built: albums and podcasts;
+  a choice of which playlists show (declined for now, the rider wants all of
+  them); shuffle is left as Spotify has it. A playlist name longer than the
+  screen's line is cut off, as track titles are.
 - **Main menu unverified at the bike.** Built like the official app's
   (`roadsnitch_features::pages`): music and navigation, up/down move, short
   right opens, MENU goes back (and left on "No route"). Each connection starts
