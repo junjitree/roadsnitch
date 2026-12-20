@@ -18,7 +18,7 @@ struct RoadsnitchApp: App {
             switch phase {
             case .active:
                 model.spotify.connect()
-                model.spotify.warmUp()
+                if model.startSpotifyOnOpen { model.spotify.warmUp() }
             case .background where !model.keepSpotifyInBackground: model.spotify.disconnect()
             default: break
             }
@@ -55,6 +55,7 @@ struct ContentView: View {
                     .buttonStyle(.borderless).font(.title)
                     Button("Connect Spotify", action: spotify.authorize)
                     Toggle("Stay connected in background (experiment)", isOn: $model.keepSpotifyInBackground)
+                    Toggle("Start Spotify when this app opens", isOn: $model.startSpotifyOnOpen)
                     Text(spotify.status).font(.footnote).foregroundStyle(.secondary)
                 }
 
