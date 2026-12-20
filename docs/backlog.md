@@ -178,7 +178,12 @@
   (`SpotifyController.viaSystem`) and the read-back corrects it; untested, and a
   read that comes back before Spotify's servers have the change would flip the
   state back and forth once. Next and previous still show their track a second
-  late: the app cannot know it in advance.
+  late: the app cannot know it in advance. Seen working on build 44 on the fake
+  dash: two toggles drew 0.07 s and 0.10 s after the press, with no correction;
+  the stale-state case was not tried. Not yet in a build, so not even compiled:
+  the music page opened empty after a launch while Spotify was not playing, so
+  the track last shown is now kept across launches
+  (`SpotifyController.lastTrack`).
 - **Fake dash: refuse menu screens the TFT cannot draw.** The CBR650R kept its
   last screen when sent a menu screen with an icon and two text lines
   (2026-12-20, build 42: acknowledged with receipt status 1, not drawn), and
