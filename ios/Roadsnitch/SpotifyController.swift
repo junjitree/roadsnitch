@@ -795,8 +795,18 @@ final class SpotifyController: NSObject, ObservableObject {
         }
         log.add("Spotify (iOS): sent \(action) for \(command); \(route)")
         status = "Sent through iOS"
-        if case .notRunning = route, action == .togglePlayPause {
-            guard await heardStarting() else { return }
+        if action == .togglePlayPause {
+            switch route {
+            case .running, .offline:
+                // iOS does not say what the toggle did, and Spotify's
+                // servers take about a second to: show the other state at
+                // once, and let the read-back put it right if the state
+                // known here was stale.
+                paused.toggle()
+                publish()
+            case .notRunning:
+                guard await heardStarting() else { return }
+            }
         }
         switch route {
         case .offline:

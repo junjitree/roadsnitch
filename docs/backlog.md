@@ -163,6 +163,22 @@
   anisette server (`mac-ani.jkcoxson.com`) returned 502, "iloader"
   (`ani.iloader.app`) worked; the first USB cable was charge-only.
 
+- **Spotify's direct link (App Remote) only comes up after a handoff.** In the
+  phone's log of 2026-12-20, every one of the day's connections followed
+  RoadSnitch opening Spotify in front (Connect Spotify, or the play handoff),
+  including handoffs whose token request failed, and every attempt made without
+  one failed with "Connection attempt failed", also while Spotify was playing. A
+  link that was up ended with "Connection terminated" a minute or two after a
+  pause, twice. Reading: Spotify accepts the link only once it has been brought
+  to the front by the handoff and drops it when iOS suspends it, so nothing in
+  the app can keep or restore it from the background; not confirmed against
+  Spotify's documentation. Without the link the dash learnt of a press about a
+  second late, from Spotify's servers. Instead of chasing the link, a toggle
+  sent through iOS now shows the other state at once
+  (`SpotifyController.viaSystem`) and the read-back corrects it; untested, and a
+  read that comes back before Spotify's servers have the change would flip the
+  state back and forth once. Next and previous still show their track a second
+  late: the app cannot know it in advance.
 - **Fake dash: refuse menu screens the TFT cannot draw.** The CBR650R kept its
   last screen when sent a menu screen with an icon and two text lines
   (2026-12-20, build 42: acknowledged with receipt status 1, not drawn), and
