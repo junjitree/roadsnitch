@@ -68,10 +68,6 @@ final class SpotifyController: NSObject, ObservableObject {
     /// phone, and how often to look.
     static let listingWait: TimeInterval = 15
     static let listingPoll: TimeInterval = 1
-    /// UserDefaults key of the phone's Spotify Connect device ID, as last
-    /// listed.
-    static let phoneDeviceKey = "spotify-phone-device"
-    nonisolated static let spotifyBundleID = "com.spotify.client"
     /// After the handoff's answer, how long to watch for the play it
     /// resumes: 0.2 s after it on 2026-12-20, undoing `warmUp`'s pause.
     static let handoffResumeWait: TimeInterval = 3
@@ -464,7 +460,6 @@ final class SpotifyController: NSObject, ObservableObject {
                 // Spotify.
                 openAndPlay()
             } else {
-                if command == .togglePlayPause, await startClosedSpotify() { return }
                 await viaSystem(command, .notRunning)
             }
         } catch let failure as SpotifyWebAPI.Failure {
@@ -474,33 +469,6 @@ final class SpotifyController: NSObject, ObservableObject {
             // renewal that could not reach them.
             await viaSystem(command, .offline(error.localizedDescription))
         }
-    }
-
-    /// Experiments: ways a press from the background might start a closed
-    /// Spotify, each logged; true if Spotify ended up playing. Neither has
-    /// worked yet (see the backlog).
-    private func startClosedSpotify() async -> Bool {
-        // A play addressed to the phone as Spotify last listed it, though it
-        // is not listed now.
-        if let id = UserDefaults.standard.string(forKey: Self.phoneDeviceKey) {
-            do {
-                let token = try await freshToken()
-                try await web.play(on: id, token: token)
-                log.add("Spotify: play to the remembered phone was accepted")
-                try? await Task.sleep(nanoseconds: UInt64(Self.wakeDelay * 1_000_000_000))
-                if await readPlayer() { return true }
-                log.add("Spotify: accepted, but no player after \(Int(Self.wakeDelay)) s")
-            } catch {
-                log.add("Spotify: play to the remembered phone failed: \(error)")
-            }
-        } else {
-            log.add("Spotify: no remembered phone to address")
-        }
-        // iOS's private launch of an app by its bundle ID.
-        let opened = await Task.detached { AppLauncher.open(Self.spotifyBundleID) }.value
-        log.add("Spotify: launch by bundle ID: \(opened.map(String.init) ?? "no such call")")
-        guard opened == true else { return false }
-        return await playOnPhoneWhenListed()
     }
 
     /// Why a command goes through iOS instead of the Web API.
@@ -584,7 +552,6 @@ final class SpotifyController: NSObject, ObservableObject {
                 guard let phone = devices.first(where: { $0.type == "Smartphone" && !$0.is_restricted }),
                       let id = phone.id
                 else { continue }
-                UserDefaults.standard.set(id, forKey: Self.phoneDeviceKey)
                 do {
                     try await web.play(on: id, token: token)
                 } catch SpotifyWebAPI.Failure.http(403, _) {
@@ -655,11 +622,12 @@ final class SpotifyController: NSObject, ObservableObject {
         let action: MediaRemote.Command
         switch (command, route) {
         case (.togglePlayPause, .notRunning):
-            // Play, not a toggle: Spotify is not playing, and while it
-            // starts a second press must not undo the first. iOS does not
-            // tell this app whether anything plays (it answered "not
-            // playing" while Spotify played), so the app cannot choose.
-            action = .play
+            // Test: a toggle, and no "Starting Spotify..." hold, so each
+            // press sends one. With Apple Music deleted, the second toggle
+            // from a locked phone restarted a Spotify swiped away while it
+            // played (2026-12-20); a single play did not restart one swiped
+            // away paused.
+            action = .togglePlayPause
         case (.togglePlayPause, .running), (.togglePlayPause, .offline):
             // Spotify may be playing; iOS's toggle goes by iOS's own state,
             // which follows each command at once.

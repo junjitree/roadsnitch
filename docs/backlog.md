@@ -271,17 +271,27 @@
   on opening, to test without it. Build 22's test never reached them: the press
   took the "seen running" route. Build 23 forgets "seen running" when App Remote
   drops with an error; unverified whether a merely suspended Spotify drops it
-  too, which would slow the paused-at-lights press (check before keeping).
-  Untried: a Shortcuts automation the app triggers indirectly (a message or
-  email sent by a server, or Driving Focus). Declined: deleting the Apple Music
-  app so the play has nowhere else to go; the rider wants Apple Music support
-  later. Same for a Spotify the rider swipes away: with the phone locked, no
-  MediaRemote command restarted it (2026-12-20, test buttons in build 14: play;
-  pause then play; toggle twice, whose second toggle started Apple Music,
-  twice). Accepted rather than fixed: a rider does not swipe Spotify away on the
-  bike. Builds 9-13 tried to handle it (play or pause from the app's own state,
-  stale read-backs ignored, a read before the press, a Web API replay) and build
-  15 removed all of it: none restarted Spotify, and each added its own failure.
+  too, which would slow the paused-at-lights press (check before keeping). Both
+  attempts failed in build 23 (the remembered phone: "not active on any device";
+  the launch by bundle ID: false) and are removed. With the Apple Music app
+  deleted, the single play went nowhere, but a Spotify swiped away while playing
+  restarted from a locked phone on the second toggle through iOS, which with
+  Apple Music installed had started Apple Music. Build 24 tests the recipe: a
+  closed Spotify gets a toggle per press, with no "Starting Spotify..." hold and
+  no "Open Spotify on phone" block (both must come back, or be replaced, before
+  this is kept). Open: whether it needs the toggle, the second command, or
+  Spotify having been playing; and how to square it with Apple Music support,
+  since it only works with that app deleted. Untried: a Shortcuts automation the
+  app triggers indirectly (a message or email sent by a server, or Driving
+  Focus). Declined: deleting the Apple Music app so the play has nowhere else to
+  go; the rider wants Apple Music support later. Same for a Spotify the rider
+  swipes away: with the phone locked, no MediaRemote command restarted it
+  (2026-12-20, test buttons in build 14: play; pause then play; toggle twice,
+  whose second toggle started Apple Music, twice). Accepted rather than fixed: a
+  rider does not swipe Spotify away on the bike. Builds 9-13 tried to handle it
+  (play or pause from the app's own state, stale read-backs ignored, a read
+  before the press, a Web API replay) and build 15 removed all of it: none
+  restarted Spotify, and each added its own failure.
 - **Delete the private `roadsnitch-archive` repo.** The project's history before
   open-sourcing (2026-12-20) lives there, private. The rider asked to delete it
   once the public repo was fine, then to leave it for later; deleting needs
