@@ -54,12 +54,20 @@
   route, footer and traffic draw. A map created with no size and no camera
   stayed blank until touched; `RouteMap` now makes it screen-sized and looking
   at the rider (which of the two fixed it is not known), opens following the
-  rider, and has a "Whole route" button; its bar and that button were restyled
-  to match the place search (a pill across the top with back, the destination
-  and "End"), unseen; opening straight on the overview was not retried after
-  that fix. After a simulated drive ends, Google keeps the simulated position,
-  so the next route starts from there. The rider heard voice guidance after "End
-  route" (`GoogleNavigation.stop` ran, per the log); whether that was one prompt
+  rider, and has a "Whole route" button; its bar was restyled to match the place
+  search. At the rider's request a picked route is now previewed before guidance
+  starts (`GoogleNavigation.preview` then `go`): the map opens on the overview
+  with the route's time and distance and Start and Cancel, and the dash and
+  voice begin on Start; setting the destination is still the billed step, so a
+  cancelled preview costs one. While guiding, a red "Exit" and a round overview
+  button sit above Google's card, placed by a guessed clearance
+  (`RouteMapScreen.footerClearance`). The route map is forced to day colours
+  (`lightingMode`) to match the search map. All of this is unseen, including
+  whether the overview at opening draws now that the map starts with a size and
+  camera; opening straight on the overview was not retried after that fix. After
+  a simulated drive ends, Google keeps the simulated position, so the next route
+  starts from there. The rider heard voice guidance after "End route"
+  (`GoogleNavigation.stop` ran, per the log); whether that was one prompt
   finishing or new ones is not established. Place search (`PlaceSearch.swift`)
   now pins its results on a full-screen Apple map, with the search bar across
   the top, the first results (or the recent places) in a dropdown under it while

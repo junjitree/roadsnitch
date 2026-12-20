@@ -10,55 +10,105 @@ struct RouteMapScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var overviews = 0
 
+    /// Room left for Google's card of time and distance, which it draws
+    /// at the bottom of the map while guiding.
+    private static let footerClearance: CGFloat = 130
+    private static let cornerRadius: CGFloat = 20
+
     var body: some View {
-        RouteMap(navigation: navigation, overviews: overviews)
+        RouteMap(navigation: navigation, guiding: navigation.guiding, overviews: overviews)
             // Under the bar too: stopping at it left a black band there.
             .ignoresSafeArea()
-            // The same bar and pills as the place search.
+            // The same bar as the place search.
             .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 12) {
-                        Button {
-                            dismiss()
-                        } label: {
-                            Image(systemName: "chevron.left").fontWeight(.semibold)
-                        }
-                        Text(navigation.destination.map { "To \($0.name)" } ?? "Route").lineLimit(1)
-                        Spacer()
-                        Button("End") {
-                            navigation.stop()
-                            dismiss()
-                        }
-                        .foregroundStyle(Theme.red)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(Theme.surface, in: Capsule())
-                    .shadow(radius: 4)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                HStack(spacing: 12) {
                     Button {
-                        overviews += 1
+                        dismiss()
                     } label: {
-                        Label("Whole route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                            .font(.subheadline)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Theme.surface, in: Capsule())
+                        Image(systemName: "chevron.left").fontWeight(.semibold)
                     }
-                    .shadow(radius: 2)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                    Text(navigation.destination.map { "To \($0.name)" } ?? "Route").lineLimit(1)
+                    Spacer()
                 }
                 .foregroundStyle(.primary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Theme.surface, in: Capsule())
+                .shadow(radius: 4)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+            .overlay(alignment: .bottom) {
+                if navigation.guiding { controls } else { preview }
             }
             .themed()
+    }
+
+    /// Before the start: the route's time and distance, and the choice.
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(navigation.summary.isEmpty ? "Route ready" : navigation.summary).font(.title3.weight(.semibold))
+            HStack(spacing: 12) {
+                Button {
+                    navigation.go()
+                } label: {
+                    Label("Start", systemImage: "location.north.fill").frame(maxWidth: .infinity).padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(Theme.background)
+                Button("Cancel", action: end).foregroundStyle(Theme.red).padding(.horizontal, 8)
+            }
+        }
+        .padding(16)
+        .background(
+            Theme.surface
+                .clipShape(
+                    UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, topTrailingRadius: Self.cornerRadius)
+                )
+                .shadow(radius: 8)
+                .ignoresSafeArea(edges: .bottom))
+    }
+
+    /// While guiding, above Google's card: leave the route on the left, see
+    /// all of it on the right.
+    private var controls: some View {
+        HStack {
+            Button(action: end) {
+                Label("Exit", systemImage: "xmark")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Theme.red, in: Capsule())
+            }
+            .foregroundStyle(Theme.background)
+            Spacer()
+            Button {
+                overviews += 1
+            } label: {
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.title3)
+                    .padding(12)
+                    .background(Theme.surface, in: Circle())
+            }
+            .foregroundStyle(.primary)
+            .accessibilityLabel("Route overview")
+        }
+        .shadow(radius: 3)
+        .padding(.horizontal, 12)
+        .padding(.bottom, Self.footerClearance)
+    }
+
+    private func end() {
+        navigation.stop()
+        dismiss()
     }
 }
 
 /// Google's navigation map, driven by the session that guides the dash.
 private struct RouteMap: UIViewRepresentable {
     let navigation: GoogleNavigation
+    /// False while the route is only previewed.
+    let guiding: Bool
     /// Goes up each time the rider asks for the whole route.
     let overviews: Int
 
@@ -67,6 +117,7 @@ private struct RouteMap: UIViewRepresentable {
 
     final class Coordinator {
         var overviews = 0
+        var guiding = false
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -90,13 +141,17 @@ private struct RouteMap: UIViewRepresentable {
         // navigation map otherwise goes dark at night, and the rider
         // preferred the two alike.
         map.lightingMode = .normal
+        // A preview shows the whole route; guidance follows the rider.
+        context.coordinator.guiding = guiding
+        if !guiding { map.cameraMode = .overview }
         return map
     }
 
-    /// The map opens following the rider, Google's default. Opening on the
-    /// overview left it blank until touched, even once it had a size (seen
-    /// on the phone, 2026-12-20), so the overview is only set on request.
     func updateUIView(_ map: GMSMapView, context: Context) {
+        if guiding != context.coordinator.guiding {
+            context.coordinator.guiding = guiding
+            map.cameraMode = guiding ? .following : .overview
+        }
         guard overviews != context.coordinator.overviews else { return }
         context.coordinator.overviews = overviews
         map.cameraMode = .overview

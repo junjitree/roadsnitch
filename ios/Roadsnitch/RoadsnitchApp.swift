@@ -184,7 +184,7 @@ struct ContentView: View {
             .background(Theme.background)
             .navigationTitle("RoadSnitch")
             // The map opens with a route and closes with it.
-            .onChange(of: navigation.destination != nil) { _, guiding in showingMap = guiding }
+            .onChange(of: navigation.destination != nil) { _, routed in showingMap = routed }
             .fullScreenCover(isPresented: $showingMap) { RouteMapScreen(navigation: navigation) }
         }
         .themed()

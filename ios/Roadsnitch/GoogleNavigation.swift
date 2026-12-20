@@ -38,8 +38,12 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// The key given to the SDK in this run; the SDK takes one per launch.
     private var providedKey: String?
     @Published private(set) var status = ""
-    /// The place being guided to, if any.
+    /// The place routed to, if any: previewed first, then guided to.
     @Published private(set) var destination: Place?
+    /// Guidance is running, as opposed to a route only being previewed.
+    @Published private(set) var guiding = false
+    /// The previewed route's time and distance, for the screen.
+    @Published private(set) var summary = ""
     @Published private(set) var recents: [Place]
     @Published var motorcycleRoutes = UserDefaults.standard.bool(forKey: "nav-two-wheeler") {
         didSet { UserDefaults.standard.set(motorcycleRoutes, forKey: "nav-two-wheeler") }
@@ -183,20 +187,37 @@ final class GoogleNavigation: NSObject, ObservableObject {
                     self.log.add("navigation: no route: \(error)")
                     return
                 }
-                self.begin(place)
+                self.preview(place)
             }
         }
         remember(place)
     }
 
-    private func begin(_ place: Place) {
-        guard let session, let navigator = session.navigator else { return }
+    /// The route is found: show it and wait for the rider to start.
+    private func preview(_ place: Place) {
+        destination = place
+        guiding = false
+        status = "Route ready"
+        log.add("navigation: route ready")
+        guard let navigator = session?.navigator else { return }
+        let time = navigator.timeToNextDestination
+        let distance = navigator.distanceToNextDestination
+        guard time.isFinite, distance.isFinite, distance < CLLocationDistanceMax else { return }
+        summary =
+            Duration.seconds(time).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)) + " · "
+            + Measurement(value: distance, unit: UnitLength.meters).formatted(
+                .measurement(width: .abbreviated, usage: .road))
+    }
+
+    /// Start guidance on the previewed route: the dash and the voice begin.
+    func go() {
+        guard destination != nil, !guiding, let session, let navigator = session.navigator else { return }
+        guiding = true
         navigator.isGuidanceActive = true
         if let provider = session.roadSnappedLocationProvider {
             provider.allowsBackgroundLocationUpdates = true
             provider.startUpdatingLocation()
         }
-        destination = place
         status = "Guiding"
         log.add("navigation: guidance started")
         if simulateDrive, let simulator = session.locationSimulator {
@@ -231,9 +252,11 @@ final class GoogleNavigation: NSObject, ObservableObject {
         session.roadSnappedLocationProvider?.stopUpdatingLocation()
         session.locationSimulator?.stopSimulation()
         session.isStarted = false
-        let wasGuiding = destination != nil
+        let hadRoute = destination != nil
         destination = nil
-        if wasGuiding {
+        guiding = false
+        summary = ""
+        if hadRoute {
             status = "Route ended"
             log.add("navigation: route ended")
             onEnd?()
@@ -275,14 +298,14 @@ extension GoogleNavigation: GMSNavigatorListener {
         let metres = UInt32(clamping: Int(max(0, navInfo.distanceToCurrentStepMeters).rounded()))
         let road = step.simpleRoadName.isEmpty ? step.fullRoadName : step.simpleRoadName
         Task { @MainActor in
-            guard destination != nil, arrivalTask == nil else { return }
+            guard guiding, arrivalTask == nil else { return }
             onStep?(maneuver, side, exit, metres, road)
         }
     }
 
     nonisolated func navigator(_ navigator: GMSNavigator, didArriveAt waypoint: GMSNavigationWaypoint) {
         Task { @MainActor in
-            guard destination != nil, arrivalTask == nil else { return }
+            guard guiding, arrivalTask == nil else { return }
             log.add("navigation: arrived")
             onStep?(RS_MANEUVER_ARRIVE, RS_SIDE_NONE, 0, 0, "")
             arrivalTask = Task { [weak self] in
