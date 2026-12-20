@@ -203,14 +203,30 @@ impl Pages {
         let (base, light) = colors(Item::Music);
         let count = self.playlists.len();
         let place = format!("{} of {count}", self.entry);
-        let (line1, line2) = match self.entry.checked_sub(1) {
-            Some(playlist) => (self.playlists[playlist].as_str(), place.as_str()),
-            None => ("Now playing", track.title.as_str()),
+        // "Now playing" is not one of the playlists and does not look like
+        // one: its own header, a darker screen and the playing icon.
+        let (header, header_bg, body_bg, icon, line1, line2) = match self.entry.checked_sub(1) {
+            Some(playlist) => (
+                "Playlists",
+                base,
+                light,
+                Icon::MUSIC,
+                self.playlists[playlist].as_str(),
+                place.as_str(),
+            ),
+            None => (
+                "Now playing",
+                Color::OrangeDark,
+                base,
+                Icon::ACTIVE_MUSIC,
+                track.title.as_str(),
+                track.artist.as_str(),
+            ),
         };
         MenuScreen {
-            header_bg: base,
-            header: white("Music"),
-            body_bg: light,
+            header_bg,
+            header: white(header),
+            body_bg,
             up: (self.entry > 0)
                 .then(|| arrow(Icon::MENU_ARROW_UP))
                 .flatten(),
@@ -219,7 +235,7 @@ impl Pages {
                 .flatten(),
             left: arrow(Icon::MENU_ARROW_LEFT),
             right: arrow(Icon::MENU_ARROW_RIGHT),
-            content_icon: content(Icon::MUSIC),
+            content_icon: content(icon),
             line1: white(line1),
             line2: white(line2),
         }
@@ -445,24 +461,24 @@ mod tests {
     #[test]
     fn playlists_screen_bytes() {
         let mut pages = on_playlists(&["Road", "Rain"]);
-        // Header orange, "Music" in white, menu body, body orange-light; no
-        // up arrow (first entry), black down, left and right arrows, white
-        // music icon, "Now playing" and the track's title in white.
-        let mut expected = alloc::vec![0x01, 0x07, 0x0e, 5];
-        expected.extend_from_slice(b"Music");
-        expected.extend_from_slice(&[
-            0x00, 0x01, 0x0d, 0x00, 0x04, 0x01, 0x01, 0x01, 0x02, 0x01, 0x03, 0x00, 11,
-        ]);
+        // Header orange-dark, "Now playing" in white, menu body, body
+        // orange; no up arrow (first entry), black down, left and right
+        // arrows, white playing icon, the track's title and artist in white.
+        let mut expected = alloc::vec![0x01, 0x07, 0x0f, 11];
         expected.extend_from_slice(b"Now playing");
-        expected.extend_from_slice(&[0x00, 1, b't', 0x00]);
+        expected.extend_from_slice(&[
+            0x00, 0x01, 0x0e, 0x00, 0x04, 0x01, 0x01, 0x01, 0x02, 0x01, 94, 0x00, 1, b't', 0x00, 1,
+            b'a', 0x00,
+        ]);
         assert_eq!(pages.screen(&track(), None, 7), expected);
 
         pages.press(Function::Next, false);
         pages.press(Function::Next, false);
-        // The last playlist: an up arrow and no down arrow, its name and
-        // its place among the playlists.
-        let mut expected = alloc::vec![0x01, 0x07, 0x0e, 5];
-        expected.extend_from_slice(b"Music");
+        // The last playlist: header orange, "Playlists", body orange-light,
+        // an up arrow and no down arrow, the music icon, its name and its
+        // place among the playlists.
+        let mut expected = alloc::vec![0x01, 0x07, 0x0e, 9];
+        expected.extend_from_slice(b"Playlists");
         expected.extend_from_slice(&[
             0x00, 0x01, 0x0d, 0x03, 0x01, 0x00, 0x01, 0x01, 0x02, 0x01, 0x03, 0x00, 4,
         ]);
