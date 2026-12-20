@@ -16,7 +16,9 @@ struct RoadsnitchApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: model.spotify.connect()
+            case .active:
+                model.spotify.connect()
+                model.spotify.warmUp()
             case .background where !model.keepSpotifyInBackground: model.spotify.disconnect()
             default: break
             }
@@ -151,8 +153,6 @@ struct ContentView: View {
                     }
                 }
 
-                SpotifyStartTest(log: log)
-
                 Section("Build") {
                     let info = Bundle.main.infoDictionary
                     Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (build \(info?["CFBundleVersion"] as? String ?? "?"))")
@@ -195,73 +195,3 @@ struct LogView: View {
 
 
 
-/// Test: what starts a closed Spotify from a locked phone. Each button
-/// waits so the phone can be locked, then tries one way; the log records
-/// what iOS answered.
-struct SpotifyStartTest: View {
-    let log: EventLog
-    /// Time to lock the phone after a tap.
-    private static let delay: Duration = .seconds(5)
-    private static let spotify = "com.spotify.client"
-    /// Seconds between "still inside the call" lines, and how long they go on.
-    private static let watch = 3
-    private static let watchFor = 15
-
-    /// Whether the call to MediaRemote has come back.
-    @MainActor private final class Returned { var value = false }
-
-    var body: some View {
-        Section {
-            Button("Play to Spotify by name, flags 0") { later { await playByName(options: 0) } }
-            Button("Play to Spotify by name, flags 1") { later { await playByName(options: 1) } }
-            Button("Open spotify: link") { later { await openLink() } }
-        } header: {
-            Text("Test: start a closed Spotify")
-        } footer: {
-            Text("Each runs \(Self.delay.components.seconds) s after the tap, so you can lock the phone first.")
-        }
-    }
-
-    private func later(_ run: @escaping @MainActor () async -> Void) {
-        log.add("test: running in \(Self.delay.components.seconds) s")
-        // Keeps the app running through the wait with the phone locked.
-        let task = UIApplication.shared.beginBackgroundTask(withName: "spotify-start-test")
-        Task { @MainActor in
-            try? await Task.sleep(for: Self.delay)
-            await run()
-            // Room for MediaRemote's answer to arrive before iOS may
-            // suspend the app.
-            try? await Task.sleep(for: .seconds(3))
-            UIApplication.shared.endBackgroundTask(task)
-        }
-    }
-
-    private func playByName(options: UInt32) async {
-        let log = log
-        let label = "play to Spotify (flags \(options))"
-        log.add("test: \(label): calling")
-        // Off the main thread: build 18's call never returned, and this
-        // keeps the app and its log working if it hangs again.
-        let returned = Returned()
-        DispatchQueue.global().async {
-            let sent = MediaRemote.send(.play, to: Self.spotify, options: options) { error, statuses in
-                log.add("test: \(label) answered: error \(error), statuses \(statuses)")
-            }
-            Task { @MainActor in
-                returned.value = true
-                log.add("test: \(label) returned: \(sent.map(String.init) ?? "function missing")")
-            }
-        }
-        for second in stride(from: Self.watch, through: Self.watchFor, by: Self.watch) {
-            try? await Task.sleep(for: .seconds(Self.watch))
-            if returned.value { return }
-            log.add("test: \(label) still inside the call after \(second) s")
-        }
-    }
-
-    private func openLink() async {
-        guard let url = URL(string: "spotify:") else { return }
-        let opened = await UIApplication.shared.open(url)
-        log.add("test: open spotify: link from \(UIApplication.shared.applicationState == .active ? "foreground" : "background"): \(opened)")
-    }
-}

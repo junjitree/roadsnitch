@@ -491,7 +491,22 @@ final class SpotifyController: NSObject, ObservableObject {
     /// another. The handoff uses the Spotify app only: its web fallback
     /// showed and dropped a login sheet while Spotify was starting, and App
     /// Remote's `authorizeAndPlayURI` ended in a browser login page.
-    private func openAndPlay() {
+    /// With this app on screen and Spotify not running, opens Spotify,
+    /// plays and pauses at once, so that iOS counts Spotify as the app that
+    /// played last. From a locked phone a press can only resume that app:
+    /// with Spotify closed it went to Apple Music, and every way to aim a
+    /// command at Spotify failed (tests 2026-12-20, see the plan).
+    func warmUp() {
+        guard sessionManager != nil, online, webAllowed, !opening, !connected else { return }
+        Task {
+            // A player means Spotify runs on some device; leave it be.
+            guard !(await readPlayer()), UIApplication.shared.applicationState == .active else { return }
+            log.add("Spotify: not running; starting it paused, ready for the dash")
+            openAndPlay(thenPause: true)
+        }
+    }
+
+    private func openAndPlay(thenPause: Bool = false) {
         guard let sessionManager else { return }
         // Presses while Spotify opens would open it again and send more
         // plays: one opening at a time.
@@ -506,13 +521,17 @@ final class SpotifyController: NSObject, ObservableObject {
         let task = UIApplication.shared.beginBackgroundTask(withName: "open Spotify and play")
         sessionManager.initiateSession(with: Self.scopes, options: .clientOnly, campaign: nil)
         Task {
-            await playOnPhoneWhenListed()
+            if await playOnPhoneWhenListed(), thenPause {
+                await pauseOncePlaying()
+            }
             opening = false
             UIApplication.shared.endBackgroundTask(task)
         }
     }
 
-    private func playOnPhoneWhenListed() async {
+    /// True once the play went to the phone.
+    @discardableResult
+    private func playOnPhoneWhenListed() async -> Bool {
         let opened = Date()
         while Date().timeIntervalSince(opened) < Self.listingWait {
             try? await Task.sleep(nanoseconds: UInt64(Self.listingPoll * 1_000_000_000))
@@ -531,13 +550,38 @@ final class SpotifyController: NSObject, ObservableObject {
                 log.add("Spotify (web): listed after \(Int(Date().timeIntervalSince(opened))) s; playing on \(phone.name)")
                 try? await Task.sleep(nanoseconds: UInt64(Self.settleDelay * 1_000_000_000))
                 await readPlayer()
-                return
+                return true
             } catch {
                 status = "Playing after opening Spotify failed: \(error)"
-                return
+                return false
             }
         }
         status = "Spotify did not show up: press play in Spotify"
+        return false
+    }
+
+    /// Pauses as soon as Spotify's servers report it playing: a pause that
+    /// reaches them before the play would be undone by it, as they lag
+    /// commands by up to seconds.
+    private func pauseOncePlaying() async {
+        let started = Date()
+        while Date().timeIntervalSince(started) < Self.listingWait {
+            do {
+                let token = try await freshToken()
+                if let player = try await web.player(token: token), player.playing {
+                    try await web.send(.pause, token: token)
+                    log.add("Spotify: started paused after \(Int(Date().timeIntervalSince(started))) s")
+                    try? await Task.sleep(nanoseconds: UInt64(Self.settleDelay * 1_000_000_000))
+                    await readPlayer()
+                    return
+                }
+            } catch {
+                log.add("Spotify: pausing after the start failed: \(error.localizedDescription)")
+                return
+            }
+            try? await Task.sleep(nanoseconds: UInt64(Self.listingPoll * 1_000_000_000))
+        }
+        log.add("Spotify: not seen playing \(Int(Self.listingWait)) s after the start; left as is")
     }
 
     /// Hands the command to iOS, as the lock screen's buttons do: iOS wakes

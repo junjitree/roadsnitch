@@ -60,8 +60,11 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
   Spotify, and another play went to Apple Music (2026-12-20). Until Spotify is
   listed again, presses from the background only check for it; with the app on
   screen they go through, and `openAndPlay` opens Spotify (verified the same
-  day). Two routes start a Spotify that is not running, for a press that the Web
-  API finds so (`SpotifyController.webCommand`):
+  day). To keep that case rare, the app starts a closed Spotify paused whenever
+  it comes on screen (`warmUp`): no command from a locked phone, including one
+  aimed at Spotify by name, started it. Two routes start a Spotify that is not
+  running, for a press that the Web API finds so
+  (`SpotifyController.webCommand`):
   - App on screen (`openAndPlay`): the Connect handoff, Spotify app only
     (`.clientOnly`), which opens Spotify and returns to the app, plus a Web API
     play on the phone once Spotify's servers list it. Verified 2026-12-19 with

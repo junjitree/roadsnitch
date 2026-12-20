@@ -22,29 +22,14 @@ enum MediaRemote {
 
     private static let path = "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote"
 
-    private static let handle = dlopen(path, RTLD_NOW)
-
-    /// The symbol's C signature is the typealias above; there is no header
-    /// to check it against, so the phone's log is the check.
-    private static func symbol<T>(_ name: String, as type: T.Type) -> T? {
-        guard let handle, let symbol = dlsym(handle, name) else { return nil }
-        return unsafeBitCast(symbol, to: type)
-    }
-
-    /// `Boolean MRMediaRemoteSendCommandToApp(MRMediaRemoteCommand,
-    /// CFDictionaryRef, MROriginRef, CFStringRef, MRSendCommandAppOptions,
-    /// dispatch_queue_t, void (^)(MRSendCommandError, CFArrayRef))`, as
-    /// WebKit's MediaRemoteSPI.h declares it.
-    private typealias SendCommandToApp = @convention(c) (
-        UInt32, CFDictionary?, OpaquePointer?, CFString, UInt32, DispatchQueue,
-        @convention(block) (UInt32, CFArray?) -> Void
-    ) -> UInt8
-    /// `MROriginRef MRMediaRemoteGetLocalOrigin(void)`.
-    private typealias GetLocalOrigin = @convention(c) () -> OpaquePointer?
-
-    private static let sendCommand = symbol("MRMediaRemoteSendCommand", as: SendCommand.self)
-    private static let sendCommandToApp = symbol("MRMediaRemoteSendCommandToApp", as: SendCommandToApp.self)
-    private static let localOrigin = symbol("MRMediaRemoteGetLocalOrigin", as: GetLocalOrigin.self)
+    private static let sendCommand: SendCommand? = {
+        guard let handle = dlopen(path, RTLD_NOW), let symbol = dlsym(handle, "MRMediaRemoteSendCommand") else {
+            return nil
+        }
+        // The symbol's C signature is the typealias above; there is no
+        // header to check it against, so the phone's log is the check.
+        return unsafeBitCast(symbol, to: SendCommand.self)
+    }()
 
     /// Sends a command to the now-playing app. Nil if the framework or the
     /// function is missing; otherwise MediaRemote's own answer, which may be
@@ -52,25 +37,4 @@ enum MediaRemote {
     static func send(_ command: Command) -> Bool? {
         sendCommand.map { $0(command.rawValue, nil) != 0 }
     }
-
-    /// Experiment: sends a command to the app named by `bundleID` rather
-    /// than to the now-playing one. `options` is MediaRemote's undocumented
-    /// `MRSendCommandAppOptions`. `done` gets MediaRemote's error code (0 is
-    /// none) and the handlers' statuses, on the main queue. Nil if the
-    /// functions are missing; otherwise MediaRemote's immediate answer.
-    static func send(
-        _ command: Command, to bundleID: String, options: UInt32,
-        done: @escaping @MainActor (UInt32, String) -> Void
-    ) -> Bool? {
-        guard let sendCommandToApp else { return nil }
-        let origin = localOrigin?()
-        return sendCommandToApp(
-            command.rawValue, nil, origin, bundleID as CFString, options, .main
-        ) { error, statuses in
-            MainActor.assumeIsolated {
-                done(error, statuses.map { String(describing: $0) } ?? "none")
-            }
-        } != 0
-    }
-
 }

@@ -243,13 +243,19 @@
 - **Cold play in the background can start Apple Music.** When both apps were
   closed, iOS has no now-playing app, and MediaRemote's play goes to Apple
   Music. On screen the app avoids this (`openAndPlay`); in the background iOS
-  lets no app open another, so there is no fix known. Also tried on 2026-12-20:
-  MediaRemote's now-playing override to `com.spotify.client`
-  (`MRMediaRemoteSetOverriddenNowPlayingApplication`; both functions present,
-  play still went to Apple Music). Build 18 tests a play sent to Spotify by name
-  (`MRMediaRemoteSendCommandToApp`) and opening `spotify:` from the background,
-  and logs other apps' audio after each command through iOS. Rider's workaround:
-  start Spotify before setting off. Same for a Spotify the rider swipes away:
+  lets no app open another, so there is no fix at press time. Tried on
+  2026-12-20 from a locked phone, all failed: MediaRemote's now-playing override
+  to `com.spotify.client` (`MRMediaRemoteSetOverriddenNowPlayingApplication`;
+  the functions exist, play still went to Apple Music); a play sent to Spotify
+  by name (`MRMediaRemoteSendCommandToApp`, flags 0: went to Apple Music, and
+  the app logged nothing after the call); opening `spotify:` (iOS answered
+  false). Build 20 works around it instead: `SpotifyController.warmUp` starts a
+  closed Spotify paused whenever the app comes on screen, so a press later
+  resumes it as the app that played last. Unverified: that the press from a
+  locked phone then reaches Spotify, how much audio leaks between the play and
+  the pause, and whether the authorize screen (rather than the quick "X") leaves
+  the rider in Spotify. The log also says, after each command through iOS,
+  whether another app's audio plays. Same for a Spotify the rider swipes away:
   with the phone locked, no MediaRemote command restarted it (2026-12-20, test
   buttons in build 14: play; pause then play; toggle twice, whose second toggle
   started Apple Music, twice). Accepted rather than fixed: a rider does not
