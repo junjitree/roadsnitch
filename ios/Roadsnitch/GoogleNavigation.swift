@@ -49,7 +49,11 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// The place routed to, if any: previewed first, then guided to.
     @Published private(set) var destination: Place?
     /// Guidance is running, as opposed to a route only being previewed.
-    @Published private(set) var guiding = false
+    @Published private(set) var guiding = false {
+        // A mounted phone shows the map for the whole ride: iOS would dim
+        // and lock it otherwise. The lock button still turns it off.
+        didSet { UIApplication.shared.isIdleTimerDisabled = guiding }
+    }
     /// What is left of the route, for the screen: previewed, then live.
     struct Remaining: Equatable {
         let seconds: TimeInterval
