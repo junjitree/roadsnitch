@@ -121,9 +121,11 @@ final class DashLink: NSObject, ObservableObject {
 
     private let screens = roadsnitch_screens_new()
     private var displayCapability: UInt8 = 0
-    private var redrawing = false
+    private var updating = false
     private var validationFailures = 0
-    private var redrawAgain = false
+    private var updateAgain = false
+    /// The page is to be sent in the next round of `update`.
+    private var pageDue = false
 
     // Pending operations, at most one per characteristic, each with a token
     // so its timeout cannot end a later operation. A write response that
@@ -273,28 +275,66 @@ final class DashLink: NSObject, ObservableObject {
     /// an `RS_PRESS_PLAY_PLAYLIST` press asked for.
     var playlistIndex: Int { Int(roadsnitch_screens_playlist(screens)) }
 
+    /// List these places, by name, on the dash's navigation page while no
+    /// route runs.
+    func showPlaces(_ names: [String]) {
+        let strings = names.map { strdup($0) }
+        defer { strings.forEach { free($0) } }
+        let pointers = strings.map { UnsafePointer($0) }
+        if roadsnitch_screens_set_places(screens, pointers, pointers.count) { redraw() }
+    }
+
+    /// The index, in the list last given to `showPlaces`, of the place an
+    /// `RS_PRESS_START_ROUTE` press asked for.
+    var placeIndex: Int { Int(roadsnitch_screens_place(screens)) }
+
+    /// Two lines on the dash's navigation page in place of the places,
+    /// while no route runs; nil for the places again.
+    func showNotice(_ lines: (String, String)?) {
+        let changed: Bool
+        if let lines {
+            changed = roadsnitch_screens_set_notice(screens, lines.0, lines.1)
+        } else {
+            changed = roadsnitch_screens_set_notice(screens, nil, nil)
+        }
+        if changed { redraw() }
+    }
+
+    /// Whether a near manoeuvre shows as a popup over the dash's other
+    /// pages.
+    func showTurnPopups(_ on: Bool) {
+        roadsnitch_screens_set_turn_popups(screens, on)
+        update(page: false)
+    }
+
     /// Send the page the dash shows again, changed or not.
     func resend() {
         redraw()
     }
 
     /// Show the route's next manoeuvre on the dash's navigation page: an
-    /// `RsManeuver`, an `RsSide`, a roundabout exit or 0, the metres to it
-    /// and the road it leads onto (empty if unknown).
-    func showRoute(_ maneuver: RsManeuver, side: RsSide, exit: UInt8, metres: UInt32, road: String) {
+    /// `RsManeuver`, an `RsSide`, a roundabout exit or 0, the metres to it,
+    /// the road it leads onto (empty if unknown) and the seconds and metres
+    /// left to the destination (0 if unknown).
+    func showRoute(
+        _ maneuver: RsManeuver, side: RsSide, exit: UInt8, metres: UInt32, road: String,
+        leftSeconds: UInt32 = 0, leftMetres: UInt32 = 0
+    ) {
         var changed = false
         guard roadsnitch_screens_set_route(
-            screens, Int32(maneuver.rawValue), Int32(side.rawValue), exit, metres, road, &changed)
+            screens, Int32(maneuver.rawValue), Int32(side.rawValue), exit, metres, road, leftSeconds, leftMetres,
+            &changed)
         else {
             log.add("route step refused: manoeuvre \(maneuver.rawValue), side \(side.rawValue)")
             return
         }
-        if changed { redraw() }
+        // A step that leaves the page as it is can still move the popup.
+        update(page: changed)
     }
 
     /// No route any more: the navigation page says so.
     func clearRoute() {
-        if roadsnitch_screens_clear_route(screens) { redraw() }
+        update(page: roadsnitch_screens_clear_route(screens))
     }
 
     /// Act on a press on the page the dash shows. Returns the command it
@@ -309,30 +349,42 @@ final class DashLink: NSObject, ObservableObject {
         return (command >= 0 ? command : nil, pageChanged)
     }
 
-    /// Send the current page, one write at a time: changes that arrive while
-    /// one is in flight collapse into a single redraw with the latest state.
+    /// Send the current page, and the popup if it changed with it.
     private func redraw() {
+        update(page: true)
+    }
+
+    /// Bring the dash up to date, one write at a time: the page if asked
+    /// for, then the popup if it changed. Changes that arrive while a write
+    /// is in flight collapse into a single round with the latest state.
+    private func update(page: Bool) {
+        if page { pageDue = true }
         guard ready else {
-            // Drawn once setup finishes.
-            redrawAgain = true
+            // Sent once setup finishes.
+            updateAgain = true
             return
         }
-        if redrawing {
-            redrawAgain = true
+        if updating {
+            updateAgain = true
             return
         }
-        redrawing = true
+        updating = true
         Task { @MainActor in
-            defer { redrawing = false }
+            defer { updating = false }
             repeat {
-                redrawAgain = false
+                updateAgain = false
                 do {
-                    try await sendScreen(Rust.take(roadsnitch_screens_write(screens)))
+                    if pageDue {
+                        pageDue = false
+                        try await sendScreen(Rust.take(roadsnitch_screens_write(screens)))
+                    }
+                    let popup = Rust.take(roadsnitch_screens_popup_write(screens))
+                    if !popup.isEmpty { try await sendScreen(popup) }
                 } catch {
                     log.add("screen update failed: \(error)")
                     return
                 }
-            } while redrawAgain && ready
+            } while updateAgain && ready
         }
     }
 
@@ -374,8 +426,9 @@ final class DashLink: NSObject, ObservableObject {
             probe()
             status = "Ready: projecting"
             log.add("ready")
-            // A track change during setup was not drawn yet.
-            if redrawAgain { redraw() }
+            // What changed during setup was not sent yet, and a running
+            // route's popup went with the old connection.
+            update(page: false)
             onReady?()
         } catch is CancellationError {
             log.add("setup abandoned: the link changed")

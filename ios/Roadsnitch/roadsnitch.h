@@ -92,6 +92,8 @@ typedef enum {
     // Play the playlist roadsnitch_screens_playlist names.
     RS_PRESS_PLAY_PLAYLIST = 6,
     RS_PRESS_PREVIOUS_TRACK = 7,
+    // Start a route to the place roadsnitch_screens_place names.
+    RS_PRESS_START_ROUTE = 8,
 } RsPress;
 
 // A route's next manoeuvre.
@@ -133,15 +135,32 @@ bool roadsnitch_screens_set_playlists(RsScreens *screens,
                                       const char *const *names, size_t count);
 // The index in that list of the playlist an RS_PRESS_PLAY_PLAYLIST asked for.
 size_t roadsnitch_screens_playlist(const RsScreens *screens);
+// The places the navigation page lists while no route runs, by name, in order.
+bool roadsnitch_screens_set_places(RsScreens *screens,
+                                   const char *const *names, size_t count);
+// The index in that list of the place an RS_PRESS_START_ROUTE asked for.
+size_t roadsnitch_screens_place(const RsScreens *screens);
+// Two lines the navigation page shows in place of the places while no route
+// runs; a null line1 takes them away.
+bool roadsnitch_screens_set_notice(RsScreens *screens, const char *line1,
+                                   const char *line2);
+// Whether a near manoeuvre shows as a popup over the other pages (on at first).
+void roadsnitch_screens_set_turn_popups(RsScreens *screens, bool on);
+// The write that brings the dash's popup up to date, or empty if it is; ask
+// after anything that changes the route or the page.
+RsBytes roadsnitch_screens_popup_write(RsScreens *screens);
+// These leave the dash without a popup.
 RsBytesList roadsnitch_screens_setup_writes(RsScreens *screens,
                                             uint8_t display_capability,
                                             bool switch_to_app);
 RsBytes roadsnitch_screens_write(RsScreens *screens);
 // The route's next manoeuvre (RsManeuver, RsSide, roundabout exit or 0), the
-// metres to it and the road it leads onto; false if the codes name none.
+// metres to it, the road it leads onto, and the seconds and metres left to
+// the destination (both 0 if unknown); false if the codes name none.
 bool roadsnitch_screens_set_route(RsScreens *screens, int32_t kind,
                                   int32_t side, uint8_t exit,
                                   uint32_t distance_m, const char *road,
+                                  uint32_t left_s, uint32_t left_m,
                                   bool *redraw_out);
 bool roadsnitch_screens_clear_route(RsScreens *screens);
 // A press on the current page: the RsPress to run, or -1; *redraw_out is set

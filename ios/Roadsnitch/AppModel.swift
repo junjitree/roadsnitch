@@ -21,6 +21,14 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(keepSpotifyInBackground, forKey: "keep-spotify-in-background") }
     }
 
+    /// A manoeuvre coming up shows as a bar across the dash's other pages.
+    @Published var turnPopups = UserDefaults.standard.object(forKey: "dash-turn-popups") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(turnPopups, forKey: "dash-turn-popups")
+            dash.showTurnPopups(turnPopups)
+        }
+    }
+
     init() {
         spotify = SpotifyController(log: log)
         dash = DashLink(log: log)
@@ -39,13 +47,32 @@ final class AppModel: ObservableObject {
             self?.dash.showRoute(step.maneuver, side: step.side, exit: step.exit, metres: metres, road: step.road)
         }
         demoRoute.onEnd = { [weak self] in self?.dash.clearRoute() }
-        navigation.onStep = { [weak self] maneuver, side, exit, metres, road in
-            self?.dash.showRoute(maneuver, side: side, exit: exit, metres: metres, road: road)
+        navigation.onStep = { [weak self] maneuver, side, exit, metres, road, left in
+            self?.dash.showRoute(
+                maneuver, side: side, exit: exit, metres: metres, road: road,
+                leftSeconds: AppModel.whole(left?.seconds), leftMetres: AppModel.whole(left?.metres))
         }
-        navigation.onEnd = { [weak self] in self?.dash.clearRoute() }
+        navigation.onEnd = { [weak self] in
+            self?.dash.clearRoute()
+            self?.dash.showNotice(nil)
+        }
+        navigation.onNotice = { [weak self] lines in self?.dash.showNotice(lines) }
+        navigation.onPlaces = { [weak self] in self?.showPlaces() }
+        showPlaces()
+        dash.showTurnPopups(turnPopups)
         // Woken in the background by the dash: fetch now-playing for its
         // screen without waiting for the app to be opened.
         dash.onReady = { [weak self] in self?.spotify.connect() }
+    }
+
+    private func showPlaces() {
+        dash.showPlaces(navigation.dashPlaces.map(\.name))
+    }
+
+    /// A length or a time as the dash takes it: whole, and 0 if unknown.
+    private static func whole(_ value: Double?) -> UInt32 {
+        guard let value, value.isFinite, value > 0 else { return 0 }
+        return UInt32(clamping: Int(value.rounded()))
     }
 
     private func handle(_ function: Int32) {
@@ -93,6 +120,14 @@ final class AppModel: ObservableObject {
         case Int32(RS_PRESS_VOLUME_DOWN.rawValue): volume.down(); sound.play()
         case Int32(RS_PRESS_REPEAT_MANEUVER.rawValue):
             log.add("repeat manoeuvre: no voice guidance yet")
+            sound.play()
+        case Int32(RS_PRESS_START_ROUTE.rawValue):
+            let places = navigation.dashPlaces
+            guard places.indices.contains(dash.placeIndex) else {
+                log.add("press \(function): no place \(dash.placeIndex) to route to")
+                break
+            }
+            navigation.start(to: places[dash.placeIndex].place, fromDash: true)
             sound.play()
         case Int32(RS_PRESS_END_ROUTE.rawValue):
             demoRoute.stop()

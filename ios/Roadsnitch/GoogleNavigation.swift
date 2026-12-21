@@ -2,6 +2,7 @@ import CoreLocation
 import Foundation
 import GoogleMaps
 import GoogleNavigation
+import UIKit
 
 /// Turn-by-turn guidance from Google's Navigation SDK, without a map on
 /// screen: each update of the next manoeuvre goes to `onStep`, as the demo
@@ -75,7 +76,9 @@ final class GoogleNavigation: NSObject, ObservableObject {
             applyVoice()
         }
     }
-    @Published private(set) var recents: [Place]
+    @Published private(set) var recents: [Place] {
+        didSet { onPlaces?() }
+    }
 
     /// A place kept under a button of its own on the map.
     enum Shortcut: String, CaseIterable, Identifiable {
@@ -87,7 +90,9 @@ final class GoogleNavigation: NSObject, ObservableObject {
     }
 
     /// The saved shortcuts, by `Shortcut.rawValue`. Kept on the phone only.
-    @Published private(set) var shortcuts: [String: Place]
+    @Published private(set) var shortcuts: [String: Place] {
+        didSet { onPlaces?() }
+    }
     @Published var motorcycleRoutes = UserDefaults.standard.bool(forKey: "nav-two-wheeler") {
         didSet { UserDefaults.standard.set(motorcycleRoutes, forKey: "nav-two-wheeler") }
     }
@@ -105,7 +110,10 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// no picture of it shows where the rider is. Recent places are
     /// neither shown nor added to meanwhile.
     @Published var elsewhere = UserDefaults.standard.bool(forKey: "nav-elsewhere") {
-        didSet { UserDefaults.standard.set(elsewhere, forKey: "nav-elsewhere") }
+        didSet {
+            UserDefaults.standard.set(elsewhere, forKey: "nav-elsewhere")
+            onPlaces?()
+        }
     }
     /// Tokyo Station.
     private static let standIn = CLLocationCoordinate2D(latitude: 35.681236, longitude: 139.767125)
@@ -114,10 +122,38 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// Destinations set today, as counted against `dailyLimit`.
     @Published private(set) var usedToday = 0
 
-    /// The next manoeuvre and the metres to it.
-    var onStep: ((RsManeuver, RsSide, UInt8, UInt32, String) -> Void)?
+    /// The next manoeuvre, the metres to it, the road it leads onto and
+    /// what is left of the route.
+    var onStep: ((RsManeuver, RsSide, UInt8, UInt32, String, Remaining?) -> Void)?
     /// Guidance stopped or arrived.
     var onEnd: (() -> Void)?
+    /// `dashPlaces` changed.
+    var onPlaces: (() -> Void)?
+    /// Two lines for the dash about a route asked for from it, or nil when
+    /// there is nothing left to say.
+    var onNotice: (((String, String)?) -> Void)?
+
+    /// Recent places offered on the dash, after the shortcuts.
+    private static let dashRecents = 2
+
+    /// The places a route can be started to from the dash, in its order:
+    /// the saved shortcuts, then the latest recent places that are not one
+    /// of them.
+    var dashPlaces: [(name: String, place: Place)] {
+        let saved = Shortcut.allCases.compactMap { shortcut in
+            shortcuts[shortcut.rawValue].map { (name: shortcut.title, place: $0) }
+        }
+        let recent = (elsewhere ? [] : recents)
+            .filter { place in !saved.contains { $0.place == place } }
+            .prefix(Self.dashRecents)
+            .map { (name: $0.name, place: $0) }
+        return saved + recent
+    }
+
+    /// The place a route asked for from the dash is being found to. Such a
+    /// route starts guiding as soon as it is found, and its problems go to
+    /// the dash too.
+    private var dashPlace: Place?
 
     private let log: EventLog
     private let location = CLLocationManager()
@@ -131,6 +167,8 @@ final class GoogleNavigation: NSObject, ObservableObject {
         shortcuts = (UserDefaults.standard.data(forKey: "nav-shortcuts"))
             .flatMap { try? JSONDecoder().decode([String: Place].self, from: $0) } ?? [:]
         super.init()
+        // A route asked for from the dash starts with the phone locked.
+        location.allowsBackgroundLocationUpdates = true
         usedToday = todaysCount()
         if let key = Self.loadKey() {
             hasKey = true
@@ -176,10 +214,15 @@ final class GoogleNavigation: NSObject, ObservableObject {
     // MARK: Guidance
 
     /// Ask for location while the app is on screen; guidance keeps it with
-    /// the phone locked.
+    /// the phone locked. Once "While Using" is given, iOS is asked for
+    /// "Always" (it asks the rider once): believed to be what lets a route
+    /// asked for from the dash find the phone's position while it is
+    /// locked, which has not been tried.
     func requestLocation() {
-        if location.authorizationStatus == .notDetermined {
-            location.requestWhenInUseAuthorization()
+        switch location.authorizationStatus {
+        case .notDetermined: location.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse: location.requestAlwaysAuthorization()
+        default: break
         }
         // So a position is known by the time a route or a search wants one.
         location.startUpdatingLocation()
@@ -187,25 +230,45 @@ final class GoogleNavigation: NSObject, ObservableObject {
 
     /// The app left the screen: without a route, nothing needs the position.
     func restLocation() {
-        guard destination == nil else { return }
+        guard destination == nil, dashPlace == nil else { return }
         location.stopUpdatingLocation()
         session?.roadSnappedLocationProvider?.stopUpdatingLocation()
     }
 
-    /// Route to a place and start guidance, once Google's terms dialog has
-    /// been accepted and today's limit allows another destination.
-    func start(to place: Place) {
+    /// A route could not be started: say so on the phone, and on the dash
+    /// if it was asked for there (`dash`, then the place's name unless
+    /// `hint` has something more useful).
+    private func fail(_ problem: String, dash: String, hint: String? = nil) {
+        status = problem
+        finding = false
+        guard let place = dashPlace else { return }
+        dashPlace = nil
+        onNotice?((dash, hint ?? place.name))
+        if UIApplication.shared.applicationState != .active { location.stopUpdatingLocation() }
+    }
+
+    /// Route to a place, once Google's terms dialog has been accepted and
+    /// today's limit allows another destination. From the phone the route
+    /// waits to be started; `fromDash`, it starts guiding when found.
+    func start(to place: Place, fromDash: Bool = false) {
+        dashPlace = fromDash ? place : nil
+        if fromDash {
+            log.add("navigation: route asked for from the dash")
+            onNotice?(("Finding a route", place.name))
+        }
         guard providedKey != nil, hasKey else {
-            status = "Add a Google API key first"
+            fail("Add a Google API key first", dash: "No Google key")
             return
         }
-        requestLocation()
+        // From the dash the phone may be locked: iOS is asked once, on
+        // screen, not from there.
+        if fromDash { location.startUpdatingLocation() } else { requestLocation() }
         let options = GMSNavigationTermsAndConditionsOptions(companyName: "RoadSnitch")
         GMSNavigationServices.showTermsAndConditionsDialogIfNeeded(with: options) { [weak self] accepted in
             Task { @MainActor in
                 guard let self else { return }
                 guard accepted else {
-                    self.status = "Google's terms must be accepted to navigate"
+                    self.fail("Google's terms must be accepted to navigate", dash: "Accept terms on the phone")
                     return
                 }
                 self.route(to: place)
@@ -216,14 +279,14 @@ final class GoogleNavigation: NSObject, ObservableObject {
     private func route(to place: Place) {
         usedToday = todaysCount()
         guard usedToday < dailyLimit else {
-            status = "Today's limit of \(dailyLimit) destinations is used up"
+            fail("Today's limit of \(dailyLimit) destinations is used up", dash: "Daily limit reached")
             log.add("navigation: daily limit reached (\(dailyLimit))")
             return
         }
         guard let session = session ?? GMSNavigationServices.createNavigationSession(),
             let navigator = session.navigator
         else {
-            status = "Google's navigation did not start (terms not accepted?)"
+            fail("Google's navigation did not start (terms not accepted?)", dash: "Navigation did not start")
             return
         }
         if self.session == nil {
@@ -231,7 +294,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
             navigator.add(self)
         }
         guard GMSNavigationWaypoint(location: place.coordinate, title: place.name) != nil else {
-            status = "That place cannot be routed to"
+            fail("That place cannot be routed to", dash: "Cannot route there")
             return
         }
         arrivalTask?.cancel()
@@ -244,6 +307,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         // Google needs the rider's position to route from. Its provider
         // was only started with guidance, and a route asked for soon after
         // launch failed with "location unavailable" (2026-12-20).
+        session.roadSnappedLocationProvider?.allowsBackgroundLocationUpdates = true
         session.roadSnappedLocationProvider?.startUpdatingLocation()
         if elsewhere {
             session.locationSimulator?.simulateLocation(at: Self.standIn)
@@ -268,8 +332,13 @@ final class GoogleNavigation: NSObject, ObservableObject {
                 }
                 self.log.add("navigation: no route: \(error)")
                 guard code == Self.locationUnavailable, retries > 0 else {
-                    self.status = "No route: \(error)"
-                    self.finding = false
+                    // With the phone locked, the likeliest reason for no
+                    // position is the permission.
+                    let locked =
+                        code == Self.locationUnavailable && self.location.authorizationStatus != .authorizedAlways
+                    self.fail(
+                        "No route: \(error)", dash: locked ? "No position" : "No route found",
+                        hint: locked ? "Set location to Always" : nil)
                     return
                 }
                 self.status = "Waiting for your position…"
@@ -287,11 +356,18 @@ final class GoogleNavigation: NSObject, ObservableObject {
         status = ""
         finding = false
         log.add("navigation: route ready")
-        guard let navigator = session?.navigator else { return }
-        let time = navigator.timeToNextDestination
-        let distance = navigator.distanceToNextDestination
-        guard time.isFinite, distance.isFinite, distance < CLLocationDistanceMax else { return }
-        remaining = Remaining(seconds: time, metres: distance)
+        if let navigator = session?.navigator {
+            let time = navigator.timeToNextDestination
+            let distance = navigator.distanceToNextDestination
+            if time.isFinite, distance.isFinite, distance < CLLocationDistanceMax {
+                remaining = Remaining(seconds: time, metres: distance)
+            }
+        }
+        // Asked for from the dash: nobody is at the phone to press Start.
+        if dashPlace != nil {
+            dashPlace = nil
+            go()
+        }
     }
 
     private func applyVoice() {
@@ -338,6 +414,11 @@ final class GoogleNavigation: NSObject, ObservableObject {
     func stop() {
         arrivalTask?.cancel()
         arrivalTask = nil
+        if dashPlace != nil {
+            dashPlace = nil
+            onNotice?(nil)
+        }
+        if UIApplication.shared.applicationState != .active { location.stopUpdatingLocation() }
         guard let session else { return }
         session.navigator?.isGuidanceActive = false
         session.navigator?.clearDestinations()
@@ -408,7 +489,7 @@ extension GoogleNavigation: GMSNavigatorListener {
         Task { @MainActor in
             guard guiding, arrivalTask == nil else { return }
             if left != remaining { remaining = left }
-            onStep?(maneuver, side, exit, metres, road)
+            onStep?(maneuver, side, exit, metres, road, left)
         }
     }
 
@@ -416,7 +497,7 @@ extension GoogleNavigation: GMSNavigatorListener {
         Task { @MainActor in
             guard guiding, arrivalTask == nil else { return }
             log.add("navigation: arrived")
-            onStep?(RS_MANEUVER_ARRIVE, RS_SIDE_NONE, 0, 0, "")
+            onStep?(RS_MANEUVER_ARRIVE, RS_SIDE_NONE, 0, 0, "", nil)
             arrivalTask = Task { [weak self] in
                 try? await Task.sleep(for: Self.holdAtArrival)
                 guard !Task.isCancelled else { return }

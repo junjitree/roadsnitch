@@ -322,6 +322,7 @@ mod tests {
             },
             distance_m: 450,
             road: "Ring Road".into(),
+            left: None,
         };
         d.screen_write(&navigation::screen(&guidance, 1));
         let json = json(&d, true);

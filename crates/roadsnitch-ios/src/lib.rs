@@ -11,12 +11,12 @@ use core::ffi::{CStr, c_char};
 use core::ptr;
 
 use roadsnitch_features::music::{self, Press, Track};
-use roadsnitch_features::navigation::{self, Guidance, Maneuver, Side};
-use roadsnitch_features::pages::{Outcome, Pages};
+use roadsnitch_features::navigation::{self, Guidance, Maneuver, Remaining, Side};
+use roadsnitch_features::pages::{Outcome, Page, Pages};
 use roadsnitch_proto::assignment;
 use roadsnitch_proto::gatt;
 use roadsnitch_proto::inbound::{self, Function};
-use roadsnitch_proto::screen::ScreenIds;
+use roadsnitch_proto::screen::{self, ScreenIds, capability};
 use roadsnitch_proto::security::{self, KeyExchange, SessionKey};
 
 /// An owned byte buffer handed to Swift.
@@ -334,9 +334,29 @@ pub struct RsScreens {
     route: Option<Guidance>,
     pages: Pages,
     ids: ScreenIds,
+    /// The dash takes popups, by its display capability.
+    popups: bool,
+    /// The rider wants a near manoeuvre shown over the other pages.
+    turn_popups: bool,
+    /// The popup the dash was last sent, under a fixed request ID; `None`
+    /// when it shows none.
+    popup_shown: Option<Vec<u8>>,
 }
 
 impl RsScreens {
+    /// The popup the dash should show now, under this request ID: the
+    /// route's manoeuvre once it is near, on every page but navigation's
+    /// own, which show it already.
+    fn popup(&self, id: u8) -> Option<Vec<u8>> {
+        if !self.popups
+            || !self.turn_popups
+            || matches!(self.pages.page(), Page::Navigation | Page::ConfirmEnd)
+        {
+            return None;
+        }
+        navigation::popup(self.route.as_ref()?, id)
+    }
+
     /// The current page as it would be drawn, under a fixed request ID: two
     /// of these differ only if a change shows on the dash.
     fn shown(&self) -> Vec<u8> {
@@ -365,6 +385,9 @@ pub extern "C" fn roadsnitch_screens_new() -> *mut RsScreens {
         route: None,
         pages: Pages::new(),
         ids: ScreenIds::new(),
+        popups: false,
+        turn_popups: true,
+        popup_shown: None,
     }))
 }
 
@@ -392,6 +415,23 @@ unsafe fn text(s: *const c_char) -> String {
     }
     // SAFETY: guaranteed by the caller as documented above.
     unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned()
+}
+
+/// Read a list of C strings, each as `text` reads one.
+///
+/// # Safety
+/// `names` must point to `count` strings, each null or valid and
+/// NUL-terminated, or be null with a `count` of 0.
+unsafe fn texts(names: *const *const c_char, count: usize) -> Vec<String> {
+    if names.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: `names` points to `count` strings, as documented above.
+    unsafe { core::slice::from_raw_parts(names, count) }
+        .iter()
+        // SAFETY: each is null or a valid string, as documented above.
+        .map(|name| unsafe { text(*name) })
+        .collect()
 }
 
 /// Set the track the music page shows. Takes effect on the next screen write.
@@ -435,16 +475,8 @@ pub unsafe extern "C" fn roadsnitch_screens_set_playlists(
 ) -> bool {
     // SAFETY: guaranteed by the caller as documented above.
     let screens = unsafe { &mut *screens };
-    let names: Vec<String> = if names.is_null() {
-        Vec::new()
-    } else {
-        // SAFETY: `names` points to `count` strings, as documented above.
-        unsafe { core::slice::from_raw_parts(names, count) }
-            .iter()
-            // SAFETY: each is null or a valid string, as documented above.
-            .map(|name| unsafe { text(*name) })
-            .collect()
-    };
+    // SAFETY: forwarded from this function's contract.
+    let names = unsafe { texts(names, count) };
     screens.change(|s| s.pages.set_playlists(names))
 }
 
@@ -459,9 +491,91 @@ pub unsafe extern "C" fn roadsnitch_screens_playlist(screens: *const RsScreens) 
     unsafe { &*screens }.pages.playlist()
 }
 
+/// The places the navigation page lists while no route runs, by name, in
+/// order. Returns whether the current page changed and must be sent again.
+///
+/// # Safety
+/// `screens` must be live; `names` must point to `count` strings, each null
+/// or valid and NUL-terminated, or be null with a `count` of 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_places(
+    screens: *mut RsScreens,
+    names: *const *const c_char,
+    count: usize,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    // SAFETY: forwarded from this function's contract.
+    let names = unsafe { texts(names, count) };
+    screens.change(|s| s.pages.set_places(names))
+}
+
+/// The index, in the list last given to `roadsnitch_screens_set_places`, of
+/// the place an `RS_PRESS_START_ROUTE` press asked for.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_place(screens: *const RsScreens) -> usize {
+    // SAFETY: guaranteed by the caller as documented above.
+    unsafe { &*screens }.pages.place()
+}
+
+/// Two lines for the navigation page to show while no route runs, in place
+/// of the places: how a route asked for from the dash is coming along. A
+/// null `line1` takes the notice away. Returns whether the current page
+/// changed and must be sent again.
+///
+/// # Safety
+/// `screens` must be live; each string null or valid and NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_notice(
+    screens: *mut RsScreens,
+    line1: *const c_char,
+    line2: *const c_char,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    // SAFETY: forwarded from this function's contract.
+    let notice = (!line1.is_null()).then(|| unsafe { (text(line1), text(line2)) });
+    screens.change(|s| s.pages.set_notice(notice))
+}
+
+/// Whether a near manoeuvre shows as a popup over the pages that are not
+/// navigation's. On until set otherwise.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_turn_popups(screens: *mut RsScreens, on: bool) {
+    // SAFETY: guaranteed by the caller as documented above.
+    unsafe { &mut *screens }.turn_popups = on;
+}
+
+/// The write that brings the dash's popup up to date: the near manoeuvre,
+/// or an empty popup to take the last one away. Empty when the dash already
+/// shows what it should. Ask after anything that changes the route or the
+/// page.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_popup_write(screens: *mut RsScreens) -> RsBytes {
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    let wanted = screens.popup(0);
+    if wanted == screens.popup_shown {
+        return RsBytes::EMPTY;
+    }
+    let id = screens.ids.take();
+    let write = screens.popup(id).unwrap_or_else(|| screen::empty_popup(id));
+    screens.popup_shown = wanted;
+    RsBytes::new(write)
+}
+
 /// The DataCommunication ControlPoint writes that put the current page up on
 /// a dash with this display-capability byte, optionally asking the dash to
-/// switch to the app's screen.
+/// switch to the app's screen. They leave the dash without a popup.
 ///
 /// # Safety
 /// `screens` must be live.
@@ -477,7 +591,12 @@ pub unsafe extern "C" fn roadsnitch_screens_setup_writes(
         route,
         pages,
         ids,
+        popups,
+        popup_shown,
+        ..
     } = unsafe { &mut *screens };
+    *popups = display_capability & capability::POPUP != 0;
+    *popup_shown = None;
     RsBytesList::new(music::setup_writes_with(
         ids,
         display_capability,
@@ -554,8 +673,9 @@ fn maneuver(kind: i32, side: i32, exit: u8) -> Option<Maneuver> {
 }
 
 /// Set the route's next manoeuvre (an `RsManeuver`, an `RsSide`, and for
-/// roundabouts the exit number or 0), the metres to it and the road it leads
-/// onto. Takes effect on the next screen write, and sets `redraw_out` when
+/// roundabouts the exit number or 0), the metres to it, the road it leads
+/// onto, and the seconds and metres left to the destination (both 0 if
+/// unknown). Takes effect on the next screen write, and sets `redraw_out` when
 /// the current page changed and must be sent again. Returns false, leaving
 /// the route as it was, if the codes name no manoeuvre.
 ///
@@ -570,6 +690,8 @@ pub unsafe extern "C" fn roadsnitch_screens_set_route(
     exit: u8,
     distance_m: u32,
     road: *const c_char,
+    left_s: u32,
+    left_m: u32,
     redraw_out: *mut bool,
 ) -> bool {
     // SAFETY: guaranteed by the caller as documented above.
@@ -583,6 +705,10 @@ pub unsafe extern "C" fn roadsnitch_screens_set_route(
         distance_m,
         // SAFETY: forwarded from this function's contract.
         road: unsafe { text(road) },
+        left: (left_s != 0 || left_m != 0).then_some(Remaining {
+            seconds: left_s,
+            metres: left_m,
+        }),
     };
     *redraw_out = screens.change(|s| s.route = Some(guidance));
     true
@@ -637,6 +763,7 @@ pub unsafe extern "C" fn roadsnitch_screens_press(
             *redraw_out = press == navigation::Press::End;
             press_code(Command::Navigation(press))
         }
+        Outcome::Place(_) => press_code(Command::Place),
     }
 }
 
@@ -676,11 +803,13 @@ enum Command {
     /// Play the playlist `roadsnitch_screens_playlist` names.
     Playlist,
     Navigation(navigation::Press),
+    /// Start a route to the place `roadsnitch_screens_place` names.
+    Place,
 }
 
 /// `RsPress` values, as listed in the header. `Press::Menu` is not here: the
 /// pages act on it themselves. Volume is one command whichever page asks.
-const PRESSES: [(&str, Command); 8] = [
+const PRESSES: [(&str, Command); 9] = [
     ("RS_PRESS_VOLUME_UP", Command::Music(Press::VolumeUp)),
     ("RS_PRESS_VOLUME_DOWN", Command::Music(Press::VolumeDown)),
     (
@@ -701,6 +830,7 @@ const PRESSES: [(&str, Command); 8] = [
         "RS_PRESS_PREVIOUS_TRACK",
         Command::Music(Press::PreviousTrack),
     ),
+    ("RS_PRESS_START_ROUTE", Command::Place),
 ];
 
 fn press_code(command: Command) -> i32 {

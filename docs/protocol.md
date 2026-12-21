@@ -212,13 +212,24 @@ An icon live screen in the navigation colours:
 - **Right action:** live right arrow, retry icon (6), on GreenLight; repeats the
   manoeuvre.
 - **Content:** GreenDark; the manoeuvre's icon in white, line 1 the distance to
-  it, no line 2. Without a "modern display" the icon is the active-navigation
-  icon (92) and no distance shows.
+  it and then, in brackets, the time and distance left to the destination ("350
+  m (25 min, 11 km)"), no line 2. Without a "modern display" the icon is the
+  active-navigation icon (92) and no distance shows.
 
 Presses: PREVIOUS and NEXT change the volume, BACK asks to end, SELECT repeats,
 MENU goes to the main menu. The confirmation is the same kind of screen headed
 "End?", content icon cancel (101), left negative (15) back to the route, right
 accept (9) to end it.
+
+Without a route the page is a menu screen headed "Go to", one place per screen
+with its place among them ("1 of 3"), like the playlists: PREVIOUS and NEXT
+move, SELECT starts a route there, BACK and MENU go to the main menu. While that
+route is being found, or could not be, two lines say so, and BACK returns to the
+places. With no places to offer it says "No route".
+
+While a manoeuvre is near and another page shows, a popup carries it: Green, the
+manoeuvre's icon in white, the distance and the road as its text, no actions. An
+empty popup takes it away.
 
 Manoeuvre content icons (popups use the same numbers): 39 straight, 40 arrive,
 41 depart, 42 merge, 43 my location, 44 right, 45 sharp right, 46 slight right,

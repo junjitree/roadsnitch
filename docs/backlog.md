@@ -74,6 +74,37 @@
   controller has no single trustworthy flag for it); the settings screen keeps
   standard-size rows; location now runs whenever the app is in front with a key
   (stopped on backgrounding when no route runs).
+- **Dash navigation: places, time left and turn popups, unseen (2026-12-21).**
+  Built in `roadsnitch_features::navigation` and `pages`, tested there and
+  through the C interface, not run on the phone, the fake dash or the bike.
+  - _Places._ Without a route the navigation page lists
+    `GoogleNavigation.dashPlaces` (Home, Work, then two recents) and select
+    starts a route that guides as soon as it is found
+    (`GoogleNavigation.start(to:fromDash:)`), skipping the phone's preview. The
+    dash says "Finding a route" and then why not, if not (`Pages::set_notice`).
+    Believed, not tried: iOS only lets an app begin location updates from the
+    background with "Always" permission, so with the phone locked this needs it.
+    The app now asks for it (`requestLocation`, usage text in `project.yml`) and
+    the dash says "No position / Set location to Always" when a locked start
+    finds none. Each start counts against the daily limit.
+  - _Time left._ The guidance line reads "350 m (25 min, 11 km)". The rider
+    asked for a second line; it is one line because the screen has an icon, the
+    TFT refused a menu screen with an icon and two lines, and the official app's
+    live screens also come only as icon plus one line or two lines without icon.
+    Not known: how many characters the TFT's line shows, so the bracket may be
+    cut off. Plain ASCII because the TFT's font was not looked at.
+  - _Turn popups._ Within `POPUP_WITHIN_M` of a manoeuvre, on any page but
+    navigation's, a popup shows its icon, distance and road
+    (`roadsnitch_screens_popup_write`), in the shape of the official app's
+    manoeuvre popup; "straight on" and "depart" get none. Off switch in the
+    settings (`AppModel.turnPopups`). Popups have never been sent to the bike.
+    Not known: whether the dash draws them, where, whether they show while the
+    dash is on its own screens, and whether an update every 10 m near the turn
+    is too much.
+  - Not built: a way to cancel from the dash while a route is being found (back
+    only returns to the list; the route still starts), more places than the
+    shortcuts and two recents, and the right button's "repeat", which still only
+    logs.
 - **Stand-in position for screenshots, unseen working.** The Developer toggle
   `GoogleNavigation.elsewhere` makes the app act as if the phone were at
   `standIn`: `lastLocation` returns it (map camera, search bias), a route is
@@ -459,10 +490,10 @@
   on the menu, music highlighted (the rider's call, 2026-12-20); switching the
   dash to the app keeps whatever page was up. Assumed, not seen: that long press
   left in the app's mode arrives as MENU (function 8), as the official app's
-  tutorial describes. If it does nothing, the log shows what the dash sent.
-  Still open with navigation: whether the dash should also switch to navigation
-  by itself while a route is active. Mute (function 7) has never reached the app
-  from the bike.
+  tutorial describes. If it does nothing, the log shows what the dash sent. The
+  dash does not switch to navigation by itself while a route is active; a popup
+  carries the turn on the other pages instead. Mute (function 7) has never
+  reached the app from the bike.
 - **Navigation screens unverified at the bike.** Built as
   `roadsnitch_features::navigation` (see "Navigation screens" in
   `docs/protocol.md`); the app's demo route ran on the fake dash (2026-12-20):

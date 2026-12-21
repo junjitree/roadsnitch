@@ -337,12 +337,22 @@ fn route_through_the_c_interface() {
         maneuver: Maneuver::Turn(Side::Left),
         distance_m: 120,
         road: "Main St".into(),
+        left: None,
     };
     // SAFETY: live `screens`, NUL-terminated road, valid out-pointer.
     let set = |metres| unsafe {
         let mut redraw = true;
-        let accepted =
-            roadsnitch_screens_set_route(screens, 4, 1, 0, metres, road.as_ptr(), &mut redraw);
+        let accepted = roadsnitch_screens_set_route(
+            screens,
+            4,
+            1,
+            0,
+            metres,
+            road.as_ptr(),
+            0,
+            0,
+            &mut redraw,
+        );
         assert!(accepted);
         redraw
     };
@@ -355,6 +365,8 @@ fn route_through_the_c_interface() {
             0,
             120,
             road.as_ptr(),
+            0,
+            0,
             &mut redraw
         ));
         assert!(!redraw, "a refused step redraws nothing");
@@ -398,6 +410,139 @@ fn route_through_the_c_interface() {
         assert!(!roadsnitch_screens_clear_route(screens), "already cleared");
         let shown = take(roadsnitch_screens_write(screens));
         assert_eq!(shown[2..], navigation::idle_screen(0)[2..]);
+        roadsnitch_screens_free(screens);
+    }
+}
+
+#[test]
+fn places_and_notices_through_the_c_interface() {
+    let screens = roadsnitch_screens_new();
+    let names = [CString::new("Home").unwrap(), CString::new("Work").unwrap()];
+    let pointers: Vec<_> = names.iter().map(|n| n.as_ptr()).collect();
+    let (line1, line2) = (
+        CString::new("Finding a route").unwrap(),
+        CString::new("Work").unwrap(),
+    );
+    let mut redraw = false;
+    // SAFETY: live `screens`, valid strings and out-pointer.
+    unsafe {
+        assert!(
+            !roadsnitch_screens_set_places(screens, pointers.as_ptr(), pointers.len()),
+            "the main menu is up: the places do not show"
+        );
+        // Down to navigation on the main menu, open it, down to "Work".
+        for f in [2, 4, 2] {
+            assert_eq!(roadsnitch_screens_press(screens, f, &mut redraw), -1);
+            assert!(redraw);
+        }
+        let shown = take(roadsnitch_screens_write(screens));
+        assert_eq!(shown[2..], navigation::place_screen("Work", 1, 2, 0)[2..]);
+        assert_eq!(
+            roadsnitch_screens_press(screens, 4, &mut redraw),
+            press_code(Command::Place)
+        );
+        assert!(!redraw, "the notice the app sets is what redraws");
+        assert_eq!(roadsnitch_screens_place(screens), 1);
+        assert!(roadsnitch_screens_set_notice(
+            screens,
+            line1.as_ptr(),
+            line2.as_ptr()
+        ));
+        let shown = take(roadsnitch_screens_write(screens));
+        assert_eq!(
+            shown[2..],
+            navigation::notice_screen("Finding a route", "Work", 0)[2..]
+        );
+        assert!(roadsnitch_screens_set_notice(
+            screens,
+            ptr::null(),
+            ptr::null()
+        ));
+        assert!(
+            roadsnitch_screens_set_places(screens, ptr::null(), 0),
+            "no places left: no route"
+        );
+        let shown = take(roadsnitch_screens_write(screens));
+        assert_eq!(shown[2..], navigation::idle_screen(0)[2..]);
+        roadsnitch_screens_free(screens);
+    }
+}
+
+#[test]
+fn a_near_manoeuvre_pops_up_off_the_navigation_page() {
+    let screens = roadsnitch_screens_new();
+    let road = CString::new("Main St").unwrap();
+    let guidance = |distance_m| Guidance {
+        maneuver: Maneuver::Turn(Side::Left),
+        distance_m,
+        road: "Main St".into(),
+        left: None,
+    };
+    // SAFETY: live `screens`, NUL-terminated road, valid out-pointer.
+    let set = |metres| unsafe {
+        let mut redraw = false;
+        assert!(roadsnitch_screens_set_route(
+            screens,
+            4,
+            1,
+            0,
+            metres,
+            road.as_ptr(),
+            0,
+            0,
+            &mut redraw
+        ));
+    };
+    // SAFETY: live `screens`.
+    let popup = || unsafe { take(roadsnitch_screens_popup_write(screens)) };
+    // SAFETY: live `screens`, valid out-pointer.
+    unsafe {
+        set(120);
+        assert!(
+            popup().is_empty(),
+            "no popups before the dash says it takes them"
+        );
+        take_list(roadsnitch_screens_setup_writes(screens, 0x04, false));
+        assert!(popup().is_empty(), "a dash with screens only");
+        take_list(roadsnitch_screens_setup_writes(screens, 0x07, false));
+        assert_eq!(
+            popup()[2..],
+            navigation::popup(&guidance(120), 0).unwrap()[2..]
+        );
+        assert!(popup().is_empty(), "already up");
+        set(110);
+        assert_eq!(
+            popup()[2..],
+            navigation::popup(&guidance(110), 0).unwrap()[2..]
+        );
+        set(5_000);
+        assert_eq!(
+            popup()[2..],
+            screen::empty_popup(0)[2..],
+            "the next one is far off"
+        );
+        assert!(popup().is_empty(), "already down");
+        set(110);
+        assert!(!popup().is_empty());
+        // Down to navigation on the main menu, open it: the page shows the
+        // manoeuvre itself.
+        let mut redraw = false;
+        for f in [2, 4] {
+            roadsnitch_screens_press(screens, f, &mut redraw);
+        }
+        assert_eq!(popup()[2..], screen::empty_popup(0)[2..]);
+        // Back to the menu: up again, until the rider turns popups off.
+        roadsnitch_screens_press(screens, 8, &mut redraw);
+        assert!(!popup().is_empty());
+        roadsnitch_screens_set_turn_popups(screens, false);
+        assert_eq!(popup()[2..], screen::empty_popup(0)[2..]);
+        roadsnitch_screens_set_turn_popups(screens, true);
+        assert!(!popup().is_empty());
+        // A new connection starts without one: sent again.
+        take_list(roadsnitch_screens_setup_writes(screens, 0x07, false));
+        assert!(!popup().is_empty());
+        roadsnitch_screens_clear_route(screens);
+        assert_eq!(popup()[2..], screen::empty_popup(0)[2..]);
         roadsnitch_screens_free(screens);
     }
 }

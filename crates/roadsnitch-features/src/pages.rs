@@ -1,7 +1,8 @@
 //! The app's pages on the dash and the main menu between them: the menu
 //! shows one item per screen, up and down move, select opens, and the menu
 //! press comes back. Music opens a list the same way: what plays now, then
-//! each playlist, and picking one shows the music page.
+//! each playlist, and picking one shows the music page. Navigation without a
+//! route lists the places a route can be started to.
 
 use alloc::format;
 use alloc::string::String;
@@ -31,7 +32,8 @@ pub enum Page {
     /// playlist. Between the main menu and the music page.
     Playlists,
     Music,
-    /// The route's guidance, or "No route".
+    /// The route's guidance; without a route, the places to start one to,
+    /// a notice about one being started, or "No route".
     Navigation,
     /// "End?" over a running route.
     ConfirmEnd,
@@ -52,6 +54,9 @@ pub enum Outcome {
     /// A command for the navigation source. The page may have changed too:
     /// redraw after acting on it.
     Navigation(navigation::Press),
+    /// Start a route to the place at this index of the list given to
+    /// [`Pages::set_places`].
+    Place(usize),
 }
 
 /// The page shown, the menu's highlighted item, and the playlists with the
@@ -65,6 +70,13 @@ pub struct Pages {
     /// On the playlists page: 0 is "Now playing", then the playlists in
     /// order.
     entry: usize,
+    /// The places a route can be started to from the dash, by name.
+    places: Vec<String>,
+    /// The one of `places` the navigation page shows.
+    place: usize,
+    /// Two lines shown in place of the places while no route runs: how a
+    /// route asked for from the dash is coming along.
+    notice: Option<(String, String)>,
 }
 
 impl Default for Pages {
@@ -74,6 +86,9 @@ impl Default for Pages {
             selected: 0,
             playlists: Vec::new(),
             entry: 0,
+            places: Vec::new(),
+            place: 0,
+            notice: None,
         }
     }
 }
@@ -98,6 +113,25 @@ impl Pages {
     /// picked; 0 too while it shows "Now playing".
     pub fn playlist(&self) -> usize {
         self.entry.saturating_sub(1)
+    }
+
+    /// The places the navigation page lists while no route runs, by name,
+    /// in order. The one shown stays in place, or becomes the last if the
+    /// list got shorter.
+    pub fn set_places(&mut self, names: Vec<String>) {
+        self.place = self.place.min(names.len().saturating_sub(1));
+        self.places = names;
+    }
+
+    /// The index of the place the navigation page shows or last had picked.
+    pub fn place(&self) -> usize {
+        self.place
+    }
+
+    /// Two lines for the navigation page to show while no route runs, or
+    /// `None` for the places again.
+    pub fn set_notice(&mut self, notice: Option<(String, String)>) {
+        self.notice = notice;
     }
 
     /// `route` says whether a route is running, which decides what the
@@ -156,10 +190,30 @@ impl Pages {
                 Function::Back | Function::Menu => self.open_menu(Item::Music),
                 _ => Outcome::Nothing,
             },
-            Page::Navigation | Page::ConfirmEnd if !route => match function {
-                Function::Back | Function::Menu => self.open_menu(Item::Navigation),
-                _ => Outcome::Nothing,
-            },
+            Page::Navigation | Page::ConfirmEnd if !route => {
+                // A route that ended under "End?" leaves nothing to confirm.
+                self.page = Page::Navigation;
+                match (function, self.notice.is_some()) {
+                    // Back from a notice to the places it covers.
+                    (Function::Back, true) => {
+                        self.notice = None;
+                        Outcome::Redraw
+                    }
+                    (Function::Back | Function::Menu, _) => self.open_menu(Item::Navigation),
+                    (Function::Previous, false) if self.place > 0 => {
+                        self.place -= 1;
+                        Outcome::Redraw
+                    }
+                    (Function::Next, false) if self.place + 1 < self.places.len() => {
+                        self.place += 1;
+                        Outcome::Redraw
+                    }
+                    (Function::Select, false) if !self.places.is_empty() => {
+                        Outcome::Place(self.place)
+                    }
+                    _ => Outcome::Nothing,
+                }
+            }
             Page::Navigation => match function {
                 Function::Previous => Outcome::Navigation(navigation::Press::VolumeUp),
                 Function::Next => Outcome::Navigation(navigation::Press::VolumeDown),
@@ -246,7 +300,13 @@ impl Pages {
             (Page::Music, _) => music::screen(track).encode(id),
             (Page::Menu, _) => menu_item(self.selected).encode(id),
             (Page::Playlists, _) => self.playlists_screen(track, id),
-            (Page::Navigation | Page::ConfirmEnd, None) => navigation::idle_screen(id),
+            (Page::Navigation | Page::ConfirmEnd, None) => match &self.notice {
+                Some((line1, line2)) => navigation::notice_screen(line1, line2, id),
+                None => match self.places.get(self.place) {
+                    Some(name) => navigation::place_screen(name, self.place, self.places.len(), id),
+                    None => navigation::idle_screen(id),
+                },
+            },
             (Page::Navigation, Some(guidance)) => navigation::screen(guidance, id),
             (Page::ConfirmEnd, Some(_)) => navigation::confirm_end_screen(id),
         }
@@ -519,6 +579,7 @@ mod tests {
             maneuver: navigation::Maneuver::Straight,
             distance_m: 500,
             road: alloc::string::String::new(),
+            left: None,
         }
     }
 
@@ -567,6 +628,80 @@ mod tests {
         assert_eq!(pages.screen(&track(), None, 0), navigation::idle_screen(0));
         assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
         assert_eq!(pages.page(), Page::Menu);
+    }
+
+    fn on_places(names: &[&str]) -> Pages {
+        let mut pages = on_navigation();
+        pages.set_places(names.iter().map(|n| String::from(*n)).collect());
+        pages
+    }
+
+    #[test]
+    fn places_scroll_within_the_list_and_select_starts_one() {
+        let mut pages = on_places(&["Home", "Work"]);
+        assert_eq!(
+            pages.screen(&track(), None, 1),
+            navigation::place_screen("Home", 0, 2, 1)
+        );
+        assert_eq!(pages.press(Function::Previous, false), Outcome::Nothing);
+        assert_eq!(pages.press(Function::Next, false), Outcome::Redraw);
+        assert_eq!(
+            pages.press(Function::Next, false),
+            Outcome::Nothing,
+            "already at the last"
+        );
+        assert_eq!(pages.press(Function::Select, false), Outcome::Place(1));
+        assert_eq!(pages.place(), 1);
+        assert_eq!(pages.page(), Page::Navigation);
+        assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
+        assert_eq!(pages.page(), Page::Menu);
+    }
+
+    #[test]
+    fn a_notice_covers_the_places_until_back_or_a_route() {
+        let mut pages = on_places(&["Home", "Work"]);
+        pages.set_notice(Some(("Finding a route".into(), "Home".into())));
+        assert_eq!(
+            pages.screen(&track(), None, 1),
+            navigation::notice_screen("Finding a route", "Home", 1)
+        );
+        for function in [Function::Next, Function::Select] {
+            assert_eq!(pages.press(function, false), Outcome::Nothing);
+        }
+        let r = route();
+        assert_eq!(
+            pages.screen(&track(), Some(&r), 1),
+            navigation::screen(&r, 1),
+            "the route shows over the notice"
+        );
+        assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
+        assert_eq!(pages.page(), Page::Navigation, "back to the places");
+        assert_eq!(
+            pages.screen(&track(), None, 1),
+            navigation::place_screen("Home", 0, 2, 1)
+        );
+    }
+
+    #[test]
+    fn a_shorter_list_of_places_keeps_the_shown_one_inside_it() {
+        let mut pages = on_places(&["A", "B", "C"]);
+        pages.press(Function::Next, false);
+        pages.press(Function::Next, false);
+        pages.set_places(alloc::vec![String::from("A")]);
+        assert_eq!(pages.press(Function::Select, false), Outcome::Place(0));
+        pages.set_places(Vec::new());
+        assert_eq!(pages.press(Function::Select, false), Outcome::Nothing);
+        assert_eq!(pages.screen(&track(), None, 0), navigation::idle_screen(0));
+    }
+
+    #[test]
+    fn a_route_that_ended_under_the_confirmation_leaves_it() {
+        let mut pages = on_places(&["Home"]);
+        pages.press(Function::Back, true);
+        assert_eq!(pages.page(), Page::ConfirmEnd);
+        // Starting the next route from there must show it, not "End?".
+        assert_eq!(pages.press(Function::Select, false), Outcome::Place(0));
+        assert_eq!(pages.page(), Page::Navigation);
     }
 
     #[test]
