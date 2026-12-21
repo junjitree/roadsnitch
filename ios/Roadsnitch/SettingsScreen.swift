@@ -143,6 +143,7 @@ struct SettingsScreen: View {
                     Section("Developer") {
                         if navigation.hasKey {
                             Toggle("Simulate the drive", isOn: $navigation.simulateDrive)
+                            Toggle("Pretend to be in Tokyo (for screenshots)", isOn: $navigation.elsewhere)
                         }
                         Toggle("Keep Spotify connected in background (experiment)", isOn: $model.keepSpotifyInBackground)
                         if demoRoute.running {

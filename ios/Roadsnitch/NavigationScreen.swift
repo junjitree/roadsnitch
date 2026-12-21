@@ -76,7 +76,8 @@ struct NavigationScreen: View {
 
     /// What the dropdown offers: the results, or the recent places.
     private var listed: [PlaceSearch.Result] {
-        search.query.isEmpty
+        if navigation.elsewhere && search.query.isEmpty { return [] }
+        return search.query.isEmpty
             ? navigation.recents.prefix(Self.recentRows).map { .init(place: $0, detail: "") } : search.results
     }
 
@@ -743,6 +744,9 @@ private struct NavigationMap: UIViewRepresentable {
             // map before a route, which the rider preferred.
             map.lightingMode = .lowLight
         }
+        // The map's own dot is the phone's real position until a route is
+        // on it, so it is hidden while the app pretends to be elsewhere.
+        map.isMyLocationEnabled = !(navigation.elsewhere && phase == .search)
         if state.pins != pins {
             state.pins = pins
             state.markers.forEach { $0.map = nil }

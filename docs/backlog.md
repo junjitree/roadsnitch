@@ -74,6 +74,16 @@
   controller has no single trustworthy flag for it); the settings screen keeps
   standard-size rows; location now runs whenever the app is in front with a key
   (stopped on backgrounding when no route runs).
+- **Stand-in position for screenshots, unseen working.** The Developer toggle
+  `GoogleNavigation.elsewhere` makes the app act as if the phone were at
+  `standIn`: `lastLocation` returns it (map camera, search bias), a route is
+  asked for from it through Google's `locationSimulator.simulateLocation(at:)`
+  (written from memory of the SDK), the map's own position dot is hidden before
+  a route, and recents are neither shown nor added to. Not hidden: the Home and
+  Work shortcuts still route to the saved places, and the log still names
+  places. Unknown: whether the real position shows on the map again after a
+  route ends (the dot is hidden then, but this was not looked at), and whether
+  two-wheeler routes exist at the stand-in.
 - **Design rule from the rider (2026-12-20): the phone screens are used on the
   bike, in riding gloves, at a stop**, with the phone in a mount or pulled out
   of a jacket; never while moving. `NavigationScreen` was resized for it

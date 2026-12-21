@@ -101,6 +101,14 @@ final class GoogleNavigation: NSObject, ObservableObject {
     @Published var simulateDrive = UserDefaults.standard.bool(forKey: "nav-simulate") {
         didSet { UserDefaults.standard.set(simulateDrive, forKey: "nav-simulate") }
     }
+    /// For screenshots: the app acts as if the phone were at `standIn`, so
+    /// no picture of it shows where the rider is. Recent places are
+    /// neither shown nor added to meanwhile.
+    @Published var elsewhere = UserDefaults.standard.bool(forKey: "nav-elsewhere") {
+        didSet { UserDefaults.standard.set(elsewhere, forKey: "nav-elsewhere") }
+    }
+    /// Tokyo Station.
+    private static let standIn = CLLocationCoordinate2D(latitude: 35.681236, longitude: 139.767125)
     /// How many times real speed the simulated drive runs.
     private static let simulatedSpeed: Float = 3
     /// Destinations set today, as counted against `dailyLimit`.
@@ -237,6 +245,10 @@ final class GoogleNavigation: NSObject, ObservableObject {
         // was only started with guidance, and a route asked for soon after
         // launch failed with "location unavailable" (2026-12-20).
         session.roadSnappedLocationProvider?.startUpdatingLocation()
+        if elsewhere {
+            session.locationSimulator?.simulateLocation(at: Self.standIn)
+            log.add("navigation: routing from the stand-in position")
+        }
         request(place, retries: Self.locationRetries)
         remember(place)
     }
@@ -308,8 +320,9 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// The key the SDK was given in this run, for Google's place search.
     var searchKey: String? { hasKey ? providedKey : nil }
 
-    /// Where the phone last was, if iOS has said.
-    var lastLocation: CLLocationCoordinate2D? { location.location?.coordinate }
+    /// Where the phone last was, if iOS has said; the stand-in while the
+    /// app is `elsewhere`.
+    var lastLocation: CLLocationCoordinate2D? { elsewhere ? Self.standIn : location.location?.coordinate }
 
     /// Makes a map draw this session's route and position. False while
     /// there is no session yet (none exists before the first route) or the
@@ -374,6 +387,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
     }
 
     private func remember(_ place: Place) {
+        guard !elsewhere else { return }
         recents.removeAll { $0 == place }
         recents.insert(place, at: 0)
         recents = Array(recents.prefix(Self.recentCount))
