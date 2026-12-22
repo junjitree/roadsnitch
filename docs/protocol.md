@@ -213,8 +213,9 @@ An icon live screen in the navigation colours:
   manoeuvre.
 - **Content:** GreenDark; the manoeuvre's icon in white, line 1 the distance to
   it and then, in brackets, the time and distance left to the destination ("350
-  m (25 min, 11 km)"), no line 2. Without a "modern display" the icon is the
-  active-navigation icon (92) and no distance shows.
+  m (25 min, 11 km)"), or "Arrived" at the destination; no line 2. Without a
+  "modern display" the icon is the active-navigation icon (92) and no distance
+  shows.
 
 Presses: PREVIOUS and NEXT change the volume, BACK asks to end, SELECT repeats,
 VOLUME MUTE plays or pauses the music as on the music page, MENU goes to the
