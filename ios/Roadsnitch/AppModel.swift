@@ -63,7 +63,6 @@ final class AppModel: ObservableObject {
             case nil: self?.dash.showProblem(nil)
             }
         }
-        navigation.onGuiding = { [weak self] guiding in self?.sound.lowersMusic = guiding }
         navigation.onPlaces = { [weak self] in self?.showPlaces() }
         showPlaces()
         dash.showTurnPopups(turnPopups)
@@ -129,11 +128,8 @@ final class AppModel: ObservableObject {
         case Int32(RS_PRESS_VOLUME_UP.rawValue): volume.up(); sound.play()
         case Int32(RS_PRESS_VOLUME_DOWN.rawValue): volume.down(); sound.play()
         case Int32(RS_PRESS_REPEAT_MANEUVER.rawValue):
-            // The voice is the answer; the sound alone says there is none.
-            if !navigation.repeatInstruction() {
-                log.add("repeat manoeuvre: nothing to say (no Google route guiding)")
-                sound.play()
-            }
+            log.add("repeat manoeuvre: no voice guidance yet")
+            sound.play()
         case Int32(RS_PRESS_START_ROUTE.rawValue):
             let places = navigation.dashPlaces.all
             guard places.indices.contains(dash.placeIndex) else {

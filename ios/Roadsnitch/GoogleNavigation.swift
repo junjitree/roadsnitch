@@ -1,4 +1,3 @@
-import AVFoundation
 import CoreLocation
 import Foundation
 import GoogleMaps
@@ -53,15 +52,8 @@ final class GoogleNavigation: NSObject, ObservableObject {
     @Published private(set) var guiding = false {
         // A mounted phone shows the map for the whole ride: iOS would dim
         // and lock it otherwise. The lock button still turns it off.
-        didSet {
-            UIApplication.shared.isIdleTimerDisabled = guiding
-            if guiding != oldValue { onGuiding?(guiding) }
-        }
+        didSet { UIApplication.shared.isIdleTimerDisabled = guiding }
     }
-    /// Guidance began or ended.
-    var onGuiding: ((Bool) -> Void)?
-    /// The audio session as last logged (`logAudio`).
-    private var audioLogged = ""
     /// What is left of the route, for the screen: previewed, then live.
     struct Remaining: Equatable {
         let seconds: TimeInterval
@@ -178,42 +170,6 @@ final class GoogleNavigation: NSObject, ObservableObject {
             },
             favorites: favorites,
             recents: elsewhere ? [] : recents)
-    }
-
-    /// The step being guided to: Google's words for it and the metres to
-    /// it, kept only to say again on request (`repeatInstruction`).
-    private var instruction: (text: String, metres: CLLocationDistance)?
-    private let speech: AVSpeechSynthesizer = {
-        let speech = AVSpeechSynthesizer()
-        // Its own audio session, so iOS lowers the music under it; the
-        // app's session mixes at full volume, for the button sounds.
-        speech.usesApplicationAudioSession = false
-        return speech
-    }()
-
-    /// Says the step being guided to again: Google's navigation has no way
-    /// to repeat its own prompt, so iOS's voice reads Google's instruction
-    /// with the distance in front. Said with the voice muted too, since it
-    /// is asked for. False when there is nothing to say.
-    func repeatInstruction() -> Bool {
-        guard guiding, let instruction else { return false }
-        let distance = Measurement(value: instruction.metres, unit: UnitLength.meters)
-            .formatted(.measurement(width: .wide, usage: .road))
-        speech.stopSpeaking(at: .immediate)
-        speech.speak(AVSpeechUtterance(string: "In \(distance), \(instruction.text)"))
-        return true
-    }
-
-    /// Logs the audio session whenever it has changed since the last
-    /// guidance update: what Google's navigation does with it is not
-    /// documented, and decides whether its voice lowers the music.
-    private func logAudio() {
-        let session = AVAudioSession.sharedInstance()
-        let now = "\(session.category.rawValue) mode \(session.mode.rawValue) "
-            + "options \(session.categoryOptions.rawValue) other audio \(session.isOtherAudioPlaying)"
-        guard now != audioLogged else { return }
-        audioLogged = now
-        log.add("navigation: audio session \(now)")
     }
 
     /// The place a route asked for from the dash is being found to. Such a
@@ -494,7 +450,6 @@ final class GoogleNavigation: NSObject, ObservableObject {
         session.locationSimulator?.stopSimulation()
         session.isStarted = false
         let hadRoute = destination != nil
-        instruction = nil
         destination = nil
         guiding = false
         finding = false
@@ -561,16 +516,13 @@ extension GoogleNavigation: GMSNavigatorListener {
     nonisolated func navigator(_ navigator: GMSNavigator, didUpdate navInfo: GMSNavigationNavInfo) {
         guard navInfo.navState == .enroute, let step = navInfo.currentStep else { return }
         let (maneuver, side, exit) = Self.dash(step)
-        let said = (text: step.fullInstructionText, metres: max(0, navInfo.distanceToCurrentStepMeters))
-        let metres = UInt32(clamping: Int(said.metres.rounded()))
+        let metres = UInt32(clamping: Int(max(0, navInfo.distanceToCurrentStepMeters).rounded()))
         let road = step.simpleRoadName.isEmpty ? step.fullRoadName : step.simpleRoadName
         let left = Remaining(
             seconds: navInfo.timeToFinalDestinationSeconds, metres: navInfo.distanceToFinalDestinationMeters)
         Task { @MainActor in
             guard guiding, arrivalTask == nil else { return }
             if left != remaining { remaining = left }
-            instruction = said
-            logAudio()
             onStep?(maneuver, side, exit, metres, road, left)
         }
     }
@@ -579,7 +531,6 @@ extension GoogleNavigation: GMSNavigatorListener {
         Task { @MainActor in
             guard guiding, arrivalTask == nil else { return }
             log.add("navigation: arrived")
-            instruction = nil
             onStep?(RS_MANEUVER_ARRIVE, RS_SIDE_NONE, 0, 0, "", nil)
             arrivalTask = Task { [weak self] in
                 try? await Task.sleep(for: Self.holdAtArrival)
