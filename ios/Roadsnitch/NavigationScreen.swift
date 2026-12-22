@@ -25,6 +25,8 @@ struct NavigationScreen: View {
     @StateObject private var search = PlaceSearch()
     @State private var showingSettings = false
     @State private var showingFavorites = false
+    /// The starred place whose star was tapped, until the rider confirms.
+    @State private var unstarring: GoogleNavigation.Place?
     /// The music bar is opened out, with previous and next.
     @State private var musicOpen = false
     /// The shortcut the next picked place is saved under, if any.
@@ -99,6 +101,7 @@ struct NavigationScreen: View {
                 model: model, spotify: spotify, dash: dash, sound: model.sound, demoRoute: model.demoRoute,
                 navigation: navigation, log: model.log, setting: $setting)
         }
+        .removesFavorite($unstarring, from: navigation)
         .sheet(isPresented: $showingFavorites) {
             FavoritesSheet(navigation: navigation) { place in
                 typing = false
@@ -519,11 +522,13 @@ struct NavigationScreen: View {
         .accessibilityLabel(name)
     }
 
-    /// Stars the place, or takes its star away; filled while it has one.
+    /// Stars the place, or asks to take its star away; filled while it has
+    /// one.
     private func star(_ place: GoogleNavigation.Place) -> some View {
         let starred = navigation.favorites.contains(place)
         return Button {
-            navigation.toggleFavorite(place)
+            // Taking a star away asks first.
+            if starred { unstarring = place } else { navigation.toggleFavorite(place) }
         } label: {
             Image(systemName: starred ? "star.fill" : "star")
                 .font(.title2.weight(.bold))

@@ -1,12 +1,14 @@
 import SwiftUI
 
 /// The starred places in rows big enough for a glove: a tap routes to one,
-/// its star takes it off the list.
+/// its star takes it off the list, once the rider has said so.
 struct FavoritesSheet: View {
     @ObservedObject var navigation: GoogleNavigation
     /// The rider picked this one; the sheet closes itself.
     let onPick: (GoogleNavigation.Place) -> Void
     @Environment(\.dismiss) private var dismiss
+    /// The place whose star was tapped, until the rider confirms or not.
+    @State private var removing: GoogleNavigation.Place?
 
     /// A row's height, and the side of its star.
     private static let row: CGFloat = 72
@@ -38,6 +40,7 @@ struct FavoritesSheet: View {
                 }
             }
         }
+        .removesFavorite($removing, from: navigation)
         .themed()
     }
 
@@ -54,7 +57,7 @@ struct FavoritesSheet: View {
             }
             .foregroundStyle(.primary)
             Button {
-                navigation.toggleFavorite(place)
+                removing = place
             } label: {
                 Image(systemName: "star.fill").font(.title2)
                     .frame(width: Self.row, height: Self.row)
@@ -62,6 +65,21 @@ struct FavoritesSheet: View {
             }
             .foregroundStyle(Theme.yellow)
             .accessibilityLabel("Remove from favorites")
+        }
+    }
+}
+
+extension View {
+    /// Asks before `place` loses its star: one stray tap of a glove must
+    /// not lose a saved place. Adding one needs no asking.
+    func removesFavorite(_ place: Binding<GoogleNavigation.Place?>, from navigation: GoogleNavigation) -> some View {
+        confirmationDialog(
+            "Remove \(place.wrappedValue?.name ?? "this place") from favorites?",
+            isPresented: Binding(get: { place.wrappedValue != nil }, set: { if !$0 { place.wrappedValue = nil } }),
+            titleVisibility: .visible, presenting: place.wrappedValue
+        ) { place in
+            Button("Remove", role: .destructive) { navigation.toggleFavorite(place) }
+            Button("Keep", role: .cancel) {}
         }
     }
 }
