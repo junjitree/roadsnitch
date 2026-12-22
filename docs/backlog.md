@@ -74,6 +74,20 @@
   controller has no single trustworthy flag for it); the settings screen keeps
   standard-size rows; location now runs whenever the app is in front with a key
   (stopped on backgrounding when no route runs).
+- **Setup for other people: README later, no setup page (the rider's call,
+  2026-12-22).** A first-run setup page was considered and declined: what is
+  hard happens outside the app (sideloading with SideStore from a computer, a
+  Spotify developer app, a Google Cloud key with billing, resetting the dash's
+  pairing), so the app could only list homework. To write instead, once the
+  features settle: a setup section in the README. Open with it:
+  - Whether anyone else can use the built-in Spotify client ID is unverified.
+    Reasons to doubt it: Spotify limits an unreviewed app to users its owner
+    adds, and SideStore signs each person's copy under a different bundle ID,
+    which the dashboard entry names. If not, the app needs a field for a client
+    ID, as it has for the Google key; build it when someone asks.
+  - Without a Google key `NavigationScreen` shows only `setup`, a pointer to the
+    settings, so the app is of no use for music alone. Suggested and not
+    decided: a music-only main page for that case.
 - **Dash navigation: places, time left and turn popups, unseen (2026-12-21).**
   Built in `roadsnitch_features::navigation` and `pages`, tested there and
   through the C interface, not run on the phone, the fake dash or the bike.
