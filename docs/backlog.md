@@ -181,6 +181,23 @@
     and distance left in the header with the street only in the turn popup. Not
     reported from that session: whether the one-row screen, the popups and the
     places drew.
+- **Wanted: a place shared from Google Maps opens in the app (the rider's yes,
+  2026-12-22; not started).** Pick a place in Google Maps, share it, and
+  RoadSnitch shows that place's card, as close as we get to the rider's saved
+  Google places (there is no API for those). Agreed order:
+  1. _Paste first._ A button that takes a copied link from the pasteboard
+     (`UIPasteControl` avoids the paste prompt), follows the short link's
+     redirect to the long Google Maps address, and reads the place's name and
+     coordinates out of it; then the place card that search already makes. If an
+     address cannot be read, search for the shared name with `PlaceSearch`.
+     Nothing is billed until Directions.
+  2. _Then a share extension_, so RoadSnitch is in the share sheet. Unknown:
+     whether SideStore on a free Apple account keeps an extension (each uses an
+     app ID, and it can strip them), and how the extension hands the link to the
+     app. Not verified: what Google Maps on the iPhone actually shares (taken to
+     be a `maps.app.goo.gl` link with the name), whether its Share opens the
+     system sheet, and the long address's format, which Google does not
+     document. Check the first two on the phone before writing anything.
 - **Names under the search pins, unbuilt and unseen (2026-12-22).** Each
   result's pin on the map has the place's name under it (`NavigationMap.pin`,
   the rider's ask), as a marker view of Google's pin and a label. Not compiled
