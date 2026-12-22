@@ -70,6 +70,9 @@ fn icon_name(place: Place, icon: Icon) -> String {
             Icon::ACTIVE_NAVIGATION => Some("active-navigation"),
             Icon::CANCEL => Some("cancel"),
             Icon::NAVIGATION_ENDED => Some("navigation-ended"),
+            Icon::SEARCH => Some("search"),
+            Icon::LOADING => Some("loading"),
+            Icon::FAVORITE_PLACE => Some("favorite-place"),
             _ => turn_name(icon),
         },
     };
@@ -307,6 +310,9 @@ mod tests {
         assert_eq!(icon_name(Place::Content, Icon(77)), "roundabout-left-8");
         assert_eq!(icon_name(Place::Content, Icon(78)), "ferry");
         assert_eq!(icon_name(Place::Content, Icon(79)), "icon 79");
+        assert_eq!(icon_name(Place::Content, Icon(96)), "favorite-place");
+        assert_eq!(icon_name(Place::Content, Icon(6)), "search");
+        assert_eq!(icon_name(Place::Content, Icon(89)), "loading");
         assert_eq!(icon_name(Place::Content, Icon(61)), "arrive-left");
         assert_eq!(icon_name(Place::ActionContent, Icon(53)), "icon 53");
     }
