@@ -386,7 +386,45 @@ fn route_through_the_c_interface() {
     // SAFETY: live `screens`, valid out-pointer.
     unsafe {
         let shown = take(roadsnitch_screens_write(screens));
-        assert_eq!(shown[2..], navigation::screen(&guidance, 0)[2..]);
+        assert_eq!(
+            shown[2..],
+            navigation::screen(&guidance, Layout::OneRow, 0)[2..]
+        );
+        // With something left of the route, the untried shape when asked
+        // for: the same step in two rows.
+        let left = Remaining {
+            seconds: 600,
+            metres: 5000,
+        };
+        let step = |screens| {
+            let mut redraw = false;
+            assert!(roadsnitch_screens_set_route(
+                screens,
+                4,
+                1,
+                0,
+                120,
+                road.as_ptr(),
+                left.seconds,
+                left.metres,
+                &mut redraw
+            ));
+            take(roadsnitch_screens_write(screens))
+        };
+        let guidance = Guidance {
+            left: Some(left),
+            ..guidance.clone()
+        };
+        assert_eq!(
+            step(screens)[2..],
+            navigation::screen(&guidance, Layout::OneRow, 0)[2..]
+        );
+        roadsnitch_screens_set_two_rows(screens, true);
+        assert_eq!(
+            step(screens)[2..],
+            navigation::screen(&guidance, Layout::TwoRows, 0)[2..]
+        );
+        roadsnitch_screens_set_two_rows(screens, false);
         let code = |c| press_code(c);
         assert_eq!(
             roadsnitch_screens_press(screens, 4, &mut redraw),

@@ -5,7 +5,7 @@
 //! business.
 
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use roadsnitch_proto::screen::{Action, Color, Icon, LiveScreen, MenuScreen, Popup, Text, Tinted};
@@ -165,22 +165,22 @@ fn to_turn(guidance: &Guidance) -> String {
     }
 }
 
-/// The guidance screen's line: the distance to the manoeuvre, then what is
-/// left of the route in brackets, "350 m (25 min, 11 km)". One line, and
-/// plain ASCII: the screen has an icon, and the TFT did not draw a menu
-/// screen with an icon and two lines (see `Pages::playlists_screen`); the
-/// official app's live screens have the same two shapes, and whether the
-/// TFT's font has any other separator has not been looked at.
-fn line(guidance: &Guidance) -> String {
-    let to_turn = to_turn(guidance);
-    match guidance.left {
-        Some(left) => format!(
-            "{to_turn} ({}, {})",
-            duration(left.seconds),
-            distance(left.metres)
-        ),
-        None => to_turn,
-    }
+/// How the guidance screen lays out what it knows. The TFT did not draw a
+/// menu screen with an icon and two lines (see `Pages::playlists_screen`),
+/// and the official app's live screens are an icon with one line or two
+/// lines alone; whether the TFT draws a live screen with an icon and two
+/// lines has not been tried.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Layout {
+    /// The distance to the manoeuvre alone under the icon; the time left
+    /// goes in front of the road in the header, "25 min, Main St". A shape
+    /// the TFT is known to draw.
+    #[default]
+    OneRow,
+    /// The distance under the icon and what is left of the route under
+    /// that, "25 min, 11 km"; the header is the road alone. The untried
+    /// shape, for finding out at the bike.
+    TwoRows,
 }
 
 /// Navigation colours.
@@ -216,6 +216,7 @@ fn live<'a>(
     header: &'a str,
     content: Icon,
     line1: Option<&'a str>,
+    line2: Option<&'a str>,
     left: Icon,
     right: Icon,
 ) -> LiveScreen<'a> {
@@ -231,24 +232,39 @@ fn live<'a>(
             tint: Color::PureWhite,
         }),
         line1: line1.and_then(white),
-        line2: None,
+        line2: line2.and_then(white),
     }
 }
 
-/// The guidance screen: the manoeuvre's icon with the distance and what is
-/// left of the route under it, end on the left and repeat on the right. The header names the road when
-/// the source knows it.
-pub fn screen(guidance: &Guidance, id: u8) -> Vec<u8> {
-    let header = if guidance.road.is_empty() {
+/// The guidance screen: the manoeuvre's icon with the distance to it
+/// under it, end on the left and repeat on the right. The header names the
+/// road when the source knows it; where what is left of the route goes is
+/// the `layout`'s to say. Plain ASCII: whether the TFT's font has any other
+/// separator has not been looked at.
+pub fn screen(guidance: &Guidance, layout: Layout, id: u8) -> Vec<u8> {
+    let road = if guidance.road.is_empty() {
         NAVIGATING
     } else {
         &guidance.road
     };
-    let line = line(guidance);
+    let (header, left) = match (guidance.left, layout) {
+        (None, _) => (road.to_string(), None),
+        // The time first: a long road loses its end to the line's limit.
+        (Some(left), Layout::OneRow) => (format!("{}, {road}", duration(left.seconds)), None),
+        (Some(left), Layout::TwoRows) => (
+            road.to_string(),
+            Some(format!(
+                "{}, {}",
+                duration(left.seconds),
+                distance(left.metres)
+            )),
+        ),
+    };
     live(
-        header,
+        &header,
         guidance.maneuver.icon(),
-        Some(&line),
+        Some(&to_turn(guidance)),
+        left.as_deref(),
         Icon::LIVE_CANCEL,
         Icon::LIVE_RETRY,
     )
@@ -260,6 +276,7 @@ pub fn confirm_end_screen(id: u8) -> Vec<u8> {
     live(
         "End?",
         Icon::CANCEL,
+        None,
         None,
         Icon::LIVE_NEGATIVE,
         Icon::LIVE_ACCEPT,
@@ -433,7 +450,7 @@ mod tests {
         expected.extend_from_slice(&[0x06, 53, 0x00, 5]);
         expected.extend_from_slice(b"120 m");
         expected.extend_from_slice(&[0x00, 0x00]);
-        assert_eq!(screen(&guidance, 4), expected);
+        assert_eq!(screen(&guidance, Layout::OneRow, 4), expected);
     }
 
     #[test]
@@ -444,7 +461,7 @@ mod tests {
             road: String::new(),
             left: None,
         };
-        let bytes = screen(&guidance, 0);
+        let bytes = screen(&guidance, Layout::OneRow, 0);
         assert_eq!(&bytes[4..4 + NAVIGATING.len()], NAVIGATING.as_bytes());
     }
 
@@ -474,27 +491,26 @@ mod tests {
     }
 
     #[test]
-    fn the_line_adds_what_is_left_and_stays_one_line() {
+    fn the_distance_has_its_row_and_what_is_left_goes_by_the_layout() {
         let left = Some(Remaining {
             seconds: 25 * 60,
             metres: 11_000,
         });
-        let bytes = screen(&turn(350, left), 0);
-        let shown = b"350 m (25 min, 11 km)";
-        let at = bytes.len() - shown.len() - 2;
-        assert_eq!(&bytes[at..at + shown.len()], shown);
-        // White, then no second line.
-        assert_eq!(&bytes[at + shown.len()..], [0x00, 0x00]);
-        // The longest it gets still fits the screen's line.
-        let longest = line(&turn(
-            9_900,
-            Some(Remaining {
-                seconds: 23 * 3600 + 59 * 60,
-                metres: 9_999_000,
-            }),
-        ));
-        assert_eq!(longest, "9.9 km (23 h 59, 9999 km)");
-        assert!(longest.len() <= 30);
+        let guidance = turn(350, left);
+        // One row: the time in the header, no second line.
+        let bytes = screen(&guidance, Layout::OneRow, 0);
+        assert_eq!(&bytes[3..19], b"\x0f25 min, Main St");
+        assert!(bytes.ends_with(b"\x05350 m\x00\x00"));
+        // Two rows: the road alone above, time and distance left below.
+        let bytes = screen(&guidance, Layout::TwoRows, 0);
+        assert_eq!(&bytes[3..11], b"\x07Main St");
+        assert!(bytes.ends_with(b"\x05350 m\x00\x0d25 min, 11 km\x00"));
+        // Nothing known of what is left: the road and the distance alone.
+        for layout in [Layout::OneRow, Layout::TwoRows] {
+            let bytes = screen(&turn(350, None), layout, 0);
+            assert_eq!(&bytes[3..11], b"\x07Main St");
+            assert!(bytes.ends_with(b"\x05350 m\x00\x00"));
+        }
     }
 
     #[test]
@@ -505,9 +521,9 @@ mod tests {
             road: String::new(),
             left: None,
         };
-        assert_eq!(line(&arrive(0)), "Arrived");
-        assert_eq!(line(&arrive(40)), "40 m", "not there yet");
-        assert_eq!(line(&turn(0, None)), "0 m", "only at the destination");
+        assert_eq!(to_turn(&arrive(0)), "Arrived");
+        assert_eq!(to_turn(&arrive(40)), "40 m", "not there yet");
+        assert_eq!(to_turn(&turn(0, None)), "0 m", "only at the destination");
         let mut expected = vec![0x02, 9, 0x05, 40, 0x00, 7];
         expected.extend_from_slice(b"Arrived");
         expected.push(0x00);

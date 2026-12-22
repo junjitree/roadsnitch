@@ -11,7 +11,7 @@ use core::ffi::{CStr, c_char};
 use core::ptr;
 
 use roadsnitch_features::music::{self, Press, Track};
-use roadsnitch_features::navigation::{self, Guidance, Maneuver, Notice, Remaining, Side};
+use roadsnitch_features::navigation::{self, Guidance, Layout, Maneuver, Notice, Remaining, Side};
 use roadsnitch_features::pages::{Outcome, Page, Pages};
 use roadsnitch_features::places::Shortcut;
 use roadsnitch_proto::assignment;
@@ -580,6 +580,19 @@ pub unsafe extern "C" fn roadsnitch_screens_set_problem(
     // SAFETY: forwarded from this function's contract.
     let notice = (!line1.is_null()).then(|| unsafe { Notice::Problem(text(line1), text(line2)) });
     screens.change(|s| s.pages.set_notice(notice))
+}
+
+/// Whether the guidance screen puts what is left of the route in a second
+/// row under the distance (`Layout::TwoRows`), a shape the TFT has not been
+/// seen to draw, or in the header (`Layout::OneRow`). Off until set.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_two_rows(screens: *mut RsScreens, on: bool) {
+    let layout = if on { Layout::TwoRows } else { Layout::OneRow };
+    // SAFETY: guaranteed by the caller as documented above.
+    unsafe { &mut *screens }.pages.set_layout(layout);
 }
 
 /// Whether a near manoeuvre shows as a popup over the pages that are not

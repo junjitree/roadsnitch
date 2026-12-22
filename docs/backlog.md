@@ -141,13 +141,25 @@
   - Not built: a way to cancel from the dash while a route is being found (back
     only returns to the places; the route still starts).
   - _Repeat._ The guidance page's right button says the step again
-    (`GoogleNavigation.repeatInstruction`), unheard. Google's reference lists no
-    way to replay its prompt (`GMSNavigator`, read 2026-12-22), so iOS's voice
-    reads `GMSNavigationStepInfo.fullInstructionText` with the distance in
-    front: a different voice from Google's, and possibly different words. Not
-    known: whether it speaks with the phone locked, whether the music is lowered
-    under it (the synthesizer is given its own audio session for that), and how
-    the distance reads aloud. The demo route has nothing to say.
+    (`GoogleNavigation.repeatInstruction`). Google's reference lists no way to
+    replay its prompt (`GMSNavigator`, read 2026-12-22), so iOS's voice reads
+    `GMSNavigationStepInfo.fullInstructionText` with the distance in front: a
+    different voice from Google's, and possibly different words. The rider heard
+    it on a simulated drive in build 92, with the music lowered under it as
+    wanted: the synthesizer's own audio session does that, so leave it. (A
+    change to lower the music through the app's session was made on a first,
+    mistaken report and reverted unbuilt.) Not known: whether it speaks with the
+    phone locked. The demo route has nothing to say.
+  - _The guidance screen's rows._ The distance to the manoeuvre is alone under
+    the icon and the time left leads the header, "25 min, Main St"
+    (`navigation::Layout::OneRow`, the rider's wish for the distance on its own
+    row); the kilometres left are not on the dash in that layout. Settings has a
+    test switch for `Layout::TwoRows`: the road alone in the header, the
+    distance under the icon and "25 min, 11 km" under that. That is an icon with
+    two lines on a live screen, which the official app never sends and the TFT
+    has not been shown; the menu screen of that shape was not drawn. Try it at
+    the bike: if it draws, make it the layout and drop the switch; if not, drop
+    `TwoRows`. Neither layout has been seen, on the fake dash either.
 - **Stand-in position for screenshots, unseen working.** The Developer toggle
   `GoogleNavigation.elsewhere` makes the app act as if the phone were at
   `standIn`: `lastLocation` returns it (map camera, search bias), a route is

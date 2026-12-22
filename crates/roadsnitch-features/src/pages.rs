@@ -12,7 +12,7 @@ use roadsnitch_proto::inbound::Function;
 use roadsnitch_proto::screen::{Color, Icon, MenuScreen, Text, Tinted};
 
 use crate::music::{self, Press, Track};
-use crate::navigation::{self, Guidance, Notice};
+use crate::navigation::{self, Guidance, Layout, Notice};
 use crate::places::{self, Places, Shortcut};
 
 /// A main menu entry.
@@ -77,6 +77,7 @@ pub struct Pages {
     /// Shown in place of the places while no route runs: how a route asked
     /// for from the dash is coming along.
     notice: Option<Notice>,
+    layout: Layout,
 }
 
 impl Default for Pages {
@@ -88,6 +89,7 @@ impl Default for Pages {
             entry: 0,
             places: Places::default(),
             notice: None,
+            layout: Layout::default(),
         }
     }
 }
@@ -134,6 +136,11 @@ impl Pages {
     /// the places again.
     pub fn set_notice(&mut self, notice: Option<Notice>) {
         self.notice = notice;
+    }
+
+    /// How the guidance screen is laid out from now on.
+    pub fn set_layout(&mut self, layout: Layout) {
+        self.layout = layout;
     }
 
     /// `route` says whether a route is running, which decides what the
@@ -309,7 +316,7 @@ impl Pages {
                     .screen(id)
                     .unwrap_or_else(|| navigation::idle_screen(id)),
             },
-            (Page::Navigation, Some(guidance)) => navigation::screen(guidance, id),
+            (Page::Navigation, Some(guidance)) => navigation::screen(guidance, self.layout, id),
             (Page::ConfirmEnd, Some(_)) => navigation::confirm_end_screen(id),
         }
     }
@@ -672,7 +679,7 @@ mod tests {
         let r = route();
         assert_eq!(
             pages.screen(&track(), Some(&r), 1),
-            navigation::screen(&r, 1),
+            navigation::screen(&r, Layout::OneRow, 1),
             "the route shows over the notice"
         );
         assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
@@ -707,7 +714,7 @@ mod tests {
         let r = route();
         assert_eq!(
             pages.screen(&track(), Some(&r), 1),
-            navigation::screen(&r, 1)
+            navigation::screen(&r, Layout::OneRow, 1)
         );
         assert_eq!(pages.screen(&track(), None, 1), navigation::idle_screen(1));
         pages.press(Function::Back, true);

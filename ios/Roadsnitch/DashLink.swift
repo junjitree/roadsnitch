@@ -321,6 +321,12 @@ final class DashLink: NSObject, ObservableObject {
         if changed { redraw() }
     }
 
+    /// Whether the guidance screen puts the time left in a second row.
+    func showTwoRows(_ on: Bool) {
+        roadsnitch_screens_set_two_rows(screens, on)
+        update(page: true)
+    }
+
     /// Whether a near manoeuvre shows as a popup over the dash's other
     /// pages.
     func showTurnPopups(_ on: Bool) {

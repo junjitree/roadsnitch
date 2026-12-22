@@ -112,6 +112,7 @@ struct SettingsScreen: View {
                         if navigation.hasKey {
                             Toggle("Motorcycle routes, where Google has them", isOn: $navigation.motorcycleRoutes)
                             Toggle("Show a coming turn over the dash's other pages", isOn: $model.turnPopups)
+                            Toggle("Time left on a second row (test: the dash may not draw it)", isOn: $model.twoRows)
                             Stepper(value: $navigation.dailyLimit, in: GoogleNavigation.dailyLimitRange) {
                                 Text("Destinations today: \(navigation.usedToday) of \(navigation.dailyLimit)")
                             }

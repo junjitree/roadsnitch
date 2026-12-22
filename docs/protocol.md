@@ -206,16 +206,20 @@ tutorial; it has reached the app from the fake dash only, not from the bike.
 
 An icon live screen in the navigation colours:
 
-- **Header:** the road name, or "Navigating", white on Green.
+- **Header:** the time left and then the road name ("25 min, Main St"), the time
+  first so that a long name loses its end to the line's limit and not the time;
+  the road alone, or "Navigating", when nothing is known of either. White on
+  Green.
 - **Left action:** live left arrow, cancel icon (1), on GreenLight; ends the
   route through a confirmation.
 - **Right action:** live right arrow, retry icon (6), on GreenLight; repeats the
   manoeuvre.
 - **Content:** GreenDark; the manoeuvre's icon in white, line 1 the distance to
-  it and then, in brackets, the time and distance left to the destination ("350
-  m (25 min, 11 km)"), or "Arrived" at the destination; no line 2. Without a
-  "modern display" the icon is the active-navigation icon (92) and no distance
-  shows.
+  it, or "Arrived" at the destination; no line 2. A test setting moves what is
+  left to a line 2 ("25 min, 11 km") and leaves the road alone in the header: an
+  icon with two lines, which the official app does not send on a live screen and
+  the TFT has not been shown. Without a "modern display" the icon is the
+  active-navigation icon (92) and no distance shows.
 
 Presses: PREVIOUS and NEXT change the volume, BACK asks to end, SELECT repeats,
 VOLUME MUTE plays or pauses the music as on the music page, MENU goes to the
