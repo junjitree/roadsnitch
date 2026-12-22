@@ -93,9 +93,16 @@
   - Without a Google key `NavigationScreen` shows only `setup`, a pointer to the
     settings, so the app is of no use for music alone. Suggested and not
     decided: a music-only main page for that case.
-- **Dash navigation: places, time left and turn popups, unseen (2026-12-21).**
-  Built in `roadsnitch_features::navigation` and `pages`, tested there and
-  through the C interface, not run on the phone, the fake dash or the bike.
+- **Dash navigation: places, time left and turn popups; seen on the fake dash,
+  not at the bike.** Built in `roadsnitch_features::navigation`, `places` and
+  `pages`. The rider ran build 89 against the fake dash (2026-12-22) and
+  reported all of this working as intended: the four rows and both lists, a
+  route started from the dash with the app open and with the phone locked, the
+  time left on the guidance line, the turn popup over the music page, play and
+  pause by long press down during guidance, favourites on the phone, the pill
+  shapes and the screen staying on. Which location permission was in effect for
+  the locked start was not noted. What follows is what the bike can still
+  disagree with.
   - _Places._ Without a route the navigation page offers Home and Work, each a
     row that starts a route, then Favorites and Recents, each a row that opens
     its list (`roadsnitch_features::places`, the rider's layout, 2026-12-22). No
