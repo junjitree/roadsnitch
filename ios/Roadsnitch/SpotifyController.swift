@@ -157,11 +157,25 @@ final class SpotifyController: NSObject, ObservableObject {
     private let log: EventLog
     private let web = SpotifyWebAPI()
 
-    /// From the `SpotifyClientID` Info.plist key, filled from the
-    /// SPOTIFY_CLIENT_ID build setting at build time.
+    private static let ownClientIDKey = "spotify-client-id"
+
+    /// A client ID the rider typed into the settings, for their own Spotify
+    /// developer app: the one a build comes with only works for the person
+    /// whose Spotify app names that build's bundle ID. Not a secret, so it
+    /// is kept with the other settings. Read once, at launch: `clientID`.
+    @Published var ownClientID = UserDefaults.standard.string(forKey: SpotifyController.ownClientIDKey) ?? "" {
+        didSet { UserDefaults.standard.set(ownClientID, forKey: Self.ownClientIDKey) }
+    }
+
+    /// The rider's own client ID if they gave one, else the build's: the
+    /// `SpotifyClientID` Info.plist key, filled from the SPOTIFY_CLIENT_ID
+    /// build setting. Fixed for the app's run, since Spotify's session is
+    /// set up once with it.
     let clientID: String? = {
-        let id = Bundle.main.object(forInfoDictionaryKey: "SpotifyClientID") as? String
-        return id?.isEmpty == false ? id : nil
+        let own = UserDefaults.standard.string(forKey: SpotifyController.ownClientIDKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let built = Bundle.main.object(forInfoDictionaryKey: "SpotifyClientID") as? String
+        return [own, built].compactMap { $0 }.first { !$0.isEmpty }
     }()
 
     private lazy var configuration: SPTConfiguration? = {

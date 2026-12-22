@@ -89,6 +89,14 @@ struct SettingsScreen: View {
                         .buttonStyle(.borderless).font(.title)
                         Button("Connect Spotify", action: spotify.authorize)
                         Text(spotify.status).font(.footnote).foregroundStyle(.secondary)
+                        TextField("Your own Spotify client ID (optional)", text: $spotify.ownClientID)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Text(
+                            "Empty uses the one this build came with, which only works for whoever made the build. "
+                                + "Used from the next time the app is opened; connect Spotify again after changing it."
+                        )
+                        .font(.footnote).foregroundStyle(.secondary)
                         if spotify.playlistsAllowed {
                             Button("Refresh playlists (\(spotify.playlists.count) on the dash)", action: spotify.refreshPlaylists)
                         } else {
