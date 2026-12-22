@@ -395,7 +395,7 @@ struct NavigationScreen: View {
             .lineLimit(2)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+            .background(Theme.surface, in: Capsule())
             .shadow(radius: 2)
             .padding(.horizontal, Self.edge)
             .padding(.bottom, 8)
@@ -473,7 +473,7 @@ struct NavigationScreen: View {
                             .font(.title3.weight(.bold))
                             .padding(.horizontal, 20)
                             .frame(height: Self.target)
-                            .background(Theme.red, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+                            .background(Theme.red, in: Capsule())
                     }
                     .foregroundStyle(Theme.background)
                     remaining
@@ -502,7 +502,7 @@ struct NavigationScreen: View {
             Label(title, systemImage: icon)
                 .font(.title3.weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: Self.target)
-                .background(Theme.blue, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+                .background(Theme.blue, in: Capsule())
         }
         .foregroundStyle(Theme.background)
     }
@@ -513,7 +513,7 @@ struct NavigationScreen: View {
             Image(systemName: icon)
                 .font(.title2.weight(.bold))
                 .frame(width: Self.target, height: Self.target)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+                .background(Theme.background, in: Circle())
         }
         .foregroundStyle(Theme.red)
         .accessibilityLabel(name)
@@ -528,7 +528,7 @@ struct NavigationScreen: View {
             Image(systemName: starred ? "star.fill" : "star")
                 .font(.title2.weight(.bold))
                 .frame(width: Self.target, height: Self.target)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+                .background(Theme.background, in: Circle())
         }
         .foregroundStyle(Theme.yellow)
         .accessibilityLabel(starred ? "Remove from favorites" : "Add to favorites")
@@ -630,7 +630,11 @@ struct NavigationScreen: View {
         .padding(.leading, 12)
         .padding(.trailing, 8)
         .padding(.vertical, (Self.musicBar - Self.target) / 2)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        // Closed it is a bar to press, so a pill like the others; opened
+        // out it holds controls, so a card.
+        .background(
+            Theme.surface,
+            in: RoundedRectangle(cornerRadius: musicOpen ? Self.cornerRadius : Self.musicBar / 2))
         .shadow(radius: 4)
         .padding(.horizontal, Self.edge)
     }

@@ -74,6 +74,11 @@
   controller has no single trustworthy flag for it); the settings screen keeps
   standard-size rows; location now runs whenever the app is in front with a key
   (stopped on backgrounding when no route runs).
+- **Shapes on the phone (the rider's call, 2026-12-22):** what is pressed is a
+  pill, or a circle when it holds one icon; what holds content (the bottom
+  cards, the search dropdown, the opened music card) is a rounded rectangle.
+  `NavigationScreen` was changed to that, unseen. `SettingsScreen` and
+  `FavoritesSheet` were not looked at for it.
 - **Setup for other people: README later, no setup page (the rider's call,
   2026-12-22).** A first-run setup page was considered and declined: what is
   hard happens outside the app (sideloading with SideStore from a computer, a
