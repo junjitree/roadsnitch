@@ -727,6 +727,43 @@ private struct NavigationMap: UIViewRepresentable {
     /// Street level, for the rider alone.
     private static let riderZoom: Float = 14
 
+    /// The name under a pin: its text, the widest it gets before it is cut
+    /// short, and the space around the text.
+    private static let pinFont = UIFont.systemFont(ofSize: 15, weight: .semibold)
+    private static let pinNameWidth: CGFloat = 150
+    private static let pinNamePadding = CGSize(width: 8, height: 3)
+    private static let pinNameCorner: CGFloat = 6
+
+    /// Google's pin with the place's name under it, so that the results
+    /// can be told apart on the map without tapping each. Returns the
+    /// view and where in it the pin's tip is, for the marker's anchor.
+    /// Names of results close together overlap: nothing spaces them out.
+    private static func pin(named name: String) -> (UIView, CGPoint) {
+        let image = UIImageView(image: GMSMarker.markerImage(with: nil))
+        let label = UILabel()
+        label.text = name
+        label.font = pinFont
+        label.textColor = UIColor(Theme.text)
+        label.backgroundColor = UIColor(Theme.surface)
+        label.textAlignment = .center
+        label.lineBreakMode = .byTruncatingTail
+        label.layer.cornerRadius = pinNameCorner
+        label.layer.masksToBounds = true
+        let text = label.sizeThatFits(CGSize(width: pinNameWidth, height: .greatestFiniteMagnitude))
+        let name = CGSize(
+            width: min(text.width, pinNameWidth) + 2 * pinNamePadding.width,
+            height: text.height + 2 * pinNamePadding.height)
+        let pin = image.frame.size
+        let whole = CGSize(width: max(name.width, pin.width), height: pin.height + name.height)
+        image.frame.origin = CGPoint(x: (whole.width - pin.width) / 2, y: 0)
+        label.frame = CGRect(
+            x: (whole.width - name.width) / 2, y: pin.height, width: name.width, height: name.height)
+        let view = UIView(frame: CGRect(origin: .zero, size: whole))
+        view.addSubview(image)
+        view.addSubview(label)
+        return (view, CGPoint(x: 0.5, y: pin.height / whole.height))
+    }
+
     final class Coordinator: NSObject, GMSMapViewDelegate {
         var parent: NavigationMap
         var markers: [GMSMarker] = []
@@ -799,6 +836,11 @@ private struct NavigationMap: UIViewRepresentable {
             state.markers = pins.map { pin in
                 let marker = GMSMarker(position: pin.place.coordinate)
                 marker.title = pin.place.name
+                let (view, tip) = Self.pin(named: pin.place.name)
+                marker.iconView = view
+                marker.groundAnchor = tip
+                // The view never changes: drawn once, not every frame.
+                marker.tracksViewChanges = false
                 marker.userData = pin.id
                 marker.map = map
                 return marker

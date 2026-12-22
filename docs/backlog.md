@@ -178,6 +178,13 @@
     and distance left in the header with the street only in the turn popup. Not
     reported from that session: whether the one-row screen, the popups and the
     places drew.
+- **Names under the search pins, unbuilt and unseen (2026-12-22).** Each
+  result's pin on the map has the place's name under it (`NavigationMap.pin`,
+  the rider's ask), as a marker view of Google's pin and a label. Not compiled
+  yet: builds wait for the rider's word. To look at once built: whether the
+  pin's tip still sits on the place, whether a tap on the name picks the place,
+  how badly names of nearby results overlap (nothing spaces them out), and
+  whether the pin draws at all with `tracksViewChanges` off from the start.
 - **Stand-in position for screenshots, unseen working.** The Developer toggle
   `GoogleNavigation.elsewhere` makes the app act as if the phone were at
   `standIn`: `lastLocation` returns it (map camera, search bias), a route is
