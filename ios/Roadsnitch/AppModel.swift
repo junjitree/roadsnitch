@@ -48,7 +48,9 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(ignitionMusic, forKey: "ignition-music") }
     }
     /// How long the dash must stay gone before the music pauses: a link
-    /// that drops and comes straight back is not the ignition.
+    /// that drops and comes straight back is not the ignition. Coming back
+    /// takes longer than this to be ready, so a dash that is connected
+    /// again and being set up counts as back (`DashLink.settingUp`).
     private static let ignitionGrace: Duration = .seconds(3)
     private var bikeGone: Task<Void, Never>?
     /// The music was paused because the bike went, so it is owed a resume.
@@ -140,7 +142,8 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(for: Self.ignitionGrace)
             // Spotify's own music only: with another app heard and Spotify
             // paused, the toggle would start Spotify.
-            guard !Task.isCancelled, let self, !dash.ready, AudioOutput.audible, !spotify.paused else { return }
+            guard !Task.isCancelled, let self, !dash.ready, !dash.settingUp, AudioOutput.audible, !spotify.paused
+            else { return }
             log.add("bike gone: pausing the music")
             pausedForBike = true
             spotify.togglePlayPause()

@@ -36,7 +36,9 @@ final class GoogleNavigation: NSObject, ObservableObject {
     private static let recentCount = 10
     /// How long "arrived" stays up before the route ends.
     private static let holdAtArrival: Duration = .seconds(5)
-    /// `GMSRouteStatus.locationUnavailable`, as the error's code.
+    /// The error code seen when Google had no position to route from
+    /// (2026-12-20); taken to be `GMSRouteStatus.locationUnavailable`,
+    /// which was not looked up in the SDK's headers.
     private static let locationUnavailable = 9
     /// How often and how long to wait for a first position.
     private static let locationRetries = 5
@@ -294,6 +296,8 @@ final class GoogleNavigation: NSObject, ObservableObject {
     func start(to place: Place, fromDash: Bool = false) {
         asked += 1
         let asked = asked
+        // A route from the phone takes over one the dash was waiting for.
+        if !fromDash, dashPlace != nil { onNotice?(nil) }
         dashPlace = fromDash ? place : nil
         if fromDash {
             log.add("navigation: route asked for from the dash")
@@ -341,6 +345,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
             return
         }
         arrivalTask?.cancel()
+        arrivalTask = nil
         session.travelMode = motorcycleRoutes ? .twoWheeler : .driving
         session.isStarted = true
         count()

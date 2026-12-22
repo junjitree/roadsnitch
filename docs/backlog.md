@@ -33,7 +33,22 @@
     position asked for from the background for the weather page arrives within
     `GoogleNavigation.freshWait`; and that the resume owed to a paused ride
     (`AppModel.pausedForBike`) is lost if iOS ends the app during the stop.
-
+  - _From round 2, by reading:_ the waits a press starts (`heardStarting`, the
+    listing loops in `viaSystem` and `play`) hold no background task, so if iOS
+    suspends the app in the middle the dash keeps "Starting Spotify...", the
+    next press is dropped as "ignored while Spotify starts", and a playlist
+    being started leaves the volume at zero until the app next runs; whether iOS
+    does suspend it there is not known. "Open Spotify on phone, then press play"
+    lets the press through only when Spotify's servers report a player with a
+    track, which a Spotify just opened and idle may not have (`readPlayer`);
+    asking for the device list (`listedPhone`) would answer that. The pause for
+    a gone bike is one toggle and does not look at `starting` or a pick under
+    way, either of which can start the music after it. A retry toggle in
+    `heardStarting` does not look at the headphones again. A route retry that
+    iOS suspends (`request`) can finish at the next wake, however long after.
+    `freshLocation` reads `CLLocationManager.location` with no delegate set, on
+    the belief that the property follows the updates. Two picks overlapping: the
+    first one's volume comes back while the second is still starting Spotify.
 - **Headphones required, and music following the ignition: seen on the fake dash
   (2026-12-23).** Two switches under "Riding" in the settings, both on by
   default (`AppModel.requireHeadphones`, `AppModel.ignitionMusic`). Build 102

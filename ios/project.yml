@@ -44,7 +44,7 @@ targets:
         NSLocationAlwaysAndWhenInUseUsageDescription:
           RoadSnitch uses your location to start a route from the dash while the
           phone is locked.
-        # bluetooth-central keeps the dash link (and so the app) alive with
+        # bluetooth-central has iOS wake the app for what the dash sends with
         # the phone locked; audio lets press sounds and voice guidance play
         # then; location keeps guidance going.
         UIBackgroundModes: [bluetooth-central, audio, location]

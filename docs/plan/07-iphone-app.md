@@ -52,12 +52,12 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
   the phone; it also resumes after a pause without the Web API's "not running"
   and the switch to Spotify it caused. Now-playing is read back from the Web API
   1 and 3 s after (`runningReadDelays`). While a press starts a Spotify that was
-  not running, the dash's music page says "Starting Spotify..." and play/pause
-  and next presses are ignored without the click (volume still works), until
-  another app's audio plays or `startingWindow` passes. If Spotify does not show
-  up, the dash says "Open Spotify on phone" and presses from the background only
-  check for it until it is listed again. Two routes start a Spotify that is not
-  running, for a press that the Web API finds so
+  not running, the dash's music page says "Starting Spotify..." and play/pause,
+  track and playlist presses are ignored without the click (volume still works),
+  until another app's audio plays or `startingWindow` passes. If Spotify does
+  not show up, the dash says "Open Spotify on phone" and presses from the
+  background only check for it until it is listed again. Two routes start a
+  Spotify that is not running, for a press that the Web API finds so
   (`SpotifyController.webCommand`):
   - App on screen (`openAndPlay`): the Connect handoff, Spotify app only
     (`.clientOnly`), which opens Spotify and returns to the app, plus a Web API
@@ -74,9 +74,10 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
     app installed iOS gives it the toggle instead, and iOS does not say which
     app it would choose (`MRMediaRemoteGetNowPlayingApplicationDisplayID`
     answered "none" right after Spotify paused). A single play started nothing.
-    With no network (any failure to reach Spotify's servers, token renewal
-    included), play/pause is also iOS's toggle, since Spotify may be playing;
-    unverified on the phone.
+    With no network (a request to Spotify's servers that fails), play/pause is
+    also iOS's toggle, since Spotify may be playing; a press waiting on a token
+    renewal that gets no answer, or older than `staleAfter` when its request
+    fails, is dropped; unverified on the phone.
 
   Tried and dropped: resuming on the phone by device ID alone (only helps in the
   seconds before suspension); App Remote's `authorizeAndPlayURI` (plays, but its
