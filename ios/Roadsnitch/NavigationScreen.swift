@@ -593,9 +593,11 @@ struct NavigationScreen: View {
             HStack(spacing: 14) {
                 let side = musicOpen ? Self.openArtSide : Self.artSide
                 if let art = spotify.art {
+                    // Round in the closed bar, to sit in the pill's round
+                    // end; a cover with corners in the opened card.
                     Image(uiImage: art).resizable().scaledToFill()
                         .frame(width: side, height: side)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: musicOpen ? 8 : side / 2))
                 } else {
                     Image(systemName: "music.note").font(.title2).foregroundStyle(Theme.green)
                         .frame(width: side, height: side)
