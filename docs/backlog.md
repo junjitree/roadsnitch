@@ -475,9 +475,28 @@
   All of this is inference; nothing has been observed. `DashLink` now logs those
   services' characteristics and, once the session is ready, reads the readable
   ones and subscribes to the notifying ones (`probe`, `unknownServices`); it
-  writes nothing to them and leaves the firmware-update service alone. Not run.
-  If messages do arrive there, the same path may carry calls with the caller's
+  writes nothing to them and leaves the firmware-update service alone. If
+  messages do arrive there, the same path may carry calls with the caller's
   name.
+
+  **The probe has heard something (read from the phone's log, 2026-12-22); keep
+  it.** At the bike the dash notified on two of those characteristics, unasked:
+  - `85569FA7-…` (service `CC036C66-…`): 20-odd values over an afternoon, each
+    `08 00` and then 16 bytes that look random, no two alike. Mostly one at a
+    time, minutes apart; once six within two seconds.
+  - `2573CB1A-…` (service `146A0176-…`): one value, `02 00` and 16 such bytes,
+    in the middle of a guided route.
+  - `FE7964E8-…` reads as a single `00` on every connection.
+
+  Not known: what triggers them or what they hold. Sixteen bytes is one AES
+  block, so they may be encrypted, perhaps under the session key; a burst of six
+  would fit several notifications arriving on the phone at once, which is what
+  the messages lead predicts, but nothing ties them to one. Nobody noted what
+  the phone was doing at those times. Next step if messages are taken up again:
+  with the bike on and the log open, send the phone a message and see whether a
+  value arrives with it; then try the session key on the 16 bytes. Earlier in
+  this work the probe was called fruitless without the log having been read, and
+  was nearly removed for it.
 
 - **Answering or declining a call from the handlebar: not possible with the
   phone and bike alone (2026-12-20).** The rider asked for it. Everything below
