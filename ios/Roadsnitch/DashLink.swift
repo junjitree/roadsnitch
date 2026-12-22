@@ -97,8 +97,6 @@ final class DashLink: NSObject, ObservableObject {
     var onFunction: ((Int32) -> Void)?
     /// Called each time the app's page is up and presses will be reported.
     var onReady: (() -> Void)?
-    /// Connected again and being set up: not ready yet, but not gone.
-    var settingUp: Bool { sessionTask != nil && !ready }
     /// The dash that was ready is gone: the ignition is off, or the phone
     /// went out of its reach.
     var onLost: (() -> Void)?

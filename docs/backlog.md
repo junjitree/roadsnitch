@@ -49,6 +49,21 @@
     `freshLocation` reads `CLLocationManager.location` with no delegate set, on
     the belief that the property follows the updates. Two picks overlapping: the
     first one's volume comes back while the second is still starting Spotify.
+  - _From round 3, by reading:_ a blip of the dash link pauses the music and
+    plays it again about a second later, since coming back takes longer than
+    `AppModel.ignitionGrace` to be ready (a fix that took a dash being set up
+    for back was taken out again: it was checked once, did not cover the
+    discovery before setup, and a setup that then failed left the music
+    playing); and the resume is lost if the pause has not yet silenced the audio
+    when the dash is ready. Options: a longer grace, if the app stays awake that
+    long after a disconnect, which is not known. A failed token renewal
+    (`didFailWith`) still sends every press waiting on it through iOS together.
+    `handoffAnswer` reads the handoff's number only once `playOnPhoneWhenListed`
+    is done, so an authorization begun in between is answered early. A press
+    that finds Spotify being started (`SpotifyController.launching`) is dropped
+    with a log line and nothing on the dash. To see on the phone after the
+    settings rewrite: that a pushed settings page follows what changes under it
+    (the scan list filling, "Save key" enabling as the key is typed).
 - **Headphones required, and music following the ignition: seen on the fake dash
   (2026-12-23).** Two switches under "Riding" in the settings, both on by
   default (`AppModel.requireHeadphones`, `AppModel.ignitionMusic`). Build 102

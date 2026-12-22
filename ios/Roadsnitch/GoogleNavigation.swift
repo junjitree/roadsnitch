@@ -269,9 +269,10 @@ final class GoogleNavigation: NSObject, ObservableObject {
         location.startUpdatingLocation()
     }
 
-    /// The app left the screen: without a route, nothing needs the position.
+    /// The app left the screen: without a route, or one being found,
+    /// nothing needs the position.
     func restLocation() {
-        guard destination == nil, dashPlace == nil else { return }
+        guard destination == nil, dashPlace == nil, !finding else { return }
         location.stopUpdatingLocation()
         session?.roadSnappedLocationProvider?.stopUpdatingLocation()
     }
@@ -282,9 +283,10 @@ final class GoogleNavigation: NSObject, ObservableObject {
     private func fail(_ problem: String, dash: String, hint: String? = nil) {
         status = problem
         finding = false
-        guard let place = dashPlace else { return }
-        dashPlace = nil
-        onNotice?(.problem(dash, hint ?? place.name))
+        if let place = dashPlace {
+            dashPlace = nil
+            onNotice?(.problem(dash, hint ?? place.name))
+        }
         // Nothing wants the position now; with the phone locked, nothing
         // else would stop Google's provider, started for the route.
         if UIApplication.shared.applicationState != .active { restLocation() }

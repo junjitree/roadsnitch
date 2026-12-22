@@ -209,8 +209,9 @@ final class SpotifyController: NSObject, ObservableObject {
     }()
 
     /// A press this old is not acted on any more. A request to Spotify's
-    /// servers fails within `SpotifyWebAPI.timeout`; one that fails later
-    /// was held while iOS had the app suspended.
+    /// servers fails within `SpotifyWebAPI.timeout`; a press that fails
+    /// later waited on something else first, or was held while iOS had
+    /// the app suspended.
     private static let staleAfter: TimeInterval = SpotifyWebAPI.timeout * 1.5
 
     private enum Command {
@@ -247,8 +248,13 @@ final class SpotifyController: NSObject, ObservableObject {
     /// Counts the handoffs, so that the timer of an earlier one does not
     /// answer a later one.
     private var handoffs = 0
-    /// The playlist pick under way; the next pick cancels it.
-    private var pickTask: Task<Void, Never>?
+    /// Counts the playlist picks: a pick that is no longer the latest
+    /// stops at its next step (`latest`). Not task cancellation, which
+    /// would also cut short the waits of a Spotify being started.
+    private var picks = 0
+    /// A toggle meant to start a closed Spotify is out and Spotify is not
+    /// listed yet: another such toggle would pause it again.
+    private var launching = false
     /// What the dash showed before the picks under way, to go back to if
     /// the last of them does not take.
     private var beforePick: (title: String, artist: String, context: String?)?
@@ -462,10 +468,12 @@ final class SpotifyController: NSObject, ObservableObject {
             let pressed = Date()
             Task {
                 // `readPlayer` clears `closed` once Spotify is listed.
-                if await readPlayer(), Date().timeIntervalSince(pressed) < Self.staleAfter {
+                if !(await readPlayer()) {
+                    log.add("press ignored: Spotify is closed; open it on the phone")
+                } else if Date().timeIntervalSince(pressed) < Self.staleAfter {
                     route(command)
                 } else {
-                    log.add("press ignored: Spotify is closed; open it on the phone")
+                    log.add("press: \(command) dropped, \(Int(Date().timeIntervalSince(pressed))) s old")
                 }
             }
             return
@@ -580,6 +588,10 @@ final class SpotifyController: NSObject, ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(Self.settleDelay * 1_000_000_000))
             refreshFromWeb()
         } catch SpotifyWebAPI.Failure.noActiveDevice {
+            guard Date().timeIntervalSince(pressed) < Self.staleAfter else {
+                log.add("press: \(command) dropped, \(Int(Date().timeIntervalSince(pressed))) s old")
+                return
+            }
             if command == .togglePlayPause, UIApplication.shared.applicationState == .active {
                 // On screen, the Connect handoff opens Spotify whichever
                 // app iOS would give a toggle to.
@@ -733,26 +745,27 @@ final class SpotifyController: NSObject, ObservableObject {
         // also from reads still under way for earlier presses (2026-12-20).
         // A pick still under way blanked the lines already: go back to
         // what showed before it, not to that.
-        pickTask?.cancel()
+        picks += 1
+        let pick = picks
         let before = beforePick ?? (title: title, artist: artist, context: context)
         beforePick = before
-        awaited = (playlist, context, false)
+        awaited = (playlist, before.context, false)
         context = playlist.uri
         title = ""
         artist = ""
         publish()
-        pickTask = Task {
+        Task {
             do {
-                try await play(playlist)
+                try await play(playlist, pick: pick)
                 // One early read still showed the track before: the dash
                 // kept it for 5 s (2026-12-20).
                 await readBack()
             } catch {
-                // Cancelled by a later pick, which owns the state now.
-                guard !Task.isCancelled else { return }
+                // A later pick owns the state now.
+                guard pick == picks else { return }
                 status = "Playlist failed: \(error)"
             }
-            guard !Task.isCancelled else { return }
+            guard pick == picks else { return }
             beforePick = nil
             // Never reported: show whatever Spotify does play.
             if awaited?.playlist == playlist {
@@ -779,9 +792,9 @@ final class SpotifyController: NSObject, ObservableObject {
 
     /// True if Spotify is already on this playlist, which then carries on
     /// where it is (resumed if paused) and is not started again.
-    private func carriesOn(_ playlist: SpotifyWebAPI.Playlist, token: String) async throws -> Bool {
+    private func carriesOn(_ playlist: SpotifyWebAPI.Playlist, pick: Int, token: String) async throws -> Bool {
         guard let player = try await web.player(token: token) else { return false }
-        try Task.checkCancellation()
+        try latest(pick)
         guard plays(playlist, in: player.context) else {
             log.add("Spotify (web): on \(player.context ?? "no playlist"), not the one picked")
             // What a Spotify started for this pick resumed is the music
@@ -790,18 +803,23 @@ final class SpotifyController: NSObject, ObservableObject {
             return false
         }
         if !player.playing { try await web.send(.play, token: token) }
-        try Task.checkCancellation()
+        try latest(pick)
         awaited?.sent = true
         log.add("Spotify (web): already on this playlist; not restarted")
         return true
     }
 
-    private func play(_ playlist: SpotifyWebAPI.Playlist) async throws {
+    /// Throws if a later pick has been made since this one.
+    private func latest(_ pick: Int) throws {
+        if pick != picks { throw CancellationError() }
+    }
+
+    private func play(_ playlist: SpotifyWebAPI.Playlist, pick: Int) async throws {
         do {
             let token = try await freshToken()
-            if try await carriesOn(playlist, token: token) { return }
+            if try await carriesOn(playlist, pick: pick, token: token) { return }
             try await web.play(context: playlist.uri, on: nil, token: token)
-            try Task.checkCancellation()
+            try latest(pick)
             awaited?.sent = true
             log.add("Spotify (web): playlist sent")
             return
@@ -812,6 +830,7 @@ final class SpotifyController: NSObject, ObservableObject {
                 log.add("Spotify: closed; the playlist is not started")
                 return
             }
+            try latest(pick)
             log.add("Spotify: not active; starting it for the playlist")
         }
         // Spotify resumes what it last played; the playlist replaces that
@@ -827,15 +846,16 @@ final class SpotifyController: NSObject, ObservableObject {
         }
         let started = Date()
         while !closed, Date().timeIntervalSince(started) < Self.listingWait {
-            // A later pick took over (`pickTask`): it sends its own.
-            try Task.checkCancellation()
+            // A later pick sends its own.
+            try latest(pick)
             let token = try await freshToken()
             if let phone = try await listedPhone(token: token) {
                 // What Spotify resumed may be this playlist: sending it
                 // again started the song a second time (2026-12-20).
-                if try await carriesOn(playlist, token: token) { return }
+                if try await carriesOn(playlist, pick: pick, token: token) { return }
+                try latest(pick)
                 try await web.play(context: playlist.uri, on: phone.id, token: token)
-                try Task.checkCancellation()
+                try latest(pick)
                 awaited?.sent = true
                 log.add("Spotify (web): playlist sent to \(phone.name) after \(Int(Date().timeIntervalSince(started))) s")
                 // Let the playlist take over before the volume comes back.
@@ -844,7 +864,7 @@ final class SpotifyController: NSObject, ObservableObject {
             }
             try? await Task.sleep(nanoseconds: UInt64(Self.listingPoll * 1_000_000_000))
         }
-        try Task.checkCancellation()
+        try latest(pick)
         status = "Playlist not started: Spotify did not show up"
     }
 
@@ -876,12 +896,19 @@ final class SpotifyController: NSObject, ObservableObject {
     /// a suspended Spotify for it, which neither App Remote nor the Web API
     /// can (see `MediaRemote`).
     private func viaSystem(_ command: Command, _ route: SystemRoute) async {
-        // Two presses can each find Spotify not running before either gets
-        // here: the second toggle would pause what the first is starting.
-        if case .notRunning = route, command == .togglePlayPause, starting {
-            log.add("Spotify (iOS): already starting; no second toggle")
-            return
+        // Two presses, or two playlist picks, can each find Spotify not
+        // running: a second toggle would pause what the first is starting,
+        // until Spotify is listed or given up on.
+        var launches = false
+        if case .notRunning = route { launches = command == .togglePlayPause }
+        if launches {
+            guard !launching else {
+                log.add("Spotify (iOS): already being started; no second toggle")
+                return
+            }
+            launching = true
         }
+        defer { if launches { launching = false } }
         let action: MediaRemote.Command
         switch (command, route) {
         case (.togglePlayPause, .notRunning):

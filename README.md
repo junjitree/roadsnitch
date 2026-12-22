@@ -43,8 +43,8 @@ Spotify Premium, and the bike.
      [Spotify developer dashboard](https://developer.spotify.com/dashboard)
      create an app with the redirect URI `roadsnitch://spotify-callback`, the
      iOS SDK enabled, and that bundle ID.
-   - Paste the new app's client ID into "Your own Spotify client ID" in
-     RoadSnitch's settings, swipe RoadSnitch away and open it again, and tap
+   - Paste the new app's client ID into "Your own Spotify app" on the Music page
+     of RoadSnitch's settings, swipe RoadSnitch away and open it again, and tap
      "Connect Spotify". Tap it a second time if the settings ask, to allow
      playlists.
    - Delete Apple's Music app from the phone if you want the handlebar to start

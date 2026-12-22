@@ -55,6 +55,8 @@ final class PlaceSearch: ObservableObject {
     func begin(near: CLLocationCoordinate2D?) {
         if let near { self.near = near }
         guard key != nil, source == .apple else { return }
+        // Apple's results go with it: only Google's are drawn on its map.
+        results = []
         source = .google
         note = ""
     }
