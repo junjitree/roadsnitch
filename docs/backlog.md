@@ -32,7 +32,7 @@
   `PlaceSearch` now asks Places API (New) Text Search over HTTPS (no new
   dependency), sending the key with the `X-Ios-Bundle-Identifier` header so an
   iOS-restricted key is accepted, and the screen draws Google's map
-  (`GoogleSearchMap`); Google's terms keep its places on its own map. It falls
+  (`NavigationMap`); Google's terms keep its places on its own map. It falls
   back to Apple's search and map, with a note in the results, when there is no
   key, Google answers anything but 200 (Places API (New) not enabled on the
   key), or `PlaceSearch.dailyLimit` Google searches were made that day.
@@ -226,9 +226,9 @@
   separate square at the left (Close, Cancel) or a red Exit apart from anything
   else, larger text for the time left and place names. The sizes are a first
   guess, unseen in gloves. Not done under this rule: the settings screen
-  (`ContentView`) keeps standard list rows; the search still needs typing, which
-  the rider chose to keep; the map still needs pinch and drag to move, with no
-  zoom buttons;
+  (`SettingsScreen`) keeps standard list rows; the search still needs typing,
+  which the rider chose to keep; the map still needs pinch and drag to move,
+  with no zoom buttons;
 - **Navigation is one screen now, unseen (2026-12-20).** The rider's main
   complaint about the first versions was the separate search and route pages.
   `NavigationScreen.swift` replaces `PlaceSearchView`, `RouteMapScreen` and the
@@ -254,48 +254,24 @@
   asked for seconds after launch failed with `GMSNavigator` error 9, taken to be
   location unavailable (the enum was not looked up in the SDK's headers);
   `GoogleNavigation.request` now starts Google's location provider with the
-  request and retries while that error comes back. The entries below on the
-  route map and the place search describe how the parts came about and what was
-  seen on the phone; their file names are gone.
-- **Route map in the app, built and not run (2026-12-20).** The rider's
-  complaint about the official app: taking the phone out shows only the turn the
-  dash already shows. `RouteMap.swift` shows Google's navigation map attached to
-  the guiding session (`GMSMapView.enableNavigation(with:)`), opening in
-  overview with traffic and the arrival footer, without the turn banner; it
-  opens when a route starts and closes when it ends, with "Show the map" to
-  reopen. Also new: "Simulate the drive (testing)"
-  (`GoogleNavigation.simulateDrive`, Google's location simulator) so guidance
-  can be watched at a desk. Seen on the phone with the simulated drive: the
-  route, footer and traffic draw. A map created with no size and no camera
-  stayed blank until touched; `RouteMap` now makes it screen-sized and looking
-  at the rider (which of the two fixed it is not known), opens following the
-  rider, and has a "Whole route" button; its bar was restyled to match the place
-  search. At the rider's request a picked route is now previewed before guidance
-  starts (`GoogleNavigation.preview` then `go`): the map opens on the overview
-  with the route's time and distance and Start and Cancel, and the dash and
-  voice begin on Start; setting the destination is still the billed step, so a
-  cancelled preview costs one. While guiding, a red "Exit" and a round overview
-  button sit above Google's card, placed by a guessed clearance
-  (`RouteMapScreen.footerClearance`). The route map is forced to day colours
-  (`lightingMode`) to match the search map. All of this is unseen, including
-  whether the overview at opening draws now that the map starts with a size and
-  camera; opening straight on the overview was not retried after that fix. After
-  a simulated drive ends, Google keeps the simulated position, so the next route
-  starts from there. The rider heard voice guidance after "End route"
-  (`GoogleNavigation.stop` ran, per the log); whether that was one prompt
-  finishing or new ones is not established. Place search (`PlaceSearch.swift`)
-  now pins its results on a full-screen Apple map, with the search bar across
-  the top, the first results (or the recent places) in a dropdown under it while
-  typing and all results in a card at the bottom otherwise; recent places are
-  not pinned until picked, at the rider's request. The rider rejected two
-  earlier layouts (a translucent panel, then results covering the screen while
-  typing); this one is unseen, and a pick is confirmed with a "Route to" button,
-  where it used to start a route (and a billed destination) on the first tap; it
-  uses `MKLocalSearch` per pause in typing in place of the completer, compiled
-  on CI only, with result quality for half-typed names unseen. Unknown: whether
-  closing the map disturbs guidance (Google's reference says neither way),
-  whether the map bills separately from the destination, and how the screen
-  behaves when the app is reopened mid-route.
+  request and retries while that error comes back.
+- **Route map and place search: what is still not known (2026-12-20).** Both now
+  live in `NavigationScreen`; how they came about is in `git log`. Left open
+  from that work:
+  - After a simulated drive ends (`GoogleNavigation.simulateDrive`), Google
+    keeps the simulated position, so the next route starts from there.
+  - The rider heard voice guidance after ending a route (`GoogleNavigation.stop`
+    ran, per the log); whether that was one prompt finishing or new ones is not
+    established.
+  - A map created with no size and no camera stayed blank until touched; it is
+    now made screen-sized and looking at the rider (`NavigationMap`), and which
+    of the two fixed it is not known.
+  - Setting the destination is the billed step, so a cancelled preview costs
+    one. Whether showing the map bills separately is not known.
+  - How the screen behaves when the app is reopened mid-route has not been
+    looked at.
+  - Without Places access the search falls back to `MKLocalSearch` per pause in
+    typing; its result quality for half-typed names is unseen.
 - **Google navigation built, not yet run on the phone (2026-12-20).**
   `GoogleNavigation` (Navigation SDK 11.4.0, headless session) and `PlaceSearch`
   (MapKit) compile on CI; nothing has been seen working. Check on the phone: the
@@ -383,20 +359,21 @@
   Rust would make it one copy; not done, to reach the bike sooner.
 - **iOS review loop (2 rounds) left these open.** Not fixed, LOW:
   `DashLink.session` can set a stale status (e.g. "Validating…") between a
-  cancel and its next cancellation check; the `redraw` task is not tied to a
-  session, and a failed redraw drops a queued `redrawAgain`; `willRestoreState`
-  adopts a restored peripheral even when no dash is saved; `didDisconnect` calls
-  `connect` while Bluetooth is off (harmless, `poweredOn` reconnects); Spotify's
-  `didFailWith` after a successful authorization overwrites the status.
-  Unverified, need the phone or the bike: whether iOS reports
-  `didDisconnectPeripheral` when Bluetooth is switched off (the app now tears
-  down on any non-powered-on state either way); whether "Reset Bluetooth
+  cancel and its next cancellation check; the `update` task is not tied to a
+  session, and a failed update drops a queued `updateAgain` (so named since the
+  redraw loop became `DashLink.update`; not re-checked against it);
+  `willRestoreState` adopts a restored peripheral even when no dash is saved;
+  `didDisconnect` calls `connect` while Bluetooth is off (harmless, `poweredOn`
+  reconnects); Spotify's `didFailWith` after a successful authorization
+  overwrites the status. Unverified, need the phone or the bike: whether iOS
+  reports `didDisconnectPeripheral` when Bluetooth is switched off (the app now
+  tears down on any non-powered-on state either way); whether "Reset Bluetooth
   pairing" on the dash drops the BLE link (a `needsRider` setup failure does not
   retry by itself, so if it does not, the rider must toggle Bluetooth or
   force-quit and relaunch the app; bringing the app forward does not restart
   setup); whether the dash cares that screen request IDs keep counting across
-  reconnects (`RsMusic` lives for the app's lifetime, the Linux tool starts each
-  connection at 0); whether App Remote always answers a `connect`
+  reconnects (`RsScreens` lives for the app's lifetime, the Linux tool starts
+  each connection at 0); whether App Remote always answers a `connect`
   (`SpotifyController.answerTimeout` is a chosen value, not measured; a failure
   from an attempt the watchdog gave up on, arriving while a newer one is in
   flight, is still taken as the newer one's); whether a jetsam-killed app is
