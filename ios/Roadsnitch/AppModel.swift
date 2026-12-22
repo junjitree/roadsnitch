@@ -128,8 +128,11 @@ final class AppModel: ObservableObject {
         case Int32(RS_PRESS_VOLUME_UP.rawValue): volume.up(); sound.play()
         case Int32(RS_PRESS_VOLUME_DOWN.rawValue): volume.down(); sound.play()
         case Int32(RS_PRESS_REPEAT_MANEUVER.rawValue):
-            log.add("repeat manoeuvre: no voice guidance yet")
-            sound.play()
+            // The voice is the answer; the sound alone says there is none.
+            if !navigation.repeatInstruction() {
+                log.add("repeat manoeuvre: nothing to say (no Google route guiding)")
+                sound.play()
+            }
         case Int32(RS_PRESS_START_ROUTE.rawValue):
             let places = navigation.dashPlaces.all
             guard places.indices.contains(dash.placeIndex) else {
