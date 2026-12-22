@@ -171,14 +171,16 @@ bottom.
 
 ### Music screen
 
-- **Header:** the player app's name, white on Orange.
+- **Header:** the name of the rider's playlist the track plays from, else the
+  player app's name; white on Orange.
 - **Body:** Orange.
-- **Left action:** live left-arrow glyph tinted black, play or pause icon (by
-  state) in white, on OrangeLight.
+- **Left action:** live left-arrow glyph tinted black, the retry icon (6) in
+  white, on OrangeLight: previous track, for want of an icon of its own. Play
+  and pause have no button on the screen.
 - **Right action:** live right-arrow glyph tinted black, next icon in white, on
   OrangeLight.
 - **Content:** OrangeDark, no content icon; line 1 the track title, line 2 the
-  artist, both white.
+  artist, or "Paused" while it is, both white.
 
 Each feature has a colour family: music orange, navigation green, calls purple,
 messages blue, weather and volume grey. The icon set also covers calls,

@@ -1,4 +1,5 @@
 import AVFAudio
+import CoreLocation
 import Foundation
 
 /// Wires the sources to the dash: track changes redraw the dash's music
@@ -131,13 +132,15 @@ final class AppModel: ObservableObject {
         if !lacks { spotify.headphonesFound() }
     }
 
-    /// The dash is gone. If it stays gone and music plays, pause it.
+    /// The dash is gone. If it stays gone and Spotify plays, pause it.
     private func bikeLost() {
         bikeGone?.cancel()
         guard ignitionMusic else { return }
         bikeGone = Task { [weak self] in
             try? await Task.sleep(for: Self.ignitionGrace)
-            guard !Task.isCancelled, let self, !dash.ready, AudioOutput.audible else { return }
+            // Spotify's own music only: with another app heard and Spotify
+            // paused, the toggle would start Spotify.
+            guard !Task.isCancelled, let self, !dash.ready, AudioOutput.audible, !spotify.paused else { return }
             log.add("bike gone: pausing the music")
             pausedForBike = true
             spotify.togglePlayPause()
@@ -186,14 +189,17 @@ final class AppModel: ObservableObject {
         }
         let music = [RS_PRESS_TOGGLE_PLAY_PAUSE, RS_PRESS_NEXT_TRACK, RS_PRESS_PREVIOUS_TRACK]
             .map { Int32($0.rawValue) }
-        if music.contains(command), spotify.starting {
+        // A playlist picked is held to what a play press is: it starts
+        // music too.
+        let starts = music.contains(command) || command == Int32(RS_PRESS_PLAY_PLAYLIST.rawValue)
+        if starts, spotify.starting {
             // No sound: the press was not taken, and the dash says why.
             log.add("press \(function): ignored while Spotify starts")
+            if pageChanged { dash.resend() }
             return
         }
         // With music playing a press pauses or skips; into silence it would
         // start the music, on the phone's speaker.
-        let starts = music.contains(command) || command == Int32(RS_PRESS_PLAY_PLAYLIST.rawValue)
         if starts, lacksHeadphones, !AudioOutput.audible {
             log.add("press \(function): not taken without headphones")
             spotify.refuseWithoutHeadphones()
@@ -237,8 +243,16 @@ final class AppModel: ObservableObject {
         case Int32(RS_PRESS_FETCH_WEATHER.rawValue):
             // Where the route goes while one runs, else where the phone is.
             let destination = navigation.guiding ? navigation.destination : nil
-            weather.fetch(at: destination?.coordinate ?? navigation.lastLocation) { [weak self] forecast in
-                self?.dash.showWeather(forecast, place: destination?.name ?? "")
+            Task {
+                let position: CLLocationCoordinate2D?
+                if let destination {
+                    position = destination.coordinate
+                } else {
+                    position = await navigation.freshLocation()
+                }
+                weather.fetch(at: position) { [weak self] forecast in
+                    self?.dash.showWeather(forecast, place: destination?.name ?? "")
+                }
             }
             sound.play()
         case Int32(RS_PRESS_END_ROUTE.rawValue):

@@ -44,8 +44,9 @@ Spotify Premium, and the bike.
      create an app with the redirect URI `roadsnitch://spotify-callback`, the
      iOS SDK enabled, and that bundle ID.
    - Paste the new app's client ID into "Your own Spotify client ID" in
-     RoadSnitch's settings, close and reopen RoadSnitch, and tap "Connect
-     Spotify". Tap it a second time if the settings ask, to allow playlists.
+     RoadSnitch's settings, swipe RoadSnitch away and open it again, and tap
+     "Connect Spotify". Tap it a second time if the settings ask, to allow
+     playlists.
    - Delete Apple's Music app from the phone if you want the handlebar to start
      Spotify while it is closed: iOS otherwise hands the first press to Music.
 3. **Pair the bike.** The dash keeps one pairing. On the dash, reset its

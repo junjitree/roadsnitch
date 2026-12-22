@@ -1,5 +1,39 @@
 # Backlog
 
+- **Review loop over the phone's navigation and Spotify code (2026-12-23): open
+  after round 1.** Found by reading, not fixed, each needing the rider's call or
+  a run on the phone:
+  - _The log holds what Google's terms say not to keep._ `DashLink` logs every
+    screen it sends as hex, and `EventLog` writes that to the log file and sends
+    it to the log sink in the clear; the guidance screen carries the road name
+    and the time left. The names of places routed to, starred or saved are kept
+    in UserDefaults for good. Options: leave it (it is the rider's own phone and
+    log sink, and the log is the debugging tool); stop logging the bytes of
+    navigation screens; or log them only while the live log is on.
+  - _The player Spotify's servers report may not be this phone._
+    `SpotifyController.readPlayer` takes any active device of the account as
+    "Spotify is running": with Spotify playing on a computer at home, the dash
+    shows that track, a press pauses or skips that device, and `closed` is
+    cleared, which lets a later press reach iOS's toggle. `listedPhone` takes
+    the first phone on the account. Fixing it means reading the device the
+    player reports and comparing it with this phone, which needs a look at what
+    Spotify reports for it.
+  - _A new Google key saved over another in the same run_ leaves search and
+    routes on the old one until the app is restarted (`provide`); the status
+    says to restart.
+  - Unverified, need the SDK's headers or the phone: whether Google's route
+    callback can report a failed route with no error (`request` reads only the
+    error; the phone would say "Route ready" and the dash stay on "Finding a
+    route"); whether App Remote sends the player's state on subscribing (if not,
+    the dash shows the last track as "Paused" until it changes); whether
+    Spotify's player answer for a podcast or an advert has an empty item (it
+    would read as "not running"; `SpotifyWebAPI.player` asks for tracks only);
+    whether `openAndPlay`, which can wait two `listingWait`s, outlasts the
+    background time iOS gives (`authorizeWait` was set by that limit); whether a
+    position asked for from the background for the weather page arrives within
+    `GoogleNavigation.freshWait`; and that the resume owed to a paused ride
+    (`AppModel.pausedForBike`) is lost if iOS ends the app during the stop.
+
 - **Headphones required, and music following the ignition: seen on the fake dash
   (2026-12-23).** Two switches under "Riding" in the settings, both on by
   default (`AppModel.requireHeadphones`, `AppModel.ignitionMusic`). Build 102
@@ -25,8 +59,10 @@
   pause was ours, nothing plays, and headphones are there. Guesses to check on
   the phone: that a helmet headset reports as something other than the built-in
   speaker; and that walking out of the bike's range, which looks the same as
-  ignition off, pausing the music is acceptable. The pause is a toggle sent when
-  audio is heard, so audio from another app would be toggled instead.
+  ignition off, pausing the music is acceptable. The pause is a toggle, sent
+  only when audio is heard and Spotify is known to be playing
+  (`SpotifyController.paused`): if that state is stale the pause is skipped, or
+  goes to whatever is heard.
 
 - **Weather page: seen on the fake dash, not at the bike (2026-12-23).** A third
   main-menu item (`pages::Item::Weather`, `weather::Weather`) showing now and
@@ -36,16 +72,19 @@
   working on the fake dash. Not verified: anything on the bike, whether the
   TFT's font draws "°", whether the weather icons look as their names say, and
   whether a fetch started by a press completes while the phone is locked. Known
-  gaps: the position comes from `GoogleNavigation.lastLocation`, and the app
-  only asks iOS for location once a Google key is in, so a rider without a key
-  gets "Weather unavailable"; the page for the phone's own position is headed
-  "Weather" with no place name (naming it needs reverse geocoding, not done);
-  the unit follows the phone's region, with no setting; the page has no refresh
-  button, it is left and opened again. Open-Meteo's terms (read 2026-12-22):
-  free for non-commercial use, about 10,000 calls a day per address, credit
-  required (it is in the settings and the README), no uptime promise. If the app
-  ever earns money, that tier no longer applies. Declined: reading the weather
-  out as the official app does (the rider did not want a second voice).
+  gaps: without a route the position is asked for again at the press
+  (`GoogleNavigation.freshLocation`, written after build 102 and never run:
+  before it the page used wherever the phone was when the app was last on
+  screen), and the app only asks iOS for location once a Google key is in, so a
+  rider without a key gets "Weather unavailable"; the page for the phone's own
+  position is headed "Weather" with no place name (naming it needs reverse
+  geocoding, not done); the unit follows the phone's region, with no setting;
+  the page has no refresh button, it is left and opened again. Open-Meteo's
+  terms (read 2026-12-22): free for non-commercial use, about 10,000 calls a day
+  per address, credit required (it is in the settings and the README), no uptime
+  promise. If the app ever earns money, that tier no longer applies. Declined:
+  reading the weather out as the official app does (the rider did not want a
+  second voice).
 
 - **Dash replacement pending:** the TFT is due for a warranty replacement. A new
   unit could change firmware and behaviour; re-check findings after it is

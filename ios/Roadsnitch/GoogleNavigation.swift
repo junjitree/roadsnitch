@@ -4,14 +4,18 @@ import GoogleMaps
 import GoogleNavigation
 import UIKit
 
-/// Turn-by-turn guidance from Google's Navigation SDK, without a map on
-/// screen: each update of the next manoeuvre goes to `onStep`, as the demo
-/// route's do. Runs on the rider's own API key, kept in the Keychain.
+/// Turn-by-turn guidance from Google's Navigation SDK: each update of the
+/// next manoeuvre goes to `onStep`, as the demo route's do, and
+/// `NavigationScreen` draws the same session on Google's map. Runs on the
+/// rider's own API key, kept in the Keychain.
 ///
 /// Google's terms forbid using the SDK with a device embedded in a vehicle
-/// (Maps Platform Terms 3.2.3(f)); the README says so. What they do allow
-/// is followed: no step, road name or time is stored or logged, only
-/// manoeuvre codes and distances.
+/// (Maps Platform Terms 3.2.3(f)); the README says so. This class keeps no
+/// step, road name or time. They are not kept out of the app's log,
+/// though: `DashLink` logs each screen it sends, and the guidance screen
+/// carries the road and the time left. The names of the places the rider
+/// routed to, starred or saved are kept too (`recents`, `favorites`,
+/// `shortcuts`).
 @MainActor
 final class GoogleNavigation: NSObject, ObservableObject {
     /// A destination: a name for the screen and where it is.
@@ -233,7 +237,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         stop()
         Keychain.delete(service: Self.keyService, account: Self.keyAccount)
         hasKey = false
-        status = providedKey == nil ? "" : "Key removed; the old one stays in use until the app restarts"
+        status = ""
     }
 
     private func provide(_ key: String) {
@@ -279,7 +283,9 @@ final class GoogleNavigation: NSObject, ObservableObject {
         guard let place = dashPlace else { return }
         dashPlace = nil
         onNotice?(.problem(dash, hint ?? place.name))
-        if UIApplication.shared.applicationState != .active { location.stopUpdatingLocation() }
+        // Nothing wants the position now; with the phone locked, nothing
+        // else would stop Google's provider, started for the route.
+        if UIApplication.shared.applicationState != .active { restLocation() }
     }
 
     /// Route to a place, once Google's terms dialog has been accepted and
@@ -439,6 +445,29 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// app is `elsewhere`.
     var lastLocation: CLLocationCoordinate2D? { elsewhere ? Self.standIn : location.location?.coordinate }
 
+    /// How long `freshLocation` waits for a position newer than its asking,
+    /// and how often it looks.
+    private static let freshWait: Duration = .seconds(3)
+    private static let freshPoll: Duration = .milliseconds(250)
+
+    /// Where the phone is now, for something asked with the phone locked
+    /// and no route running, when iOS was last asked for the position
+    /// whenever the app was last on screen. Asks again and waits up to
+    /// `freshWait` for a newer one; failing that, where the phone last was.
+    func freshLocation() async -> CLLocationCoordinate2D? {
+        if elsewhere { return Self.standIn }
+        guard [.authorizedAlways, .authorizedWhenInUse].contains(location.authorizationStatus) else { return nil }
+        let asked = Date()
+        location.startUpdatingLocation()
+        let clock = ContinuousClock()
+        let deadline = clock.now + Self.freshWait
+        while clock.now < deadline, (location.location?.timestamp ?? .distantPast) < asked {
+            try? await Task.sleep(for: Self.freshPoll)
+        }
+        if UIApplication.shared.applicationState != .active { restLocation() }
+        return location.location?.coordinate
+    }
+
     /// Makes a map draw this session's route and position. False while
     /// there is no session yet (none exists before the first route) or the
     /// map refuses it.
@@ -466,6 +495,8 @@ final class GoogleNavigation: NSObject, ObservableObject {
         session.locationSimulator?.stopSimulation()
         session.isStarted = false
         let hadRoute = destination != nil
+        // Called off while it was being found: no longer "Finding a route".
+        if finding { status = "" }
         destination = nil
         guiding = false
         finding = false

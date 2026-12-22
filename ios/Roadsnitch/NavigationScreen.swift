@@ -139,7 +139,7 @@ struct NavigationScreen: View {
                     .padding(.horizontal, Self.edge)
             }
             Spacer()
-            Text(navigation.hasKey ? navigation.status : "For the map and navigation, add a Google Maps key in the settings.")
+            Text("For the map and navigation, add a Google Maps key in the settings.")
                 .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 .padding(.horizontal, Self.edge)
         }
@@ -265,6 +265,9 @@ struct NavigationScreen: View {
         // Typing again: what the last route said is old news.
         .onChange(of: typing) { _, typing in
             guard typing else { return }
+            // The app stays alive for days: where the rider is now, and
+            // Google's search again if it was given up on earlier.
+            search.begin(near: navigation.lastLocation)
             navigation.clearStatus()
             musicOpen = false
         }

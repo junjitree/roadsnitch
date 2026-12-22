@@ -147,7 +147,7 @@ struct SettingsScreen: View {
             } footer: {
                 Text(
                     "Empty uses the one this build came with, which only works for whoever made the build. "
-                        + "Used from the next time the app is opened; connect Spotify again after changing it."
+                        + "Used once RoadSnitch has been closed (swiped away) and opened again; connect Spotify again then."
                 )
             }
         }

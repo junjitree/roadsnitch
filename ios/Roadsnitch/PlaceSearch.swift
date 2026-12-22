@@ -49,6 +49,16 @@ final class PlaceSearch: ObservableObject {
     }
     private var running: Task<Void, Never>?
 
+    /// The rider starts to search: prefer results near here, and try
+    /// Google's search again if an earlier search fell back to Apple's (a
+    /// refusal may have been passing, and the day's limit is per day).
+    func begin(near: CLLocationCoordinate2D?) {
+        if let near { self.near = near }
+        guard key != nil, source == .apple else { return }
+        source = .google
+        note = ""
+    }
+
     private func search() {
         running?.cancel()
         let text = query.trimmingCharacters(in: .whitespaces)

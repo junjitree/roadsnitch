@@ -238,6 +238,9 @@ final class SpotifyController: NSObject, ObservableObject {
     /// The session manager has answered `openAndPlay`'s handoff.
     private var handoffAnswered = false
     private var handoffWaiter: CheckedContinuation<Void, Never>?
+    /// Counts the waits for a handoff's answer, so that the timer of an
+    /// earlier one does not end a later one.
+    private var handoffWaits = 0
 
     /// Whether iOS reports a usable network, from `pathMonitor`.
     private var online = true
@@ -362,7 +365,9 @@ final class SpotifyController: NSObject, ObservableObject {
                 self.renewing = false
                 self.pending = nil
                 self.status = "Renewal got no answer"
-                self.finishRenewal(.failure(SpotifyWebAPI.Failure.unauthorized))
+                // Not `unauthorized`: Spotify's servers were not reached,
+                // so a command waiting on this goes through iOS instead.
+                self.finishRenewal(.failure(URLError(.timedOut)))
             }
         }
     }
@@ -527,9 +532,11 @@ final class SpotifyController: NSObject, ObservableObject {
     }
 
     /// Spotify cuts the direct link some time after a pause, and a press can
-    /// land just as it goes (seen at the bike: the press was lost). A failed
-    /// command is taken as not done and sent again through iOS; a skip that
-    /// went through and still reported failure would skip twice.
+    /// land just as it goes (seen at the bike: the press was lost). A skip
+    /// that fails, and a play or pause whose question for Spotify's state
+    /// fails, is taken as not done and sent again through iOS; a skip that
+    /// went through and still reported failure would skip twice. A play or
+    /// pause that fails after the state was read only sets the status.
     private func remoteFailed(_ command: Command, _ error: Error?) {
         log.add("Spotify (app): \(command) failed (\(error?.localizedDescription ?? "no answer")); sending through iOS")
         Task { await viaSystem(command, .running) }
@@ -704,6 +711,7 @@ final class SpotifyController: NSObject, ObservableObject {
         // The playlist's name over empty lines until Spotify reports a
         // track from it: the music page showed the song before meanwhile,
         // also from reads still under way for earlier presses (2026-12-20).
+        let before = (title: title, artist: artist, context: context)
         awaited = (playlist, context, false)
         context = playlist.uri
         title = ""
@@ -722,6 +730,10 @@ final class SpotifyController: NSObject, ObservableObject {
             if awaited?.playlist == playlist {
                 log.add("Spotify: the picked playlist was not reported playing")
                 awaited = nil
+                // The pick did not take: what showed before it, unless the
+                // read below finds Spotify on something else.
+                (title, artist, context) = (before.title, before.artist, before.context)
+                publish()
                 await readPlayer()
             }
         }
@@ -763,6 +775,12 @@ final class SpotifyController: NSObject, ObservableObject {
             log.add("Spotify (web): playlist sent")
             return
         } catch SpotifyWebAPI.Failure.noActiveDevice {
+            // From the background the toggle below could go to another
+            // app (`closed`): the dash already says to open Spotify.
+            guard !waitsForSpotify else {
+                log.add("Spotify: closed; the playlist is not started")
+                return
+            }
             log.add("Spotify: not active; starting it for the playlist")
         }
         // Spotify resumes what it last played; the playlist replaces that
@@ -803,8 +821,11 @@ final class SpotifyController: NSObject, ObservableObject {
             // One handoff at a time: a second one takes over the answer.
             handoffWaiter?.resume()
             handoffWaiter = continuation
+            handoffWaits += 1
+            let thisWait = handoffWaits
             Task {
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard thisWait == handoffWaits else { return }
                 if handoffWaiter != nil { log.add("Spotify: no answer to the handoff; going on") }
                 answerHandoff()
             }

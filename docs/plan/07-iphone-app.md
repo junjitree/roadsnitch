@@ -157,9 +157,9 @@ hardware.
 As close to the Google Maps app as an app of our own can get:
 
 - **Pick a destination:**
-  - search with live suggestions and recent places, through MapKit's
-    `MKLocalSearchCompleter` / `MKLocalSearch` (free; Google's Places API would
-    be a second billed product);
+  - search with recent places, through Google's Places API (New) on the rider's
+    key, counted against a daily limit, with MapKit's search as the fallback
+    when Google refuses or the limit is reached;
   - favourites kept in RoadSnitch (home, work, starred places);
   - a place or directions link shared from the Google Maps app (share sheet),
     which also covers Google's saved places, since no API reads them.
@@ -182,9 +182,9 @@ Decided 2026-12-20:
   and kept in the Keychain. No key is built into the app: the IPA is a public
   release, and a key inside it can be read out in a minute and used with any
   bundle ID claimed, so nothing would limit what it ran up.
-- The key needs a Google Cloud project with billing, the "Navigation SDK" and
-  "Maps SDK for iOS" APIs, and should be restricted to those two and to the
-  app's bundle ID.
+- The key needs a Google Cloud project with billing, the "Navigation SDK", "Maps
+  SDK for iOS" and "Places API (New)" APIs, and should be restricted to those
+  and to the app's bundle ID.
 - Pricing, from Google's pricing page (2026-12-20): Navigation Request is billed
   per destination set, 1,000 a month free, then $25 per 1,000; starting guidance
   and reroutes are not billed. Maps SDK map loads are free without a map ID.
@@ -207,8 +207,10 @@ Checked 2026-12-20; the rider's own call, decided the same day: keep Google.
   adding their own key knows what they agree to.
 - What the terms do allow and require, followed here: guidance without a Google
   map (13.1); no non-Google map beside it (13.2); caching only latitude and
-  longitude (13.3), so no street names, steps or ETAs are stored; Google
-  attribution where its content is shown.
+  longitude (13.3); Google attribution where its content is shown. Not followed
+  in full, see the backlog: the guidance now shows on Google's map in the app,
+  the names of places routed to or saved are kept, and the app's log holds each
+  screen sent to the dash, road names and time left included.
 - Fallbacks if the key is cut off, both read only in part: Apple MapKit
   directions (the Apple Maps clauses of the developer agreement not read in
   full) with our own guidance; Ferrostar (BSD) with a self-hosted Valhalla on
@@ -216,18 +218,18 @@ Checked 2026-12-20; the rider's own call, decided the same day: keep Google.
 
 ### Built so far
 
-The dash side, without Google: `roadsnitch_features::navigation` draws The
-guidance screen (manoeuvre icon, distance, end and repeat buttons) and its
-"End?" confirmation, the main menu's navigation item opens it, and "No route"
-shows when nothing runs. The app's "Play a demo route" button plays a made-up
-route through it, for the fake dash and the bike.
+The dash side (`roadsnitch_features::navigation`, `places`, `pages`): the
+guidance screen, its "End?" confirmation, the places a route can be started to
+while none runs, and notices about a route being found; `docs/protocol.md` has
+the screens. The app's "Play a demo route" button plays a made-up route through
+it.
 
-The Google source (`GoogleNavigation`, `PlaceSearch`): the key field, MapKit
-search with recent places, guidance through a headless `GMSNavigationSession`
-feeding `DashLink.showRoute`, the End press, a motorcycle-routes toggle and the
-daily limit. Builds on CI; not yet run on the phone. Next, after that run:
-favourites, the share sheet, the route preview, and switching the dash to
-navigation when a route starts (see the backlog).
+The Google source (`GoogleNavigation`, `PlaceSearch`, `NavigationScreen`): the
+key field, place search, recents, favourites and Home and Work, a route preview
+on Google's map, guidance feeding `DashLink.showRoute`, a route started from the
+dash, a motorcycle-routes toggle and the daily limit. Run on the phone and
+against the fake dash; what the bike has and has not shown is in the backlog.
+Not built: a place shared from Google Maps.
 
 ## Before starting
 
