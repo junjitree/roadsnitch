@@ -218,6 +218,9 @@ impl Pages {
                 Function::Previous => Outcome::Navigation(navigation::Press::VolumeUp),
                 Function::Next => Outcome::Navigation(navigation::Press::VolumeDown),
                 Function::Select => Outcome::Navigation(navigation::Press::Repeat),
+                // As on the music page, so the music can be stopped
+                // without leaving the route.
+                Function::VolumeMute => Outcome::Music(Press::TogglePlayPause),
                 Function::Back => {
                     self.page = Page::ConfirmEnd;
                     Outcome::Redraw
@@ -602,6 +605,11 @@ mod tests {
         assert_eq!(
             pages.press(Function::Previous, true),
             Outcome::Navigation(Nav::VolumeUp)
+        );
+        assert_eq!(
+            pages.press(Function::VolumeMute, true),
+            Outcome::Music(Press::TogglePlayPause),
+            "the music page's play and pause"
         );
         assert_eq!(pages.press(Function::Back, true), Outcome::Redraw);
         assert_eq!(pages.page(), Page::ConfirmEnd);

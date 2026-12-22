@@ -217,9 +217,10 @@ An icon live screen in the navigation colours:
   active-navigation icon (92) and no distance shows.
 
 Presses: PREVIOUS and NEXT change the volume, BACK asks to end, SELECT repeats,
-MENU goes to the main menu. The confirmation is the same kind of screen headed
-"End?", content icon cancel (101), left negative (15) back to the route, right
-accept (9) to end it.
+VOLUME MUTE plays or pauses the music as on the music page, MENU goes to the
+main menu. The confirmation is the same kind of screen headed "End?", content
+icon cancel (101), left negative (15) back to the route, right accept (9) to end
+it.
 
 Without a route the page is a menu screen headed "Go to", one place per screen
 with its place among them ("1 of 3"), like the playlists: PREVIOUS and NEXT
