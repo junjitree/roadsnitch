@@ -1,6 +1,6 @@
 # Backlog
 
-- **Headphones required, and music following the ignition: built, never run
+- **Headphones required, and music following the ignition: seen on the fake dash
   (2026-12-23).** Two switches under "Riding" in the settings, both on by
   default (`AppModel.requireHeadphones`, `AppModel.ignitionMusic`). Build 102
   has both. Seen on the fake dash with its computer's Bluetooth switched off and
@@ -28,24 +28,24 @@
   ignition off, pausing the music is acceptable. The pause is a toggle sent when
   audio is heard, so audio from another app would be toggled instead.
 
-- **Weather page: built, never run (2026-12-23).** A third main-menu item
-  (`pages::Item::Weather`, `weather::Weather`) showing now and the hours of
-  `WeatherSource.ahead`, one per screen, from Open-Meteo. Verified: the page
-  model and the C interface by tests and Miri; Open-Meteo's answer shape by one
-  request made by hand. Not verified: any Swift (`Weather.swift` has not been
-  compiled), anything on the fake dash or the bike, whether the TFT's font draws
-  "°", whether the weather icons look as their names say, and whether a fetch
-  started by a press completes while the phone is locked. Known gaps: the
-  position comes from `GoogleNavigation.lastLocation`, and the app only asks iOS
-  for location once a Google key is in, so a rider without a key gets "Weather
-  unavailable"; the page for the phone's own position is headed "Weather" with
-  no place name (naming it needs reverse geocoding, not done); the unit follows
-  the phone's region, with no setting; the page has no refresh button, it is
-  left and opened again. Open-Meteo's terms (read 2026-12-22): free for
-  non-commercial use, about 10,000 calls a day per address, credit required (it
-  is in the settings and the README), no uptime promise. If the app ever earns
-  money, that tier no longer applies. Declined: reading the weather out as the
-  official app does (the rider did not want a second voice).
+- **Weather page: seen on the fake dash, not at the bike (2026-12-23).** A third
+  main-menu item (`pages::Item::Weather`, `weather::Weather`) showing now and
+  the hours of `WeatherSource.ahead`, one per screen, from Open-Meteo. Verified:
+  the page model and the C interface by tests and Miri; Open-Meteo's answer
+  shape by one request made by hand. Build 102 has it, and the rider reports it
+  working on the fake dash. Not verified: anything on the bike, whether the
+  TFT's font draws "°", whether the weather icons look as their names say, and
+  whether a fetch started by a press completes while the phone is locked. Known
+  gaps: the position comes from `GoogleNavigation.lastLocation`, and the app
+  only asks iOS for location once a Google key is in, so a rider without a key
+  gets "Weather unavailable"; the page for the phone's own position is headed
+  "Weather" with no place name (naming it needs reverse geocoding, not done);
+  the unit follows the phone's region, with no setting; the page has no refresh
+  button, it is left and opened again. Open-Meteo's terms (read 2026-12-22):
+  free for non-commercial use, about 10,000 calls a day per address, credit
+  required (it is in the settings and the README), no uptime promise. If the app
+  ever earns money, that tier no longer applies. Declined: reading the weather
+  out as the official app does (the rider did not want a second voice).
 
 - **Dash replacement pending:** the TFT is due for a warranty replacement. A new
   unit could change firmware and behaviour; re-check findings after it is
@@ -184,21 +184,21 @@
     Not known: whether the dash draws them, where, whether they show while the
     dash is on its own screens, and whether an update every 10 m near the turn
     is too much.
-  - _Back on "Finding a route" calls it off, unbuilt and unseen (2026-12-22)._
-    The press ends the route as the confirmed end does (`Pages::press`), and
-    `GoogleNavigation.asked` makes an answer from Google that arrives afterwards
-    be ignored. The destination was already set, so it still counts against the
-    day's limit.
-  - _The right button turns Google's voice off and on, unbuilt and unseen
-    (2026-12-22)._ The rider's choice for the guidance page's right button
-    (`navigation::Press::ToggleVoice`, `RS_PRESS_TOGGLE_VOICE`): it flips
-    `GoogleNavigation.muted`, the same setting as the phone's speaker button,
-    and shows the volume-up icon while the voice is on and the negative cross
-    while it is off. A press from the dash is also said in a popup for
-    `DashLink.voiceNotice` (`navigation::voice_popup`). The icons are known by
-    the official app's names only (LIVE_VOLUME_UP, VOLUME_STATIC,
-    VOLUME_LEVEL_0): what the TFT draws for them, and whether it takes a popup
-    with a volume icon, is for the bike.
+  - _Back on "Finding a route" calls it off (build 102; the rider reports it
+    working on the fake dash, 2026-12-23)._ The press ends the route as the
+    confirmed end does (`Pages::press`), and `GoogleNavigation.asked` makes an
+    answer from Google that arrives afterwards be ignored. The destination was
+    already set, so it still counts against the day's limit.
+  - _The right button turns Google's voice off and on (build 102; the rider
+    reports it working on the fake dash, 2026-12-23)._ The rider's choice for
+    the guidance page's right button (`navigation::Press::ToggleVoice`,
+    `RS_PRESS_TOGGLE_VOICE`): it flips `GoogleNavigation.muted`, the same
+    setting as the phone's speaker button, and shows the volume-up icon while
+    the voice is on and the negative cross while it is off. A press from the
+    dash is also said in a popup for `DashLink.voiceNotice`
+    (`navigation::voice_popup`). The icons are known by the official app's names
+    only (LIVE_VOLUME_UP, VOLUME_STATIC, VOLUME_LEVEL_0): what the TFT draws for
+    them, and whether it takes a popup with a volume icon, is for the bike.
   - _Repeat, declined._ Builds 92 to 98 had the right button speak the step
     through iOS's voice, since Google's reference lists no call to replay its
     own prompt (`GMSNavigator`, read 2026-12-22). The rider did not like the
