@@ -211,11 +211,13 @@ impl Pages {
                 self.page = Page::Navigation;
                 if self.notice.is_some() {
                     return match function {
-                        // Back from a notice to the places it covers.
-                        Function::Back => {
-                            self.notice = None;
-                            Outcome::Redraw
-                        }
+                        // Back from a notice to the places it covers. From
+                        // "Finding a route" that also calls the route off,
+                        // or it would start under the rider all the same.
+                        Function::Back => match self.notice.take() {
+                            Some(Notice::Finding(_)) => Outcome::Navigation(navigation::Press::End),
+                            _ => Outcome::Redraw,
+                        },
                         Function::Menu => self.open_menu(Item::Navigation),
                         _ => Outcome::Nothing,
                     };
@@ -711,8 +713,16 @@ mod tests {
             navigation::screen(&r, true, 1),
             "the route shows over the notice"
         );
-        assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
+        assert_eq!(
+            pages.press(Function::Back, false),
+            Outcome::Navigation(navigation::Press::End),
+            "back calls off the route being found"
+        );
         assert_eq!(pages.page(), Page::Navigation, "back to the places");
+        assert_eq!(pages.screen(&track(), None, 1), places);
+        // A problem has nothing to call off: back only puts it away.
+        pages.set_notice(Some(Notice::Problem("No route".into(), "found".into())));
+        assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
         assert_eq!(pages.screen(&track(), None, 1), places);
         pages.set_notice(Some(notice));
         assert_eq!(pages.press(Function::Menu, false), Outcome::Redraw);

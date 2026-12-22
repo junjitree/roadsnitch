@@ -240,8 +240,8 @@ the main menu. A list is headed by its name and shows one place per screen with
 its place among them ("2 of 6"); SELECT starts a route, BACK returns to the
 rows. While a route is being found the screen is headed "Finding a route" with
 the loading icon (89) and the place's name; if it does not start, two lines say
-why. BACK returns from either to the places. With nothing to offer the page says
-"No route".
+why. BACK returns from either to the places, and calls off a route still being
+found. With nothing to offer the page says "No route".
 
 While a manoeuvre is near and another page shows, a popup carries it: Green, the
 manoeuvre's icon in white, the distance and the road as its text, no actions. An

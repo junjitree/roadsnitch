@@ -179,6 +179,9 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// route starts guiding as soon as it is found, and its problems go to
     /// the dash too.
     private var dashPlace: Place?
+    /// Counts routes asked for and called off, so that an answer from
+    /// Google can tell whether it is still the one being waited for.
+    private var asked = 0
 
     private let log: EventLog
     private let location = CLLocationManager()
@@ -278,6 +281,8 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// today's limit allows another destination. From the phone the route
     /// waits to be started; `fromDash`, it starts guiding when found.
     func start(to place: Place, fromDash: Bool = false) {
+        asked += 1
+        let asked = asked
         dashPlace = fromDash ? place : nil
         if fromDash {
             log.add("navigation: route asked for from the dash")
@@ -293,7 +298,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         let options = GMSNavigationTermsAndConditionsOptions(companyName: "RoadSnitch")
         GMSNavigationServices.showTermsAndConditionsDialogIfNeeded(with: options) { [weak self] accepted in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, asked == self.asked else { return }
                 guard accepted else {
                     self.fail("Google's terms must be accepted to navigate", dash: "Accept terms on the phone")
                     return
@@ -340,19 +345,20 @@ final class GoogleNavigation: NSObject, ObservableObject {
             session.locationSimulator?.simulateLocation(at: Self.standIn)
             log.add("navigation: routing from the stand-in position")
         }
-        request(place, retries: Self.locationRetries)
+        request(place, retries: Self.locationRetries, asked: asked)
         remember(place)
     }
 
     /// Asks Google for the route, again after a pause while it has no
     /// position yet.
-    private func request(_ place: Place, retries: Int) {
+    private func request(_ place: Place, retries: Int, asked: Int) {
         guard let waypoint = GMSNavigationWaypoint(location: place.coordinate, title: place.name) else { return }
         session?.navigator?.setDestinations([waypoint]) { [weak self] _, error in
             let code = (error as NSError?)?.code
             let error = error.map { "\($0.localizedDescription) (\(($0 as NSError).code))" }
             Task { @MainActor in
-                guard let self else { return }
+                // Called off meanwhile (`stop`): the answer is not wanted.
+                guard let self, asked == self.asked else { return }
                 guard let error else {
                     self.preview(place)
                     return
@@ -370,7 +376,8 @@ final class GoogleNavigation: NSObject, ObservableObject {
                 }
                 self.status = "Waiting for your position…"
                 try? await Task.sleep(for: Self.locationWait)
-                self.request(place, retries: retries - 1)
+                guard asked == self.asked else { return }
+                self.request(place, retries: retries - 1, asked: asked)
             }
         }
     }
@@ -439,6 +446,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
 
     /// End guidance and clear the dash's navigation page.
     func stop() {
+        asked += 1
         arrivalTask?.cancel()
         arrivalTask = nil
         if dashPlace != nil {

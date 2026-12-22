@@ -138,8 +138,11 @@
     Not known: whether the dash draws them, where, whether they show while the
     dash is on its own screens, and whether an update every 10 m near the turn
     is too much.
-  - Not built: a way to cancel from the dash while a route is being found (back
-    only returns to the places; the route still starts).
+  - _Back on "Finding a route" calls it off, unbuilt and unseen (2026-12-22)._
+    The press ends the route as the confirmed end does (`Pages::press`), and
+    `GoogleNavigation.asked` makes an answer from Google that arrives afterwards
+    be ignored. The destination was already set, so it still counts against the
+    day's limit.
   - _The right button turns Google's voice off and on, unbuilt and unseen
     (2026-12-22)._ The rider's choice for the guidance page's right button
     (`navigation::Press::ToggleVoice`, `RS_PRESS_TOGGLE_VOICE`): it flips
