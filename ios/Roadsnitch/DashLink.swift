@@ -97,8 +97,8 @@ final class DashLink: NSObject, ObservableObject {
     var onFunction: ((Int32) -> Void)?
     /// Called each time the app's page is up and presses will be reported.
     var onReady: (() -> Void)?
-    /// The dash that was ready no longer is: the ignition is off, the
-    /// phone went out of its reach, or the link is being set up again.
+    /// The dash that was ready is gone: the ignition is off, or the phone
+    /// went out of its reach.
     var onLost: (() -> Void)?
 
     private let log: EventLog
@@ -453,12 +453,8 @@ final class DashLink: NSObject, ObservableObject {
         sessionTask?.cancel()
         sessionTask = nil
         generation += 1
-        let wasReady = ready
         ready = false
         failAllPending(error)
-        // However it went: a fake dash that is stopped withdraws its
-        // services and keeps the link (2026-12-23), where a bike drops it.
-        if wasReady { onLost?() }
     }
 
     private func session() async {
@@ -900,7 +896,9 @@ extension DashLink: CBCentralManagerDelegate {
         MainActor.assumeIsolated {
             log.add("disconnected: \(error?.localizedDescription ?? "by request")")
             guard isCurrent(peripheral) else { return }
+            let wasReady = ready
             endSession(LinkError.failed("disconnected"))
+            if wasReady { onLost?() }
             status = "Disconnected; waiting for the dash"
             // Pending until the dash is back in range.
             central.connect(peripheral)
