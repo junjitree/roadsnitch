@@ -141,16 +141,13 @@
   - Not built: a way to cancel from the dash while a route is being found (back
     only returns to the places; the route still starts).
   - _Repeat._ The guidance page's right button says the step again
-    (`GoogleNavigation.repeatInstruction`). Google's reference lists no way to
-    replay its prompt (`GMSNavigator`, read 2026-12-22), so iOS's voice reads
-    `GMSNavigationStepInfo.fullInstructionText` with the distance in front: a
-    different voice from Google's, and possibly different words. The rider heard
-    it in build 92 with the music at full volume under it: a synthesizer on its
-    own audio session did not lower the music. It now speaks through the app's
-    session, switched to lower others while it talks (`duck`), unheard. Not
-    known: whether the music comes back up afterwards, whether Google's own
-    voice is disturbed by the session changing under it, whether it speaks with
-    the phone locked. The demo route has nothing to say.
+    (`GoogleNavigation.repeatInstruction`), unheard. Google's reference lists no
+    way to replay its prompt (`GMSNavigator`, read 2026-12-22), so iOS's voice
+    reads `GMSNavigationStepInfo.fullInstructionText` with the distance in
+    front: a different voice from Google's, and possibly different words. Not
+    known: whether it speaks with the phone locked, whether the music is lowered
+    under it (the synthesizer is given its own audio session for that), and how
+    the distance reads aloud. The demo route has nothing to say.
 - **Stand-in position for screenshots, unseen working.** The Developer toggle
   `GoogleNavigation.elsewhere` makes the app act as if the phone were at
   `standIn`: `lastLocation` returns it (map camera, search bias), a route is
