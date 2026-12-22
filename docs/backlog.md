@@ -150,6 +150,20 @@
     change to lower the music through the app's session was made on a first,
     mistaken report and reverted unbuilt.) Not known: whether it speaks with the
     phone locked. The demo route has nothing to say.
+  - _Google's voice over the music, an experiment in progress._ At the bike in
+    build 94 Google's spoken directions played over the music at full volume,
+    while the repeat (its own audio session) lowered it. Taken to be because the
+    app's session is `.playback` with `.mixWithOthers`, set for the press sound,
+    and Google's voice plays through it; Google's pages say nothing on the audio
+    session (reference and release notes read 2026-12-22). The experiment: while
+    a route guides the session is `.voicePrompt` with `.duckOthers`
+    (`PressSound.lowersMusic`), the press sound gives the session back after it
+    plays, and `logAudio` logs the session whenever it changes. Unheard.
+    Possible outcomes to look for: the music stays low after the first prompt
+    (nothing deactivates the session after Google speaks); each press sound dips
+    the music; a press during a prompt cuts the prompt; no change (Google sets
+    its own category, which the log would show). If it fails, read the SDK's
+    headers for the audio session before guessing again.
   - _The guidance screen's rows._ The distance to the manoeuvre is alone under
     the icon and the time left leads the header, "25 min, Main St" (the rider's
     wish for the distance on its own row); the kilometres left are not on the

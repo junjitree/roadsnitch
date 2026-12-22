@@ -53,8 +53,15 @@ final class GoogleNavigation: NSObject, ObservableObject {
     @Published private(set) var guiding = false {
         // A mounted phone shows the map for the whole ride: iOS would dim
         // and lock it otherwise. The lock button still turns it off.
-        didSet { UIApplication.shared.isIdleTimerDisabled = guiding }
+        didSet {
+            UIApplication.shared.isIdleTimerDisabled = guiding
+            if guiding != oldValue { onGuiding?(guiding) }
+        }
     }
+    /// Guidance began or ended.
+    var onGuiding: ((Bool) -> Void)?
+    /// The audio session as last logged (`logAudio`).
+    private var audioLogged = ""
     /// What is left of the route, for the screen: previewed, then live.
     struct Remaining: Equatable {
         let seconds: TimeInterval
@@ -195,6 +202,18 @@ final class GoogleNavigation: NSObject, ObservableObject {
         speech.stopSpeaking(at: .immediate)
         speech.speak(AVSpeechUtterance(string: "In \(distance), \(instruction.text)"))
         return true
+    }
+
+    /// Logs the audio session whenever it has changed since the last
+    /// guidance update: what Google's navigation does with it is not
+    /// documented, and decides whether its voice lowers the music.
+    private func logAudio() {
+        let session = AVAudioSession.sharedInstance()
+        let now = "\(session.category.rawValue) mode \(session.mode.rawValue) "
+            + "options \(session.categoryOptions.rawValue) other audio \(session.isOtherAudioPlaying)"
+        guard now != audioLogged else { return }
+        audioLogged = now
+        log.add("navigation: audio session \(now)")
     }
 
     /// The place a route asked for from the dash is being found to. Such a
@@ -551,6 +570,7 @@ extension GoogleNavigation: GMSNavigatorListener {
             guard guiding, arrivalTask == nil else { return }
             if left != remaining { remaining = left }
             instruction = said
+            logAudio()
             onStep?(maneuver, side, exit, metres, road, left)
         }
     }

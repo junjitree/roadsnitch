@@ -63,6 +63,7 @@ final class AppModel: ObservableObject {
             case nil: self?.dash.showProblem(nil)
             }
         }
+        navigation.onGuiding = { [weak self] guiding in self?.sound.lowersMusic = guiding }
         navigation.onPlaces = { [weak self] in self?.showPlaces() }
         showPlaces()
         dash.showTurnPopups(turnPopups)
