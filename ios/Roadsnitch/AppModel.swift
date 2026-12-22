@@ -12,6 +12,7 @@ final class AppModel: ObservableObject {
     let sound: PressSound
     let demoRoute = DemoRoute()
     let navigation: GoogleNavigation
+    let weather: WeatherSource
 
     /// Experiment: Spotify asks apps to disconnect in the background; riding
     /// with a locked phone needs the opposite. Off restores Spotify's advice.
@@ -39,6 +40,7 @@ final class AppModel: ObservableObject {
         volume = SystemVolume(log: log)
         sound = PressSound(log: log)
         navigation = GoogleNavigation(log: log)
+        weather = WeatherSource(log: log)
         spotify.volume = volume
         log.add("roadsnitch, Rust library \(String(cString: roadsnitch_version()))")
         spotify.onTrack = { [weak self] app, title, artist, playing in
@@ -149,6 +151,13 @@ final class AppModel: ObservableObject {
                 break
             }
             navigation.start(to: places[dash.placeIndex], fromDash: true)
+            sound.play()
+        case Int32(RS_PRESS_FETCH_WEATHER.rawValue):
+            // Where the route goes while one runs, else where the phone is.
+            let destination = navigation.guiding ? navigation.destination : nil
+            weather.fetch(at: destination?.coordinate ?? navigation.lastLocation) { [weak self] forecast in
+                self?.dash.showWeather(forecast, place: destination?.name ?? "")
+            }
             sound.play()
         case Int32(RS_PRESS_END_ROUTE.rawValue):
             demoRoute.stop()

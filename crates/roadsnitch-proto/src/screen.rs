@@ -123,6 +123,17 @@ impl Icon {
     pub const LOADING: Icon = Icon(89);
     pub const FAVORITE_PLACE: Icon = Icon(96);
     /// The official app's VOLUME_STATIC and VOLUME_LEVEL_0.
+    pub const WEATHER_SUNNY: Icon = Icon(10);
+    /// A clear night.
+    pub const WEATHER_CLEAR: Icon = Icon(11);
+    pub const WEATHER_SUN_AND_CLOUD: Icon = Icon(12);
+    pub const WEATHER_CLOUDY: Icon = Icon(13);
+    pub const WEATHER_RAIN: Icon = Icon(14);
+    pub const WEATHER_STORM: Icon = Icon(15);
+    pub const WEATHER_SNOW: Icon = Icon(16);
+    pub const WEATHER_FOG: Icon = Icon(17);
+    pub const FORECAST: Icon = Icon(90);
+    pub const NO_WEATHER: Icon = Icon(91);
     pub const VOLUME: Icon = Icon(117);
     pub const VOLUME_NONE: Icon = Icon(118);
 

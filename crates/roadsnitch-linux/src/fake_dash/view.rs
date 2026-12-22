@@ -76,6 +76,16 @@ fn icon_name(place: Place, icon: Icon) -> String {
             Icon::FAVORITE_PLACE => Some("favorite-place"),
             Icon::VOLUME => Some("volume"),
             Icon::VOLUME_NONE => Some("volume-none"),
+            Icon::WEATHER_SUNNY => Some("weather-sunny"),
+            Icon::WEATHER_CLEAR => Some("weather-clear"),
+            Icon::WEATHER_SUN_AND_CLOUD => Some("weather-sun-and-cloud"),
+            Icon::WEATHER_CLOUDY => Some("weather-cloudy"),
+            Icon::WEATHER_RAIN => Some("weather-rain"),
+            Icon::WEATHER_STORM => Some("weather-storm"),
+            Icon::WEATHER_SNOW => Some("weather-snow"),
+            Icon::WEATHER_FOG => Some("weather-fog"),
+            Icon::FORECAST => Some("forecast"),
+            Icon::NO_WEATHER => Some("no-weather"),
             _ => turn_name(icon),
         },
     };
@@ -316,6 +326,8 @@ mod tests {
         assert_eq!(icon_name(Place::Content, Icon(96)), "favorite-place");
         assert_eq!(icon_name(Place::Content, Icon(6)), "search");
         assert_eq!(icon_name(Place::Content, Icon(89)), "loading");
+        assert_eq!(icon_name(Place::Content, Icon(14)), "weather-rain");
+        assert_eq!(icon_name(Place::Content, Icon(90)), "forecast");
         assert_eq!(icon_name(Place::Content, Icon(61)), "arrive-left");
         assert_eq!(icon_name(Place::ActionContent, Icon(53)), "icon 53");
     }

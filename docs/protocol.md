@@ -256,6 +256,26 @@ guidance icons are 18–38; 79–85 are a Y junction, construction, rotate, rota
 left, finish flag, flag A and flag B. Which way the unsuffixed and mirrored
 roundabout and U-turn icons go has not been looked at.
 
+### Weather screens
+
+What RoadSnitch sends, not the official app's layout: that app shows a live
+screen and reads the weather out. Ours is a menu screen in the weather colours
+(white on Grey, body GreyLight), silent, one reading per screen:
+
+- **Header:** the route's destination while a route runs, else "Weather".
+- **Content:** a weather icon and one line, "Now 31°C Cloudy" or "+3 h 29°C
+  Rain". One line, since the TFT does not draw an icon with two.
+- **Up and down** step through the readings, with arrows where there is one to
+  move to. **Left** and MENU go to the main menu; opening the page again asks
+  for the weather again.
+- "Fetching weather" with the loading icon (89) while it is asked for, "Weather
+  unavailable" with the no-weather icon (91) when it cannot be had.
+
+Weather content icons: 10 sunny, 11 clear (night), 12 sun and cloud, 13 cloudy,
+14 rain, 15 storm, 16 snow, 17 fog, 90 forecast (the main menu's weather item).
+None of these has been seen on the TFT, and whether its font has the degree sign
+is not known.
+
 ## Connection sequence
 
 1. Connect; request an ATT MTU of 247.

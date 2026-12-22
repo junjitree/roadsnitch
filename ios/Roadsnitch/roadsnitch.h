@@ -95,7 +95,21 @@ typedef enum {
     RS_PRESS_PREVIOUS_TRACK = 7,
     // Start a route to the place roadsnitch_screens_place names.
     RS_PRESS_START_ROUTE = 8,
+    // Fetch the weather and give it to roadsnitch_screens_set_weather.
+    RS_PRESS_FETCH_WEATHER = 9,
 } RsPress;
+
+// One hour of weather.
+typedef struct {
+    // In the rider's unit, rounded.
+    int16_t degrees;
+    // Hours from now; 0 is now.
+    uint8_t hours_ahead;
+    // A WMO weather interpretation code, as Open-Meteo gives it.
+    uint8_t code;
+    // Not 0 by day.
+    uint8_t day;
+} RsWeatherHour;
 
 // A route's next manoeuvre.
 typedef enum {
@@ -150,6 +164,11 @@ bool roadsnitch_screens_set_places(RsScreens *screens,
 // The index of the place an RS_PRESS_START_ROUTE asked for, in the shortcuts,
 // then the favourites, then the recents, taken as one list.
 size_t roadsnitch_screens_place(const RsScreens *screens);
+// The weather an RS_PRESS_FETCH_WEATHER asked for: the place it is for (may
+// be null), the unit, and the hours, soonest first. No hours: unavailable.
+bool roadsnitch_screens_set_weather(RsScreens *screens, const char *place,
+                                    bool fahrenheit,
+                                    const RsWeatherHour *hours, size_t count);
 // In place of the places while no route runs: a route to this place is being
 // found.
 bool roadsnitch_screens_set_finding(RsScreens *screens, const char *place);

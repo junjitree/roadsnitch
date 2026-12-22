@@ -14,16 +14,18 @@ use roadsnitch_proto::screen::{Color, Icon, MenuScreen, Text, Tinted};
 use crate::music::{self, Press, Track};
 use crate::navigation::{self, Guidance, Notice};
 use crate::places::{self, Places, Shortcut};
+use crate::weather::{self, Forecast, Weather};
 
 /// A main menu entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
     Music,
     Navigation,
+    Weather,
 }
 
 /// The main menu, top to bottom.
-pub const ITEMS: [Item; 2] = [Item::Music, Item::Navigation];
+pub const ITEMS: [Item; 3] = [Item::Music, Item::Navigation, Item::Weather];
 
 /// What the dash shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +40,9 @@ pub enum Page {
     Navigation,
     /// "End?" over a running route.
     ConfirmEnd,
+    /// The weather now and in the coming hours, or that it is being
+    /// fetched or is not to be had.
+    Weather,
 }
 
 /// What a press asks of the app.
@@ -59,6 +64,9 @@ pub enum Outcome {
     /// favourites, then the recents given to [`Pages::set_places`], taken
     /// as one list.
     Place(usize),
+    /// Fetch the weather and give it to [`Pages::set_weather`]. The page
+    /// says it is being fetched: redraw.
+    Weather,
 }
 
 /// The page shown, the menu's highlighted item, and the playlists with the
@@ -80,6 +88,7 @@ pub struct Pages {
     /// The directions are spoken: what the guidance screen's right button
     /// shows.
     voice: bool,
+    weather: Weather,
 }
 
 impl Default for Pages {
@@ -92,6 +101,7 @@ impl Default for Pages {
             places: Places::default(),
             notice: None,
             voice: true,
+            weather: Weather::default(),
         }
     }
 }
@@ -147,6 +157,11 @@ impl Pages {
 
     /// `route` says whether a route is running, which decides what the
     /// navigation pages do.
+    /// The answer to [`Outcome::Weather`].
+    pub fn set_weather(&mut self, forecast: Forecast) {
+        self.weather.set(forecast);
+    }
+
     pub fn press(&mut self, function: Function, route: bool) -> Outcome {
         // Play and pause on every page, as on the music page: the rider
         // should not have to find that page to stop the music.
@@ -181,6 +196,13 @@ impl Pages {
                             Page::Playlists
                         }
                         Item::Navigation => Page::Navigation,
+                        // Asked for each time the page is opened: what
+                        // was fetched earlier may be hours old.
+                        Item::Weather => {
+                            self.page = Page::Weather;
+                            self.weather.set(Forecast::Fetching);
+                            return Outcome::Weather;
+                        }
                     };
                     Outcome::Redraw
                 }
@@ -239,6 +261,11 @@ impl Pages {
                 }
                 Function::Menu => self.open_menu(Item::Navigation),
                 _ => Outcome::Nothing,
+            },
+            Page::Weather => match self.weather.press(function) {
+                weather::Outcome::Nothing => Outcome::Nothing,
+                weather::Outcome::Redraw => Outcome::Redraw,
+                weather::Outcome::Leave => self.open_menu(Item::Weather),
             },
             // The confirmation: no goes back to the route,
             // yes ends it.
@@ -324,6 +351,7 @@ impl Pages {
             },
             (Page::Navigation, Some(guidance)) => navigation::screen(guidance, self.voice, id),
             (Page::ConfirmEnd, Some(_)) => navigation::confirm_end_screen(id),
+            (Page::Weather, _) => self.weather.screen(id),
         }
     }
 }
@@ -334,6 +362,7 @@ fn colors(item: Item) -> (Color, Color) {
     match item {
         Item::Music => (Color::Orange, Color::OrangeLight),
         Item::Navigation => (Color::Green, Color::GreenLight),
+        Item::Weather => (weather::BASE, weather::LIGHT),
     }
 }
 
@@ -367,6 +396,7 @@ fn menu_item(index: usize) -> MenuScreen<'static> {
     let (name, icon) = match item {
         Item::Music => ("Music", Icon::MUSIC),
         Item::Navigation => ("Navigation", Icon::NAVIGATION),
+        Item::Weather => ("Weather", Icon::FORECAST),
     };
     MenuScreen {
         header_bg: base,
@@ -387,6 +417,35 @@ fn menu_item(index: usize) -> MenuScreen<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn weather_is_fetched_each_time_it_is_opened() {
+        let mut pages = Pages::new();
+        let item = ITEMS.iter().position(|i| *i == Item::Weather).unwrap();
+        for _ in 0..item {
+            assert_eq!(pages.press(Function::Next, false), Outcome::Redraw);
+        }
+        assert_eq!(pages.press(Function::Next, false), Outcome::Nothing, "last");
+        assert_eq!(pages.press(Function::Select, false), Outcome::Weather);
+        assert_eq!(pages.page(), Page::Weather);
+        let fetching = pages.screen(&track(), None, 0);
+        pages.set_weather(Forecast::Known {
+            place: "Makati".into(),
+            unit: 'C',
+            readings: alloc::vec![weather::Reading {
+                hours_ahead: 0,
+                degrees: 31,
+                sky: weather::Sky::Cloudy,
+            }],
+        });
+        assert_ne!(pages.screen(&track(), None, 0), fetching);
+        // Back leaves for the menu, on weather.
+        assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
+        assert_eq!((pages.page(), pages.selected), (Page::Menu, item));
+        // Opened again, what was known is not shown as if it were new.
+        assert_eq!(pages.press(Function::Select, false), Outcome::Weather);
+        assert_eq!(pages.screen(&track(), None, 0), fetching);
+    }
 
     fn track() -> Track {
         Track {
@@ -446,12 +505,8 @@ mod tests {
             Outcome::Nothing,
             "already at the top"
         );
+        // The bottom is weather's: `weather_is_fetched_each_time_it_is_opened`.
         assert_eq!(pages.press(Function::Next, false), Outcome::Redraw);
-        assert_eq!(
-            pages.press(Function::Next, false),
-            Outcome::Nothing,
-            "already at the bottom"
-        );
         assert_eq!(pages.press(Function::Select, false), Outcome::Redraw);
         assert_eq!(pages.page(), Page::Navigation);
         assert_eq!(pages.press(Function::Select, false), Outcome::Nothing);

@@ -1,5 +1,24 @@
 # Backlog
 
+- **Weather page: built, never run (2026-12-23).** A third main-menu item
+  (`pages::Item::Weather`, `weather::Weather`) showing now and the hours of
+  `WeatherSource.ahead`, one per screen, from Open-Meteo. Verified: the page
+  model and the C interface by tests and Miri; Open-Meteo's answer shape by one
+  request made by hand. Not verified: any Swift (`Weather.swift` has not been
+  compiled), anything on the fake dash or the bike, whether the TFT's font draws
+  "°", whether the weather icons look as their names say, and whether a fetch
+  started by a press completes while the phone is locked. Known gaps: the
+  position comes from `GoogleNavigation.lastLocation`, and the app only asks iOS
+  for location once a Google key is in, so a rider without a key gets "Weather
+  unavailable"; the page for the phone's own position is headed "Weather" with
+  no place name (naming it needs reverse geocoding, not done); the unit follows
+  the phone's region, with no setting; the page has no refresh button, it is
+  left and opened again. Open-Meteo's terms (read 2026-12-22): free for
+  non-commercial use, about 10,000 calls a day per address, credit required (it
+  is in the settings and the README), no uptime promise. If the app ever earns
+  money, that tier no longer applies. Declined: reading the weather out as the
+  official app does (the rider did not want a second voice).
+
 - **Dash replacement pending:** the TFT is due for a warranty replacement. A new
   unit could change firmware and behaviour; re-check findings after it is
   swapped.

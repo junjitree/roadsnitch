@@ -628,3 +628,98 @@ fn a_near_manoeuvre_pops_up_off_the_navigation_page() {
         roadsnitch_screens_free(screens);
     }
 }
+
+#[test]
+fn weather_through_the_c_interface() {
+    let screens = roadsnitch_screens_new();
+    let has = |screen: &[u8], text: &str| screen.windows(text.len()).any(|w| w == text.as_bytes());
+    let hours = [
+        RsWeatherHour {
+            degrees: 31,
+            hours_ahead: 0,
+            code: 3,
+            day: 1,
+        },
+        // No such code: left out.
+        RsWeatherHour {
+            degrees: 30,
+            hours_ahead: 1,
+            code: 4,
+            day: 1,
+        },
+        RsWeatherHour {
+            degrees: 27,
+            hours_ahead: 2,
+            code: 95,
+            day: 0,
+        },
+    ];
+    let mut redraw = false;
+    // SAFETY: live `screens`, a valid string, as many hours as counted,
+    // valid out-pointer.
+    unsafe {
+        assert!(
+            !roadsnitch_screens_set_weather(screens, c"Makati".as_ptr(), false, hours.as_ptr(), 3),
+            "the main menu is up: the weather does not show"
+        );
+        // Down to weather on the main menu, and open it.
+        for _ in 0..2 {
+            assert_eq!(roadsnitch_screens_press(screens, 2, &mut redraw), -1);
+        }
+        redraw = false;
+        assert_eq!(
+            roadsnitch_screens_press(screens, 4, &mut redraw),
+            press_code(Command::Weather)
+        );
+        assert!(redraw, "the page says it is being fetched");
+        assert!(has(
+            &take(roadsnitch_screens_write(screens)),
+            "Fetching weather"
+        ));
+        assert!(roadsnitch_screens_set_weather(
+            screens,
+            c"Makati".as_ptr(),
+            false,
+            hours.as_ptr(),
+            hours.len()
+        ));
+        let now = take(roadsnitch_screens_write(screens));
+        assert!(has(&now, "Makati") && has(&now, "Now 31\u{b0}C Cloudy"));
+        assert_eq!(roadsnitch_screens_press(screens, 2, &mut redraw), -1);
+        assert!(has(
+            &take(roadsnitch_screens_write(screens)),
+            "+2 h 27\u{b0}C Storm"
+        ));
+        assert_eq!(
+            roadsnitch_screens_press(screens, 2, &mut redraw),
+            -1,
+            "the hour with no known code is not there"
+        );
+        assert!(!redraw);
+        // Fahrenheit, and no place.
+        assert!(roadsnitch_screens_set_weather(
+            screens,
+            core::ptr::null(),
+            true,
+            hours.as_ptr(),
+            1
+        ));
+        assert!(has(
+            &take(roadsnitch_screens_write(screens)),
+            "Now 31\u{b0}F Cloudy"
+        ));
+        // Nothing to show.
+        assert!(roadsnitch_screens_set_weather(
+            screens,
+            core::ptr::null(),
+            false,
+            core::ptr::null(),
+            0
+        ));
+        assert!(has(
+            &take(roadsnitch_screens_write(screens)),
+            "Weather unavailable"
+        ));
+        roadsnitch_screens_free(screens);
+    }
+}

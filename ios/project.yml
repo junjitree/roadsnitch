@@ -37,7 +37,8 @@ targets:
         NSBluetoothAlwaysUsageDescription:
           RoadSnitch talks to your motorcycle's dash over Bluetooth.
         NSLocationWhenInUseUsageDescription:
-          RoadSnitch uses your location for turn-by-turn navigation.
+          RoadSnitch uses your location for turn-by-turn navigation and the
+          weather where you are.
         # "Always" lets a route asked for from the dash find the phone's
         # position while it is locked.
         NSLocationAlwaysAndWhenInUseUsageDescription:

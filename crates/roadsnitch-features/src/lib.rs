@@ -9,3 +9,4 @@ pub mod music;
 pub mod navigation;
 pub mod pages;
 pub mod places;
+pub mod weather;

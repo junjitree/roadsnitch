@@ -171,6 +171,15 @@ struct SettingsScreen: View {
                         }
                     }
 
+                    Section("Weather") {
+                        Text("On the dash's Weather page: where you are, or where the route goes while one runs.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        // Open-Meteo's licence asks for this credit and link.
+                        if let credit = URL(string: "https://open-meteo.com/") {
+                            Link("Weather data by Open-Meteo.com", destination: credit)
+                        }
+                    }
+
                     Section("Build") {
                         let info = Bundle.main.infoDictionary
                         Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (build \(info?["CFBundleVersion"] as? String ?? "?"))")

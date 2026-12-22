@@ -14,6 +14,7 @@ use roadsnitch_features::music::{self, Press, Track};
 use roadsnitch_features::navigation::{self, Guidance, Maneuver, Notice, Remaining, Side};
 use roadsnitch_features::pages::{Outcome, Page, Pages};
 use roadsnitch_features::places::Shortcut;
+use roadsnitch_features::weather::{Forecast, Reading, Sky};
 use roadsnitch_proto::assignment;
 use roadsnitch_proto::gatt;
 use roadsnitch_proto::inbound::{self, Function};
@@ -539,6 +540,65 @@ pub unsafe extern "C" fn roadsnitch_screens_set_places(
     screens.change(|s| s.pages.set_places(shortcuts, favorites, recents))
 }
 
+/// One hour of weather for `roadsnitch_screens_set_weather`. Every field
+/// is an integer, so any bytes the caller passes are a valid value.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RsWeatherHour {
+    /// In the rider's unit, rounded.
+    pub degrees: i16,
+    /// Hours from now; 0 is now.
+    pub hours_ahead: u8,
+    /// A WMO weather interpretation code, as Open-Meteo gives it.
+    pub code: u8,
+    /// Not 0 by day.
+    pub day: u8,
+}
+
+/// The weather an `RS_PRESS_FETCH_WEATHER` press asked for: the place it
+/// is for (may be null), the unit, and the hours, soonest first. An hour
+/// whose code is not a known one is left out; with no hour left, or a
+/// `count` of 0, the page says the weather is unavailable. Returns whether
+/// the current page changed and must be sent again.
+///
+/// # Safety
+/// `screens` must be live. `place` must be null or valid and
+/// NUL-terminated. `hours` must point to `count` hours, or be null with a
+/// `count` of 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_weather(
+    screens: *mut RsScreens,
+    place: *const c_char,
+    fahrenheit: bool,
+    hours: *const RsWeatherHour,
+    count: usize,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let (screens, place) = unsafe { (&mut *screens, text(place)) };
+    let hours = if hours.is_null() {
+        &[]
+    } else {
+        // SAFETY: `hours` points to `count` hours, as documented above.
+        unsafe { core::slice::from_raw_parts(hours, count) }
+    };
+    let readings = hours
+        .iter()
+        .filter_map(|hour| {
+            Some(Reading {
+                hours_ahead: hour.hours_ahead,
+                degrees: hour.degrees,
+                sky: Sky::from_wmo(hour.code, hour.day != 0)?,
+            })
+        })
+        .collect();
+    let forecast = Forecast::Known {
+        place,
+        unit: if fahrenheit { 'F' } else { 'C' },
+        readings,
+    };
+    screens.change(|s| s.pages.set_weather(forecast))
+}
+
 /// The index of the place an `RS_PRESS_START_ROUTE` press asked for, in the
 /// shortcuts, then the favourites, then the recents last given to
 /// `roadsnitch_screens_set_places`, taken as one list.
@@ -843,6 +903,11 @@ pub unsafe extern "C" fn roadsnitch_screens_press(
             press_code(Command::Navigation(press))
         }
         Outcome::Place(_) => press_code(Command::Place),
+        Outcome::Weather => {
+            // The page says the weather is being fetched.
+            *redraw_out = true;
+            press_code(Command::Weather)
+        }
     }
 }
 
@@ -884,11 +949,13 @@ enum Command {
     Navigation(navigation::Press),
     /// Start a route to the place `roadsnitch_screens_place` names.
     Place,
+    /// Fetch the weather for `roadsnitch_screens_set_weather`.
+    Weather,
 }
 
 /// `RsPress` values, as listed in the header. `Press::Menu` is not here: the
 /// pages act on it themselves. Volume is one command whichever page asks.
-const PRESSES: [(&str, Command); 9] = [
+const PRESSES: [(&str, Command); 10] = [
     ("RS_PRESS_VOLUME_UP", Command::Music(Press::VolumeUp)),
     ("RS_PRESS_VOLUME_DOWN", Command::Music(Press::VolumeDown)),
     (
@@ -910,6 +977,7 @@ const PRESSES: [(&str, Command); 9] = [
         Command::Music(Press::PreviousTrack),
     ),
     ("RS_PRESS_START_ROUTE", Command::Place),
+    ("RS_PRESS_FETCH_WEATHER", Command::Weather),
 ];
 
 fn press_code(command: Command) -> i32 {

@@ -309,6 +309,16 @@ final class DashLink: NSObject, ObservableObject {
         if roadsnitch_screens_set_finding(screens, place) { redraw() }
     }
 
+    /// The weather the dash's weather page asked for, and the place it is
+    /// for ("" if it has no name); nil if the weather could not be had.
+    func showWeather(_ forecast: WeatherSource.Forecast?, place: String) {
+        let hours = forecast?.hours ?? []
+        let changed = hours.withUnsafeBufferPointer {
+            roadsnitch_screens_set_weather(screens, place, forecast?.fahrenheit ?? false, $0.baseAddress, $0.count)
+        }
+        if changed { redraw() }
+    }
+
     /// There too: two lines on why a route did not start, or nil for the
     /// places again.
     func showProblem(_ lines: (String, String)?) {
