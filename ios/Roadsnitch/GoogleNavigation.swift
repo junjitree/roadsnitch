@@ -176,13 +176,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// The step being guided to: Google's words for it and the metres to
     /// it, kept only to say again on request (`repeatInstruction`).
     private var instruction: (text: String, metres: CLLocationDistance)?
-    private let speech: AVSpeechSynthesizer = {
-        let speech = AVSpeechSynthesizer()
-        // Its own audio session, so iOS lowers the music under it; the
-        // app's session mixes at full volume, for the button sounds.
-        speech.usesApplicationAudioSession = false
-        return speech
-    }()
+    private let speech = AVSpeechSynthesizer()
 
     /// Says the step being guided to again: Google's navigation has no way
     /// to repeat its own prompt, so iOS's voice reads Google's instruction
@@ -193,8 +187,29 @@ final class GoogleNavigation: NSObject, ObservableObject {
         let distance = Measurement(value: instruction.metres, unit: UnitLength.meters)
             .formatted(.measurement(width: .wide, usage: .road))
         speech.stopSpeaking(at: .immediate)
+        duck(true)
         speech.speak(AVSpeechUtterance(string: "In \(distance), \(instruction.text)"))
         return true
+    }
+
+    /// Lowers the music for the repeated step, or lets it back up. The
+    /// app's audio session otherwise mixes at full volume, for the button
+    /// sounds (`PressSound`), and the synthesizer speaks through it; left
+    /// to a session of its own it did not lower the music (build 92).
+    private func duck(_ on: Bool) {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            if on {
+                try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
+                try session.setActive(true)
+            } else {
+                // Deactivating is what tells the music to come back up.
+                try session.setActive(false, options: .notifyOthersOnDeactivation)
+                try session.setCategory(.playback, options: [.mixWithOthers])
+            }
+        } catch {
+            log.add("navigation: could not \(on ? "lower" : "restore") the music: \(error.localizedDescription)")
+        }
     }
 
     /// The place a route asked for from the dash is being found to. Such a
@@ -216,6 +231,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         shortcuts = (UserDefaults.standard.data(forKey: "nav-shortcuts"))
             .flatMap { try? JSONDecoder().decode([String: Place].self, from: $0) } ?? [:]
         super.init()
+        speech.delegate = self
         // A route asked for from the dash starts with the phone locked.
         location.allowsBackgroundLocationUpdates = true
         usedToday = todaysCount()
@@ -533,6 +549,22 @@ final class GoogleNavigation: NSObject, ObservableObject {
         recents.insert(place, at: 0)
         recents = Array(recents.prefix(Self.recentCount))
         UserDefaults.standard.set(try? JSONEncoder().encode(recents), forKey: "nav-recents")
+    }
+}
+
+extension GoogleNavigation: AVSpeechSynthesizerDelegate {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.spoken() }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.spoken() }
+    }
+
+    /// The music comes back once nothing is being said: a repeat asked for
+    /// over another cancels it and is still speaking here.
+    private func spoken() {
+        if !speech.isSpeaking { duck(false) }
     }
 }
 
