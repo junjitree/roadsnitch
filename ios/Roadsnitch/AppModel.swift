@@ -169,7 +169,7 @@ final class AppModel: ObservableObject {
     /// A length or a time as the dash takes it: whole, and 0 if unknown.
     private static func whole(_ value: Double?) -> UInt32 {
         guard let value, value.isFinite, value > 0 else { return 0 }
-        return UInt32(clamping: Int(value.rounded()))
+        return UInt32(min(value.rounded(), Double(UInt32.max)))
     }
 
     private func handle(_ function: Int32) {

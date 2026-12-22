@@ -135,7 +135,7 @@ typedef enum {
     RS_SIDE_RIGHT = 2,
 } RsSide;
 
-// What the dash shows on one connection: the page (music, the main menu, ...),
+// What the dash shows, kept by the app across connections: the page (music, the main menu, ...),
 // the track for the music page and the route for the navigation page.
 typedef struct RsScreens RsScreens;
 RsScreens *roadsnitch_screens_new(void);

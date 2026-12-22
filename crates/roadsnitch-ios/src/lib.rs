@@ -333,7 +333,7 @@ pub unsafe extern "C" fn roadsnitch_assignment_result(result: *const u8, len: us
 
 // --- Screens ---------------------------------------------------------------
 
-/// What the dash shows on one connection: the page (music, the main menu,
+/// What the dash shows, kept by the app across connections: the page (music, the main menu,
 /// …), the track for the music page, the route for the navigation page, and
 /// the screen-command request IDs.
 pub struct RsScreens {
@@ -356,7 +356,8 @@ pub struct RsScreens {
 impl RsScreens {
     /// The popup the dash should show now, under this request ID: a voice
     /// notice if one is up, else the route's manoeuvre once it is near, on
-    /// every page but navigation's own, which show it already.
+    /// every page but navigation's own: guidance shows it already, and
+    /// "End?" is not covered.
     fn popup(&self, id: u8) -> Option<Vec<u8>> {
         if let (true, Some(voice)) = (self.popups, self.voice_said) {
             return Some(navigation::voice_popup(voice, id));
@@ -870,7 +871,10 @@ pub unsafe extern "C" fn roadsnitch_screens_set_route(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn roadsnitch_screens_clear_route(screens: *mut RsScreens) -> bool {
     // SAFETY: guaranteed by the caller as documented above.
-    unsafe { &mut *screens }.change(|s| s.route = None)
+    unsafe { &mut *screens }.change(|s| {
+        s.route = None;
+        s.pages.route_ended();
+    })
 }
 
 /// Act on a press on the current page: returns the command to run (an

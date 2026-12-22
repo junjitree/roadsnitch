@@ -155,6 +155,14 @@ impl Pages {
         self.voice = voice;
     }
 
+    /// The route ended without a press: nothing is left for "End?" to ask
+    /// about, and it must not come back over the next route.
+    pub fn route_ended(&mut self) {
+        if self.page == Page::ConfirmEnd {
+            self.page = Page::Navigation;
+        }
+    }
+
     /// The answer to [`Outcome::Weather`].
     pub fn set_weather(&mut self, forecast: Forecast) {
         self.weather.set(forecast);
@@ -800,6 +808,24 @@ mod tests {
         assert_eq!(pages.press(Function::Select, false), Outcome::Redraw);
         assert_eq!(pages.press(Function::Select, false), Outcome::Place(0));
         assert_eq!(pages.page(), Page::Navigation);
+    }
+
+    #[test]
+    fn a_route_that_ended_by_itself_takes_the_confirmation_along() {
+        let mut pages = on_navigation();
+        pages.press(Function::Back, true);
+        assert_eq!(pages.page(), Page::ConfirmEnd);
+        pages.route_ended();
+        // The next route, started from the phone, shows as itself.
+        let r = route();
+        assert_eq!(
+            pages.screen(&track(), Some(&r), 1),
+            navigation::screen(&r, true, 1)
+        );
+        // And nowhere else does a route ending move the page.
+        let mut pages = Pages::new();
+        pages.route_ended();
+        assert_eq!(pages.page(), Page::Menu);
     }
 
     #[test]

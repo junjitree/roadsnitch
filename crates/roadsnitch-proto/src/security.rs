@@ -69,6 +69,11 @@ impl KeyExchange {
         if let [status] = response {
             return Err(Error::Rejected(*status));
         }
+        // No reply at all, or one of nothing but zeros, is no key: zero
+        // decrypts to zero, and the checksum of a zero key is zero too.
+        if response.iter().all(|byte| *byte == 0) {
+            return Err(Error::Decrypt);
+        }
         let precision = self.key.n_bits_precision();
         let c = BoxedUint::from_be_slice(response, precision).map_err(|_| Error::Length {
             expected: RESPONSE_LEN,
@@ -194,6 +199,17 @@ mod tests {
             exchange().session_key(&mut rand::rng(), &resp),
             Err(Error::Checksum)
         );
+    }
+
+    #[test]
+    fn a_reply_of_zeros_is_no_key() {
+        for len in [0, 2, RESPONSE_LEN] {
+            assert_eq!(
+                exchange().session_key(&mut rand::rng(), &vec![0; len]),
+                Err(Error::Decrypt),
+                "{len} bytes"
+            );
+        }
     }
 
     #[test]

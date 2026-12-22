@@ -119,7 +119,7 @@ const FAR_STEP: u32 = 50;
 const FAR_FROM: u32 = 300;
 
 fn round_to(value: u32, step: u32) -> u32 {
-    (value + step / 2) / step * step
+    value.saturating_add(step / 2) / step * step
 }
 
 /// The distance as the dash shows it: "80 m", "450 m", "1.2 km", "14 km".
@@ -144,7 +144,7 @@ pub fn distance(metres: u32) -> String {
 /// The time as the dash shows it: "1 min", "25 min", "1 h 05". Rounded to
 /// the minute and never less than one, which is our choice.
 pub fn duration(seconds: u32) -> String {
-    let minutes = ((seconds + 30) / 60).max(1);
+    let minutes = (seconds.saturating_add(30) / 60).max(1);
     if minutes < 60 {
         format!("{minutes} min")
     } else {
@@ -408,6 +408,7 @@ mod tests {
             (9_950, "10 km"),
             (10_000, "10 km"),
             (14_499, "14 km"),
+            (u32::MAX, "4294967 km"),
         ];
         for (metres, shown) in cases {
             assert_eq!(distance(metres), shown, "{metres} m");
@@ -476,6 +477,7 @@ mod tests {
             (59 * 60 + 30, "1 h 00"),
             (65 * 60, "1 h 05"),
             (10 * 3600 + 30 * 60, "10 h 30"),
+            (u32::MAX, "1193046 h 28"),
         ];
         for (seconds, shown) in cases {
             assert_eq!(duration(seconds), shown, "{seconds} s");

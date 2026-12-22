@@ -570,7 +570,8 @@ extension GoogleNavigation: GMSNavigatorListener {
     nonisolated func navigator(_ navigator: GMSNavigator, didUpdate navInfo: GMSNavigationNavInfo) {
         guard navInfo.navState == .enroute, let step = navInfo.currentStep else { return }
         let (maneuver, side, exit) = Self.dash(step)
-        let metres = UInt32(clamping: Int(max(0, navInfo.distanceToCurrentStepMeters).rounded()))
+        let distance = Double(navInfo.distanceToCurrentStepMeters)
+        let metres = distance.isFinite ? UInt32(min(max(0, distance).rounded(), Double(UInt32.max))) : 0
         let road = step.simpleRoadName.isEmpty ? step.fullRoadName : step.simpleRoadName
         let left = Remaining(
             seconds: navInfo.timeToFinalDestinationSeconds, metres: navInfo.distanceToFinalDestinationMeters)

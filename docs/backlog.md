@@ -26,10 +26,22 @@
     header at the very end of a route.
   - `roadsnitch_kx_new` is called off the main actor (`Task.detached`); the
     crate has no shared state today, and would need care if it grew any.
-
+  - _From round 2, run against the real interface:_ a wrong session key passes
+    `SessionKey::validation_result` about 1 time in 256, since any reply that
+    decrypts to something starting with the OK byte is taken (the no-padding
+    fallback); what the dash's reply holds beyond that byte and the increment is
+    not known, so there is nothing more to check it against. Empty names give
+    screens of shapes never seen on the bike: a shortcut with no title sends a
+    second line alone, a playlist with no name sends "2 of 3" alone,
+    `set_problem` with one line sends one line and no icon. Control and
+    direction-changing characters in a title or name go to the dash as they are.
+    `DashLink.session` writes the page whatever the display capability says, and
+    `setup_writes_with` never looks at the screens bit. CI builds the library
+    but runs neither the tests nor Miri.
 - **Review loop over the phone's navigation and Spotify code (2026-12-23): open
-  after round 1.** Found by reading, not fixed, each needing the rider's call or
-  a run on the phone:
+  after both rounds; the second still found real problems, so this is
+  INCOMPLETE, not converged.** Found by reading, not fixed, each needing the
+  rider's call or a run on the phone:
   - _The log holds what Google's terms say not to keep._ `DashLink` logs every
     screen it sends as hex, and `EventLog` writes that to the log file and sends
     it to the log sink in the clear; the guidance screen carries the road name
