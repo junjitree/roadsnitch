@@ -140,16 +140,24 @@
     is too much.
   - Not built: a way to cancel from the dash while a route is being found (back
     only returns to the places; the route still starts).
-  - _Repeat._ The guidance page's right button says the step again
-    (`GoogleNavigation.repeatInstruction`). Google's reference lists no way to
-    replay its prompt (`GMSNavigator`, read 2026-12-22), so iOS's voice reads
-    `GMSNavigationStepInfo.fullInstructionText` with the distance in front: a
-    different voice from Google's, and possibly different words. The rider heard
-    it on a simulated drive in build 92, with the music lowered under it as
-    wanted: the synthesizer's own audio session does that, so leave it. (A
-    change to lower the music through the app's session was made on a first,
-    mistaken report and reverted unbuilt.) Not known: whether it speaks with the
-    phone locked. The demo route has nothing to say.
+  - _Repeat: the spoken one taken out (2026-12-22)._ The guidance page's right
+    button carries the repeat icon and only logs and clicks
+    (`RS_PRESS_REPEAT_MANEUVER` in `AppModel`). Builds 92 to 98 had it speak the
+    step through iOS's voice, since Google's reference lists no call to replay
+    its own prompt (`GMSNavigator`, read 2026-12-22). The rider did not like the
+    different voice, and when the repeat and one of Google's prompts overlapped,
+    the music and Google's voice stayed at the lowered volume. Do not bring back
+    a second voice. Untried idea for Google's own voice: switch
+    `GMSNavigator.isGuidanceActive` off and on again, which may make it announce
+    the current step as it does when guidance starts; it sets no destination, so
+    it should not be billed. A guess, not read anywhere.
+  - _Google's voice and the music: leave the audio session alone._ Google's
+    navigation lowers the music under its directions by itself. The phone's log
+    from build 98 shows the app's session at `.playback` with options 19 (mix,
+    duck, interrupt spoken audio) during guidance. A report that it did not was
+    mistaken, and the change made on it, switching the session to `.voicePrompt`
+    with `.duckOthers` while guiding, was refused by iOS anyway (OSStatus
+    560557684, twice in that log) and is reverted.
   - _The guidance screen's rows._ The distance to the manoeuvre is alone under
     the icon and the time left leads the header, "25 min, Main St" (the rider's
     wish for the distance on its own row); the kilometres left are not on the
