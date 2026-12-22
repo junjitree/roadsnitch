@@ -152,6 +152,19 @@ pub fn duration(seconds: u32) -> String {
     }
 }
 
+/// How far the manoeuvre is, or "Arrived" once the destination is reached:
+/// "0 m" under the finish flag says less.
+fn to_turn(guidance: &Guidance) -> String {
+    match guidance {
+        Guidance {
+            maneuver: Maneuver::Arrive(_),
+            distance_m: 0,
+            ..
+        } => "Arrived".into(),
+        _ => distance(guidance.distance_m),
+    }
+}
+
 /// The guidance screen's line: the distance to the manoeuvre, then what is
 /// left of the route in brackets, "350 m (25 min, 11 km)". One line, and
 /// plain ASCII: the screen has an icon, and the TFT did not draw a menu
@@ -159,7 +172,7 @@ pub fn duration(seconds: u32) -> String {
 /// official app's live screens have the same two shapes, and whether the
 /// TFT's font has any other separator has not been looked at.
 fn line(guidance: &Guidance) -> String {
-    let to_turn = distance(guidance.distance_m);
+    let to_turn = to_turn(guidance);
     match guidance.left {
         Some(left) => format!(
             "{to_turn} ({}, {})",
@@ -268,7 +281,7 @@ pub fn popup(guidance: &Guidance, id: u8) -> Option<Vec<u8>> {
     {
         return None;
     }
-    let text = format!("{} {}", distance(guidance.distance_m), guidance.road);
+    let text = format!("{} {}", to_turn(guidance), guidance.road);
     Some(
         Popup {
             bg: BASE,
@@ -482,6 +495,23 @@ mod tests {
         ));
         assert_eq!(longest, "9.9 km (23 h 59, 9999 km)");
         assert!(longest.len() <= 30);
+    }
+
+    #[test]
+    fn reaching_the_destination_says_so() {
+        let arrive = |distance_m| Guidance {
+            maneuver: Maneuver::Arrive(None),
+            distance_m,
+            road: String::new(),
+            left: None,
+        };
+        assert_eq!(line(&arrive(0)), "Arrived");
+        assert_eq!(line(&arrive(40)), "40 m", "not there yet");
+        assert_eq!(line(&turn(0, None)), "0 m", "only at the destination");
+        let mut expected = vec![0x02, 9, 0x05, 40, 0x00, 7];
+        expected.extend_from_slice(b"Arrived");
+        expected.push(0x00);
+        assert_eq!(popup(&arrive(0), 9), Some(expected));
     }
 
     #[test]
