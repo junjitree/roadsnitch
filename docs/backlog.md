@@ -91,16 +91,27 @@
 - **Dash navigation: places, time left and turn popups, unseen (2026-12-21).**
   Built in `roadsnitch_features::navigation` and `pages`, tested there and
   through the C interface, not run on the phone, the fake dash or the bike.
-  - _Places._ Without a route the navigation page lists
-    `GoogleNavigation.dashPlaces` (Home, Work, then two recents) and select
-    starts a route that guides as soon as it is found
-    (`GoogleNavigation.start(to:fromDash:)`), skipping the phone's preview. The
-    dash says "Finding a route" and then why not, if not (`Pages::set_notice`).
-    Believed, not tried: iOS only lets an app begin location updates from the
-    background with "Always" permission, so with the phone locked this needs it.
-    The app now asks for it (`requestLocation`, usage text in `project.yml`) and
-    the dash says "No position / Set location to Always" when a locked start
-    finds none. Each start counts against the daily limit.
+  - _Places._ Without a route the navigation page offers Home and Work, each a
+    row that starts a route, then Favorites and Recents, each a row that opens
+    its list (`roadsnitch_features::places`, the rider's layout, 2026-12-22). No
+    cap on either list on the dash (the rider's call): all starred places and
+    every recent place kept (`recentCount`). The four rows carry no "1 of 4"
+    (the rider's call); the lists do. A route started there guides as soon as it
+    is found (`GoogleNavigation.start(to:fromDash:)`), skipping the phone's
+    preview. The dash says "Finding a route" and then why not, if not
+    (`navigation::Notice`). Believed, not tried: iOS only lets an app begin
+    location updates from the background with "Always" permission, so with the
+    phone locked this needs it. The app asks for it (`requestLocation`, usage
+    text in `project.yml`) and the dash says "No position / Set location to
+    Always" when a locked start finds none. Each start counts against the daily
+    limit. The icons used (favourite place, search for the recents, loading) are
+    known by name only, not by sight; the dash has none for home, work or a
+    history.
+  - _Favorites on the phone._ A star on the place card saves or removes one
+    (`GoogleNavigation.favorites`, UserDefaults `nav-favorites`), and a star
+    beside Home and Work opens them in big rows (`FavoritesSheet`). The phone's
+    recents stay two under the search bar. Not built: reordering or renaming a
+    favourite.
   - _Time left._ The guidance line reads "350 m (25 min, 11 km)". The rider
     asked for a second line; it is one line because the screen has an icon, the
     TFT refused a menu screen with an icon and two lines, and the official app's
@@ -116,9 +127,8 @@
     dash is on its own screens, and whether an update every 10 m near the turn
     is too much.
   - Not built: a way to cancel from the dash while a route is being found (back
-    only returns to the list; the route still starts), more places than the
-    shortcuts and two recents, and the right button's "repeat", which still only
-    logs.
+    only returns to the places; the route still starts), and the right button's
+    "repeat", which still only logs.
 - **Stand-in position for screenshots, unseen working.** The Developer toggle
   `GoogleNavigation.elsewhere` makes the app act as if the phone were at
   `standIn`: `lastLocation` returns it (map camera, search bias), a route is

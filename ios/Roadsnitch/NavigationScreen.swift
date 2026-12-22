@@ -24,6 +24,7 @@ struct NavigationScreen: View {
     @ObservedObject var dash: DashLink
     @StateObject private var search = PlaceSearch()
     @State private var showingSettings = false
+    @State private var showingFavorites = false
     /// The music bar is opened out, with previous and next.
     @State private var musicOpen = false
     /// The shortcut the next picked place is saved under, if any.
@@ -97,6 +98,12 @@ struct NavigationScreen: View {
             SettingsScreen(
                 model: model, spotify: spotify, dash: dash, sound: model.sound, demoRoute: model.demoRoute,
                 navigation: navigation, log: model.log, setting: $setting)
+        }
+        .sheet(isPresented: $showingFavorites) {
+            FavoritesSheet(navigation: navigation) { place in
+                typing = false
+                navigation.start(to: place)
+            }
         }
         .themed()
     }
@@ -320,6 +327,7 @@ struct NavigationScreen: View {
     }
 
     /// Home and Work: straight to the route when set, else to setting it.
+    /// Beside them, the way to the starred places.
     private var shortcuts: some View {
         HStack(spacing: Self.gap) {
             ForEach(GoogleNavigation.Shortcut.allCases) { shortcut in
@@ -340,6 +348,17 @@ struct NavigationScreen: View {
                 .foregroundStyle(.primary)
                 .shadow(radius: 2)
             }
+            Button {
+                typing = false
+                showingFavorites = true
+            } label: {
+                Image(systemName: "star.fill").font(.title3)
+                    .frame(width: Self.target, height: Self.target)
+                    .background(Theme.surface, in: Circle())
+            }
+            .foregroundStyle(Theme.yellow)
+            .shadow(radius: 2)
+            .accessibilityLabel("Favorites")
         }
         .padding(.horizontal, Self.edge)
         .padding(.bottom, 8)
@@ -418,6 +437,7 @@ struct NavigationScreen: View {
                                 search.query = ""
                             }
                         } else {
+                            star(picked.place)
                             main("Directions", "arrow.triangle.turn.up.right.diamond.fill") {
                                 navigation.start(to: picked.place)
                             }
@@ -497,6 +517,21 @@ struct NavigationScreen: View {
         }
         .foregroundStyle(Theme.red)
         .accessibilityLabel(name)
+    }
+
+    /// Stars the place, or takes its star away; filled while it has one.
+    private func star(_ place: GoogleNavigation.Place) -> some View {
+        let starred = navigation.favorites.contains(place)
+        return Button {
+            navigation.toggleFavorite(place)
+        } label: {
+            Image(systemName: starred ? "star.fill" : "star")
+                .font(.title2.weight(.bold))
+                .frame(width: Self.target, height: Self.target)
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        }
+        .foregroundStyle(Theme.yellow)
+        .accessibilityLabel(starred ? "Remove from favorites" : "Add to favorites")
     }
 
     /// While guiding, down the right edge above the card: the whole route

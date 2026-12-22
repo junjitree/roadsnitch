@@ -11,8 +11,9 @@ use core::ffi::{CStr, c_char};
 use core::ptr;
 
 use roadsnitch_features::music::{self, Press, Track};
-use roadsnitch_features::navigation::{self, Guidance, Maneuver, Remaining, Side};
+use roadsnitch_features::navigation::{self, Guidance, Maneuver, Notice, Remaining, Side};
 use roadsnitch_features::pages::{Outcome, Page, Pages};
+use roadsnitch_features::places::Shortcut;
 use roadsnitch_proto::assignment;
 use roadsnitch_proto::gatt;
 use roadsnitch_proto::inbound::{self, Function};
@@ -491,27 +492,49 @@ pub unsafe extern "C" fn roadsnitch_screens_playlist(screens: *const RsScreens) 
     unsafe { &*screens }.pages.playlist()
 }
 
-/// The places the navigation page lists while no route runs, by name, in
-/// order. Returns whether the current page changed and must be sent again.
+/// Where a route can be started to from the navigation page while none
+/// runs: the shortcuts, each a title ("Home") and its place's name, then
+/// the names of the favourite and of the recent places, each in order.
+/// Returns whether the current page changed and must be sent again.
 ///
 /// # Safety
-/// `screens` must be live; `names` must point to `count` strings, each null
-/// or valid and NUL-terminated, or be null with a `count` of 0.
+/// `screens` must be live. `shortcut_titles` and `shortcut_places` must each
+/// point to `shortcut_count` strings, `favorites` to `favorite_count` and
+/// `recents` to `recent_count`, each string null or valid and
+/// NUL-terminated; a list may be null with a count of 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn roadsnitch_screens_set_places(
     screens: *mut RsScreens,
-    names: *const *const c_char,
-    count: usize,
+    shortcut_titles: *const *const c_char,
+    shortcut_places: *const *const c_char,
+    shortcut_count: usize,
+    favorites: *const *const c_char,
+    favorite_count: usize,
+    recents: *const *const c_char,
+    recent_count: usize,
 ) -> bool {
     // SAFETY: guaranteed by the caller as documented above.
     let screens = unsafe { &mut *screens };
     // SAFETY: forwarded from this function's contract.
-    let names = unsafe { texts(names, count) };
-    screens.change(|s| s.pages.set_places(names))
+    let (titles, places, favorites, recents) = unsafe {
+        (
+            texts(shortcut_titles, shortcut_count),
+            texts(shortcut_places, shortcut_count),
+            texts(favorites, favorite_count),
+            texts(recents, recent_count),
+        )
+    };
+    let shortcuts = titles
+        .into_iter()
+        .zip(places)
+        .map(|(title, place)| Shortcut { title, place })
+        .collect();
+    screens.change(|s| s.pages.set_places(shortcuts, favorites, recents))
 }
 
-/// The index, in the list last given to `roadsnitch_screens_set_places`, of
-/// the place an `RS_PRESS_START_ROUTE` press asked for.
+/// The index of the place an `RS_PRESS_START_ROUTE` press asked for, in the
+/// shortcuts, then the favourites, then the recents last given to
+/// `roadsnitch_screens_set_places`, taken as one list.
 ///
 /// # Safety
 /// `screens` must be live.
@@ -521,15 +544,33 @@ pub unsafe extern "C" fn roadsnitch_screens_place(screens: *const RsScreens) -> 
     unsafe { &*screens }.pages.place()
 }
 
-/// Two lines for the navigation page to show while no route runs, in place
-/// of the places: how a route asked for from the dash is coming along. A
-/// null `line1` takes the notice away. Returns whether the current page
-/// changed and must be sent again.
+/// The navigation page says, while no route runs and in place of the
+/// places, that a route to the place of this name is being found. Returns
+/// whether the current page changed and must be sent again.
+///
+/// # Safety
+/// `screens` must be live; `place` null or valid and NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_finding(
+    screens: *mut RsScreens,
+    place: *const c_char,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    // SAFETY: forwarded from this function's contract.
+    let notice = Notice::Finding(unsafe { text(place) });
+    screens.change(|s| s.pages.set_notice(Some(notice)))
+}
+
+/// The navigation page says, while no route runs and in place of the
+/// places, why a route asked for from the dash did not start: two lines. A
+/// null `line1` takes this or the finding notice away. Returns whether the
+/// current page changed and must be sent again.
 ///
 /// # Safety
 /// `screens` must be live; each string null or valid and NUL-terminated.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn roadsnitch_screens_set_notice(
+pub unsafe extern "C" fn roadsnitch_screens_set_problem(
     screens: *mut RsScreens,
     line1: *const c_char,
     line2: *const c_char,
@@ -537,7 +578,7 @@ pub unsafe extern "C" fn roadsnitch_screens_set_notice(
     // SAFETY: guaranteed by the caller as documented above.
     let screens = unsafe { &mut *screens };
     // SAFETY: forwarded from this function's contract.
-    let notice = (!line1.is_null()).then(|| unsafe { (text(line1), text(line2)) });
+    let notice = (!line1.is_null()).then(|| unsafe { Notice::Problem(text(line1), text(line2)) });
     screens.change(|s| s.pages.set_notice(notice))
 }
 

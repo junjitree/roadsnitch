@@ -135,15 +135,27 @@ bool roadsnitch_screens_set_playlists(RsScreens *screens,
                                       const char *const *names, size_t count);
 // The index in that list of the playlist an RS_PRESS_PLAY_PLAYLIST asked for.
 size_t roadsnitch_screens_playlist(const RsScreens *screens);
-// The places the navigation page lists while no route runs, by name, in order.
+// Where a route can be started to from the navigation page while none runs:
+// the shortcuts, each a title ("Home") and its place's name, then the names
+// of the favourite and of the recent places, each in order.
 bool roadsnitch_screens_set_places(RsScreens *screens,
-                                   const char *const *names, size_t count);
-// The index in that list of the place an RS_PRESS_START_ROUTE asked for.
+                                   const char *const *shortcut_titles,
+                                   const char *const *shortcut_places,
+                                   size_t shortcut_count,
+                                   const char *const *favorites,
+                                   size_t favorite_count,
+                                   const char *const *recents,
+                                   size_t recent_count);
+// The index of the place an RS_PRESS_START_ROUTE asked for, in the shortcuts,
+// then the favourites, then the recents, taken as one list.
 size_t roadsnitch_screens_place(const RsScreens *screens);
-// Two lines the navigation page shows in place of the places while no route
-// runs; a null line1 takes them away.
-bool roadsnitch_screens_set_notice(RsScreens *screens, const char *line1,
-                                   const char *line2);
+// In place of the places while no route runs: a route to this place is being
+// found.
+bool roadsnitch_screens_set_finding(RsScreens *screens, const char *place);
+// In place of the places while no route runs: two lines on why a route did
+// not start. A null line1 takes this or the finding notice away.
+bool roadsnitch_screens_set_problem(RsScreens *screens, const char *line1,
+                                    const char *line2);
 // Whether a near manoeuvre shows as a popup over the other pages (on at first).
 void roadsnitch_screens_set_turn_popups(RsScreens *screens, bool on);
 // The write that brings the dash's popup up to date, or empty if it is; ask

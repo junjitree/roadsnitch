@@ -54,9 +54,15 @@ final class AppModel: ObservableObject {
         }
         navigation.onEnd = { [weak self] in
             self?.dash.clearRoute()
-            self?.dash.showNotice(nil)
+            self?.dash.showProblem(nil)
         }
-        navigation.onNotice = { [weak self] lines in self?.dash.showNotice(lines) }
+        navigation.onNotice = { [weak self] notice in
+            switch notice {
+            case .finding(let place): self?.dash.showFinding(place)
+            case .problem(let line1, let line2): self?.dash.showProblem((line1, line2))
+            case nil: self?.dash.showProblem(nil)
+            }
+        }
         navigation.onPlaces = { [weak self] in self?.showPlaces() }
         showPlaces()
         dash.showTurnPopups(turnPopups)
@@ -66,7 +72,10 @@ final class AppModel: ObservableObject {
     }
 
     private func showPlaces() {
-        dash.showPlaces(navigation.dashPlaces.map(\.name))
+        let places = navigation.dashPlaces
+        dash.showPlaces(
+            shortcuts: places.shortcuts.map { (title: $0.title, place: $0.place.name) },
+            favorites: places.favorites.map(\.name), recents: places.recents.map(\.name))
     }
 
     /// A length or a time as the dash takes it: whole, and 0 if unknown.
@@ -122,12 +131,12 @@ final class AppModel: ObservableObject {
             log.add("repeat manoeuvre: no voice guidance yet")
             sound.play()
         case Int32(RS_PRESS_START_ROUTE.rawValue):
-            let places = navigation.dashPlaces
+            let places = navigation.dashPlaces.all
             guard places.indices.contains(dash.placeIndex) else {
                 log.add("press \(function): no place \(dash.placeIndex) to route to")
                 break
             }
-            navigation.start(to: places[dash.placeIndex].place, fromDash: true)
+            navigation.start(to: places[dash.placeIndex], fromDash: true)
             sound.play()
         case Int32(RS_PRESS_END_ROUTE.rawValue):
             demoRoute.stop()

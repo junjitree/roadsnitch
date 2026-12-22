@@ -416,34 +416,56 @@ fn route_through_the_c_interface() {
 
 #[test]
 fn places_and_notices_through_the_c_interface() {
+    use roadsnitch_features::navigation::Notice;
     let screens = roadsnitch_screens_new();
-    let names = [CString::new("Home").unwrap(), CString::new("Work").unwrap()];
-    let pointers: Vec<_> = names.iter().map(|n| n.as_ptr()).collect();
+    let strings = |names: &[&str]| -> Vec<CString> {
+        names.iter().map(|n| CString::new(*n).unwrap()).collect()
+    };
+    let pointers = |list: &[CString]| -> Vec<_> { list.iter().map(|n| n.as_ptr()).collect() };
+    let (titles, places) = (strings(&["Home"]), strings(&["Maple Court"]));
+    let (favorites, recents) = (strings(&["Cafe", "Gym"]), strings(&["Shell"]));
+    let (titles, places) = (pointers(&titles), pointers(&places));
+    let (favorites, recents) = (pointers(&favorites), pointers(&recents));
     let (line1, line2) = (
-        CString::new("Finding a route").unwrap(),
-        CString::new("Work").unwrap(),
+        CString::new("No route found").unwrap(),
+        CString::new("Gym").unwrap(),
     );
     let mut redraw = false;
     // SAFETY: live `screens`, valid strings and out-pointer.
     unsafe {
         assert!(
-            !roadsnitch_screens_set_places(screens, pointers.as_ptr(), pointers.len()),
+            !roadsnitch_screens_set_places(
+                screens,
+                titles.as_ptr(),
+                places.as_ptr(),
+                titles.len(),
+                favorites.as_ptr(),
+                favorites.len(),
+                recents.as_ptr(),
+                recents.len(),
+            ),
             "the main menu is up: the places do not show"
         );
-        // Down to navigation on the main menu, open it, down to "Work".
-        for f in [2, 4, 2] {
+        // Down to navigation on the main menu, open it; down to the
+        // favourites, open them, down to "Gym".
+        for f in [2, 4, 2, 4, 2] {
             assert_eq!(roadsnitch_screens_press(screens, f, &mut redraw), -1);
             assert!(redraw);
         }
-        let shown = take(roadsnitch_screens_write(screens));
-        assert_eq!(shown[2..], navigation::place_screen("Work", 1, 2, 0)[2..]);
         assert_eq!(
             roadsnitch_screens_press(screens, 4, &mut redraw),
             press_code(Command::Place)
         );
         assert!(!redraw, "the notice the app sets is what redraws");
-        assert_eq!(roadsnitch_screens_place(screens), 1);
-        assert!(roadsnitch_screens_set_notice(
+        assert_eq!(
+            roadsnitch_screens_place(screens),
+            2,
+            "after the shortcut and the first favourite"
+        );
+        assert!(roadsnitch_screens_set_finding(screens, line2.as_ptr()));
+        let shown = take(roadsnitch_screens_write(screens));
+        assert_eq!(shown[2..], Notice::Finding("Gym".into()).screen(0)[2..]);
+        assert!(roadsnitch_screens_set_problem(
             screens,
             line1.as_ptr(),
             line2.as_ptr()
@@ -451,15 +473,24 @@ fn places_and_notices_through_the_c_interface() {
         let shown = take(roadsnitch_screens_write(screens));
         assert_eq!(
             shown[2..],
-            navigation::notice_screen("Finding a route", "Work", 0)[2..]
+            Notice::Problem("No route found".into(), "Gym".into()).screen(0)[2..]
         );
-        assert!(roadsnitch_screens_set_notice(
+        assert!(roadsnitch_screens_set_problem(
             screens,
             ptr::null(),
             ptr::null()
         ));
         assert!(
-            roadsnitch_screens_set_places(screens, ptr::null(), 0),
+            roadsnitch_screens_set_places(
+                screens,
+                ptr::null(),
+                ptr::null(),
+                0,
+                ptr::null(),
+                0,
+                ptr::null(),
+                0
+            ),
             "no places left: no route"
         );
         let shown = take(roadsnitch_screens_write(screens));

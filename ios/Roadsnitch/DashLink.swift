@@ -265,37 +265,58 @@ final class DashLink: NSObject, ObservableObject {
 
     /// List these playlists, by name, on the dash's playlists page.
     func showPlaylists(_ names: [String]) {
-        let strings = names.map { strdup($0) }
-        defer { strings.forEach { free($0) } }
-        let pointers = strings.map { UnsafePointer($0) }
-        if roadsnitch_screens_set_playlists(screens, pointers, pointers.count) { redraw() }
+        let changed = Self.withCStrings(names) { roadsnitch_screens_set_playlists(screens, $0, $0.count) }
+        if changed { redraw() }
     }
 
     /// The index, in the list last given to `showPlaylists`, of the playlist
     /// an `RS_PRESS_PLAY_PLAYLIST` press asked for.
     var playlistIndex: Int { Int(roadsnitch_screens_playlist(screens)) }
 
-    /// List these places, by name, on the dash's navigation page while no
-    /// route runs.
-    func showPlaces(_ names: [String]) {
-        let strings = names.map { strdup($0) }
-        defer { strings.forEach { free($0) } }
-        let pointers = strings.map { UnsafePointer($0) }
-        if roadsnitch_screens_set_places(screens, pointers, pointers.count) { redraw() }
+    /// Runs `body` with these strings as an array of C strings.
+    private static func withCStrings<R>(_ strings: [String], _ body: ([UnsafePointer<CChar>?]) -> R) -> R {
+        let copies = strings.map { strdup($0) }
+        defer { copies.forEach { free($0) } }
+        return body(copies.map { UnsafePointer($0) })
     }
 
-    /// The index, in the list last given to `showPlaces`, of the place an
-    /// `RS_PRESS_START_ROUTE` press asked for.
+    /// Offer these on the dash's navigation page while no route runs: the
+    /// shortcuts, each a title and its place's name, then the favourite
+    /// and the recent places by name.
+    func showPlaces(shortcuts: [(title: String, place: String)], favorites: [String], recents: [String]) {
+        let changed = Self.withCStrings(shortcuts.map(\.title)) { titles in
+            Self.withCStrings(shortcuts.map(\.place)) { places in
+                Self.withCStrings(favorites) { favorites in
+                    Self.withCStrings(recents) { recents in
+                        roadsnitch_screens_set_places(
+                            screens, titles, places, titles.count, favorites, favorites.count, recents,
+                            recents.count)
+                    }
+                }
+            }
+        }
+        if changed { redraw() }
+    }
+
+    /// The index of the place an `RS_PRESS_START_ROUTE` press asked for, in
+    /// the shortcuts, then the favourites, then the recents last given to
+    /// `showPlaces`, taken as one list.
     var placeIndex: Int { Int(roadsnitch_screens_place(screens)) }
 
-    /// Two lines on the dash's navigation page in place of the places,
-    /// while no route runs; nil for the places again.
-    func showNotice(_ lines: (String, String)?) {
+    /// On the dash's navigation page while no route runs, in place of the
+    /// places: a route to this place is being found.
+    func showFinding(_ place: String) {
+        if roadsnitch_screens_set_finding(screens, place) { redraw() }
+    }
+
+    /// There too: two lines on why a route did not start, or nil for the
+    /// places again.
+    func showProblem(_ lines: (String, String)?) {
         let changed: Bool
         if let lines {
-            changed = roadsnitch_screens_set_notice(screens, lines.0, lines.1)
+            changed = roadsnitch_screens_set_problem(screens, lines.0, lines.1)
         } else {
-            changed = roadsnitch_screens_set_notice(screens, nil, nil)
+            changed = roadsnitch_screens_set_problem(screens, nil, nil)
         }
         if changed { redraw() }
     }

@@ -171,14 +171,14 @@ fn line(guidance: &Guidance) -> String {
 }
 
 /// Navigation colours.
-const BASE: Color = Color::Green;
-const LIGHT: Color = Color::GreenLight;
+pub(crate) const BASE: Color = Color::Green;
+pub(crate) const LIGHT: Color = Color::GreenLight;
 const DARK: Color = Color::GreenDark;
 
 /// Header text when the road is unknown.
 const NAVIGATING: &str = "Navigating";
 
-fn white(text: &str) -> Option<Text<'_>> {
+pub(crate) fn white(text: &str) -> Option<Text<'_>> {
     Some(Text {
         text,
         color: Color::PureWhite,
@@ -283,57 +283,66 @@ pub fn popup(guidance: &Guidance, id: u8) -> Option<Vec<u8>> {
     )
 }
 
-fn arrow(icon: Icon) -> Option<Tinted> {
+pub(crate) fn arrow(icon: Icon) -> Option<Tinted> {
     Some(Tinted {
         icon,
         tint: Color::PureBlack,
     })
 }
 
-/// Two lines of words with a left arrow back, for when no route runs:
-/// "No route", or how a route asked for from the dash is coming along. Two
-/// lines, so no icon: see `Pages::playlists_screen`.
-pub fn notice_screen(line1: &str, line2: &str, id: u8) -> Vec<u8> {
+/// What the navigation page says, while no route runs, about a route asked
+/// for from the dash.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Notice {
+    /// A route to the place of this name is being found.
+    Finding(String),
+    /// It could not be started: two lines saying why.
+    Problem(String, String),
+}
+
+impl Notice {
+    /// The notice's screen, with a left arrow back to the places. Each is
+    /// one of the two shapes the TFT draws (see `Pages::playlists_screen`):
+    /// the loading icon with the place's name, or two lines.
+    pub fn screen(&self, id: u8) -> Vec<u8> {
+        match self {
+            Notice::Finding(place) => {
+                words("Finding a route", Some(Icon::LOADING), place, None, id)
+            }
+            Notice::Problem(line1, line2) => words("Navigation", None, line1, Some(line2), id),
+        }
+    }
+}
+
+/// A menu screen of words alone, with a left arrow back.
+fn words(header: &str, icon: Option<Icon>, line1: &str, line2: Option<&str>, id: u8) -> Vec<u8> {
     MenuScreen {
         header_bg: BASE,
-        header: white("Navigation"),
+        header: white(header),
         body_bg: LIGHT,
         up: None,
         down: None,
         left: arrow(Icon::MENU_ARROW_LEFT),
         right: None,
-        content_icon: None,
+        content_icon: icon.map(|icon| Tinted {
+            icon,
+            tint: Color::PureWhite,
+        }),
         line1: white(line1),
-        line2: white(line2),
+        line2: line2.and_then(white),
     }
     .encode(id)
 }
 
 /// Shown when no route is running and there is no place to start one to.
 pub fn idle_screen(id: u8) -> Vec<u8> {
-    notice_screen("No route", "Start one on the phone", id)
-}
-
-/// One of the places a route can be started to, with its place among
-/// them: a left arrow back to the menu, a right arrow to start, and up and
-/// down arrows where there is a place to move to. The playlists' shape.
-pub fn place_screen(name: &str, index: usize, count: usize, id: u8) -> Vec<u8> {
-    let place = format!("{} of {count}", index + 1);
-    MenuScreen {
-        header_bg: BASE,
-        header: white("Go to"),
-        body_bg: LIGHT,
-        up: (index > 0).then(|| arrow(Icon::MENU_ARROW_UP)).flatten(),
-        down: (index + 1 < count)
-            .then(|| arrow(Icon::MENU_ARROW_DOWN))
-            .flatten(),
-        left: arrow(Icon::MENU_ARROW_LEFT),
-        right: arrow(Icon::MENU_ARROW_RIGHT),
-        content_icon: None,
-        line1: white(name),
-        line2: white(&place),
-    }
-    .encode(id)
+    words(
+        "Navigation",
+        None,
+        "No route",
+        Some("Start one on the phone"),
+        id,
+    )
 }
 
 /// What a press asks of the navigation source while a route runs.
@@ -501,18 +510,28 @@ mod tests {
     }
 
     #[test]
-    fn place_screen_bytes() {
-        // Header green, "Go to" in white, menu body, body green-light; no
-        // up arrow (first place), black down, left and right arrows, no
-        // icon, the name and its place among them in white.
-        let mut expected = vec![0x01, 3, 0x05, 5];
-        expected.extend_from_slice(b"Go to");
-        expected.extend_from_slice(&[0x00, 0x01, 0x04, 0x00, 0x04, 0x01, 0x01, 0x01, 0x02, 0x01]);
+    fn notice_screen_bytes() {
+        // Header green, the status in white, menu body, body green-light;
+        // only a left arrow; the white loading icon and the place's name.
+        let mut expected = vec![0x01, 3, 0x05, 15];
+        expected.extend_from_slice(b"Finding a route");
+        expected.extend_from_slice(&[0x00, 0x01, 0x04, 0x00, 0x00, 0x01, 0x01, 0x00]);
+        expected.extend_from_slice(&[89, 0x00, 4]);
+        expected.extend_from_slice(b"Home");
+        expected.extend_from_slice(&[0x00, 0x00]);
+        assert_eq!(Notice::Finding("Home".into()).screen(3), expected);
+        // A problem: no icon, two lines.
+        let mut expected = vec![0x01, 3, 0x05, 10];
+        expected.extend_from_slice(b"Navigation");
+        expected.extend_from_slice(&[0x00, 0x01, 0x04, 0x00, 0x00, 0x01, 0x01, 0x00]);
+        expected.extend_from_slice(&[0x00, 8]);
+        expected.extend_from_slice(b"No route");
         expected.extend_from_slice(&[0x00, 4]);
         expected.extend_from_slice(b"Home");
-        expected.extend_from_slice(&[0x00, 6]);
-        expected.extend_from_slice(b"1 of 2");
         expected.push(0x00);
-        assert_eq!(place_screen("Home", 0, 2, 3), expected);
+        assert_eq!(
+            Notice::Problem("No route".into(), "Home".into()).screen(3),
+            expected
+        );
     }
 }

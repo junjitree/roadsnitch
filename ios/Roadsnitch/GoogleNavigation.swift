@@ -93,6 +93,11 @@ final class GoogleNavigation: NSObject, ObservableObject {
         var icon: String { self == .home ? "house.fill" : "briefcase.fill" }
     }
 
+    /// Places the rider starred, oldest first. Kept on the phone only.
+    @Published private(set) var favorites: [Place] {
+        didSet { onPlaces?() }
+    }
+
     /// The saved shortcuts, by `Shortcut.rawValue`. Kept on the phone only.
     @Published private(set) var shortcuts: [String: Place] {
         didSet { onPlaces?() }
@@ -133,25 +138,38 @@ final class GoogleNavigation: NSObject, ObservableObject {
     var onEnd: (() -> Void)?
     /// `dashPlaces` changed.
     var onPlaces: (() -> Void)?
-    /// Two lines for the dash about a route asked for from it, or nil when
-    /// there is nothing left to say.
-    var onNotice: (((String, String)?) -> Void)?
 
-    /// Recent places offered on the dash, after the shortcuts.
-    private static let dashRecents = 2
+    /// What the dash says about a route asked for from it.
+    enum DashNotice {
+        /// A route to the place of this name is being found.
+        case finding(String)
+        /// It did not start: two lines saying why.
+        case problem(String, String)
+    }
 
-    /// The places a route can be started to from the dash, in its order:
-    /// the saved shortcuts, then the latest recent places that are not one
-    /// of them.
-    var dashPlaces: [(name: String, place: Place)] {
-        let saved = Shortcut.allCases.compactMap { shortcut in
-            shortcuts[shortcut.rawValue].map { (name: shortcut.title, place: $0) }
-        }
-        let recent = (elsewhere ? [] : recents)
-            .filter { place in !saved.contains { $0.place == place } }
-            .prefix(Self.dashRecents)
-            .map { (name: $0.name, place: $0) }
-        return saved + recent
+    /// The notice for the dash, or nil when there is nothing left to say.
+    var onNotice: ((DashNotice?) -> Void)?
+
+    /// Where a route can be started to from the dash: the saved shortcuts,
+    /// each with a row of its own, then the favourites and the recent
+    /// places, each a list. All that are kept, since the dash cannot
+    /// search.
+    struct DashPlaces {
+        var shortcuts: [(title: String, place: Place)]
+        var favorites: [Place]
+        var recents: [Place]
+
+        /// One list in the order the dash counts through them.
+        var all: [Place] { shortcuts.map(\.place) + favorites + recents }
+    }
+
+    var dashPlaces: DashPlaces {
+        DashPlaces(
+            shortcuts: Shortcut.allCases.compactMap { shortcut in
+                shortcuts[shortcut.rawValue].map { (title: shortcut.title, place: $0) }
+            },
+            favorites: favorites,
+            recents: elsewhere ? [] : recents)
     }
 
     /// The place a route asked for from the dash is being found to. Such a
@@ -167,6 +185,8 @@ final class GoogleNavigation: NSObject, ObservableObject {
     init(log: EventLog) {
         self.log = log
         recents = (UserDefaults.standard.data(forKey: "nav-recents"))
+            .flatMap { try? JSONDecoder().decode([Place].self, from: $0) } ?? []
+        favorites = (UserDefaults.standard.data(forKey: "nav-favorites"))
             .flatMap { try? JSONDecoder().decode([Place].self, from: $0) } ?? []
         shortcuts = (UserDefaults.standard.data(forKey: "nav-shortcuts"))
             .flatMap { try? JSONDecoder().decode([String: Place].self, from: $0) } ?? [:]
@@ -247,7 +267,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         finding = false
         guard let place = dashPlace else { return }
         dashPlace = nil
-        onNotice?((dash, hint ?? place.name))
+        onNotice?(.problem(dash, hint ?? place.name))
         if UIApplication.shared.applicationState != .active { location.stopUpdatingLocation() }
     }
 
@@ -258,7 +278,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
         dashPlace = fromDash ? place : nil
         if fromDash {
             log.add("navigation: route asked for from the dash")
-            onNotice?(("Finding a route", place.name))
+            onNotice?(.finding(place.name))
         }
         guard providedKey != nil, hasKey else {
             fail("Add a Google API key first", dash: "No Google key")
@@ -469,6 +489,16 @@ final class GoogleNavigation: NSObject, ObservableObject {
     func save(_ place: Place?, as shortcut: Shortcut) {
         shortcuts[shortcut.rawValue] = place
         UserDefaults.standard.set(try? JSONEncoder().encode(shortcuts), forKey: "nav-shortcuts")
+    }
+
+    /// Stars a place, or takes its star away.
+    func toggleFavorite(_ place: Place) {
+        if favorites.contains(place) {
+            favorites.removeAll { $0 == place }
+        } else {
+            favorites.append(place)
+        }
+        UserDefaults.standard.set(try? JSONEncoder().encode(favorites), forKey: "nav-favorites")
     }
 
     private func remember(_ place: Place) {

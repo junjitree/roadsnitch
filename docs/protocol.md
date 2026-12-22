@@ -222,11 +222,17 @@ main menu. The confirmation is the same kind of screen headed "End?", content
 icon cancel (101), left negative (15) back to the route, right accept (9) to end
 it.
 
-Without a route the page is a menu screen headed "Go to", one place per screen
-with its place among them ("1 of 3"), like the playlists: PREVIOUS and NEXT
-move, SELECT starts a route there, BACK and MENU go to the main menu. While that
-route is being found, or could not be, two lines say so, and BACK returns to the
-places. With no places to offer it says "No route".
+Without a route the page offers where to go, as menu screens headed "Go to", one
+row per screen: each saved shortcut as two lines (its title, "Home", and the
+place's name), then "Favorites" and "Recents", each the icon (favourite place
+96, search 6) with one line, left out while its list is empty. PREVIOUS and NEXT
+move, SELECT starts a route to a shortcut or opens a list, BACK and MENU go to
+the main menu. A list is headed by its name and shows one place per screen with
+its place among them ("2 of 6"); SELECT starts a route, BACK returns to the
+rows. While a route is being found the screen is headed "Finding a route" with
+the loading icon (89) and the place's name; if it does not start, two lines say
+why. BACK returns from either to the places. With nothing to offer the page says
+"No route".
 
 While a manoeuvre is near and another page shows, a popup carries it: Green, the
 manoeuvre's icon in white, the distance and the road as its text, no actions. An

@@ -8,3 +8,4 @@ extern crate alloc;
 pub mod music;
 pub mod navigation;
 pub mod pages;
+pub mod places;

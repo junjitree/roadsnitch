@@ -118,6 +118,9 @@ impl Icon {
     pub const CANCEL: Icon = Icon(101);
     pub const NAVIGATION_ENDED: Icon = Icon(102);
     pub const MUSIC_PLAYER: Icon = Icon(111);
+    pub const SEARCH: Icon = Icon(6);
+    pub const LOADING: Icon = Icon(89);
+    pub const FAVORITE_PLACE: Icon = Icon(96);
 
     /// Turn-by-turn content icons. An unsuffixed name is the right-hand
     /// icon, `_LEFT` its mirror.
