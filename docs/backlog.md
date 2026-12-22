@@ -171,8 +171,13 @@
     switch that sent one, and at the bike (2026-12-22) the TFT did not draw the
     screen at all and stayed on the "Finding a route" screen before it. So a
     live screen with an icon and two lines is refused like the menu screen of
-    that shape; the switch and the layout are removed. Not reported from that
-    session: whether the one-row screen, the popups and the places drew.
+    that shape; the switch and the layout are removed. The rider is not fond of
+    the time in the header, since it costs a long street its end, and is keeping
+    it for now to decide later (2026-12-22). The alternatives discussed: the
+    street alone in the header with the time left only on the phone, or the time
+    and distance left in the header with the street only in the turn popup. Not
+    reported from that session: whether the one-row screen, the popups and the
+    places drew.
 - **Stand-in position for screenshots, unseen working.** The Developer toggle
   `GoogleNavigation.elsewhere` makes the app act as if the phone were at
   `standIn`: `lastLocation` returns it (map camera, search bias), a route is
