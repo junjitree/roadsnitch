@@ -148,6 +148,11 @@ impl Pages {
     /// `route` says whether a route is running, which decides what the
     /// navigation pages do.
     pub fn press(&mut self, function: Function, route: bool) -> Outcome {
+        // Play and pause on every page, as on the music page: the rider
+        // should not have to find that page to stop the music.
+        if matches!(function, Function::VolumeMute) {
+            return Outcome::Music(Press::TogglePlayPause);
+        }
         match self.page {
             Page::Music => match music::press(function) {
                 // One level up: the list the music page was picked from.
@@ -226,9 +231,6 @@ impl Pages {
                 Function::Previous => Outcome::Navigation(navigation::Press::VolumeUp),
                 Function::Next => Outcome::Navigation(navigation::Press::VolumeDown),
                 Function::Select => Outcome::Navigation(navigation::Press::ToggleVoice),
-                // As on the music page, so the music can be stopped
-                // without leaving the route.
-                Function::VolumeMute => Outcome::Music(Press::TogglePlayPause),
                 Function::Back => {
                     self.page = Page::ConfirmEnd;
                     Outcome::Redraw
@@ -652,6 +654,31 @@ mod tests {
         let recents = names.iter().map(|n| String::from(*n)).collect();
         pages.set_places(Vec::new(), Vec::new(), recents);
         pages
+    }
+
+    #[test]
+    fn play_and_pause_work_on_every_page() {
+        let toggles = |pages: &mut Pages, route, page| {
+            assert_eq!(
+                pages.press(Function::VolumeMute, route),
+                Outcome::Music(Press::TogglePlayPause),
+                "{page}"
+            );
+        };
+        toggles(&mut Pages::new(), false, "the main menu");
+        let mut pages = Pages::new();
+        pages.press(Function::Select, false);
+        assert_eq!(pages.page(), Page::Playlists);
+        toggles(&mut pages, false, "the playlists");
+        let mut pages = on_places(&["Shell"]);
+        toggles(&mut pages, false, "the places");
+        pages.set_notice(Some(Notice::Finding("Shell".into())));
+        toggles(&mut pages, false, "a notice");
+        let mut pages = on_navigation();
+        pages.press(Function::Back, true);
+        assert_eq!(pages.page(), Page::ConfirmEnd);
+        toggles(&mut pages, true, "the end confirmation");
+        assert_eq!(pages.page(), Page::ConfirmEnd, "and the page stays");
     }
 
     #[test]

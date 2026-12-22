@@ -226,10 +226,10 @@ An icon live screen in the navigation colours:
   active-navigation icon (92) and no distance shows.
 
 Presses: PREVIOUS and NEXT change the volume, BACK asks to end, SELECT turns the
-voice off or on, VOLUME MUTE plays or pauses the music as on the music page,
-MENU goes to the main menu. The confirmation is the same kind of screen headed
-"End?", content icon cancel (101), left negative (15) back to the route, right
-accept (9) to end it.
+voice off or on, VOLUME MUTE plays or pauses the music as it does on every page
+of the app, MENU goes to the main menu. The confirmation is the same kind of
+screen headed "End?", content icon cancel (101), left negative (15) back to the
+route, right accept (9) to end it.
 
 Without a route the page offers where to go, as menu screens headed "Go to", one
 row per screen: each saved shortcut as two lines (its title, "Home", and the
