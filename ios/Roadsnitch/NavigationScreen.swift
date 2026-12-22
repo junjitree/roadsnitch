@@ -111,16 +111,37 @@ struct NavigationScreen: View {
         .themed()
     }
 
-    /// Shown until a Google key is in use: the map needs one.
+    /// The page without a map, for a rider who has given no Google key:
+    /// the bike and the music are all of the app then, so this is a music
+    /// page with the bike's state, not a request for a key. The key is
+    /// offered once, small, under it.
     private var setup: some View {
         VStack(spacing: Self.gap) {
+            HStack(spacing: Self.gap) {
+                Image(systemName: "motorcycle.fill")
+                    .font(.title)
+                    .foregroundStyle(dash.ready ? Theme.green : Theme.red)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("RoadSnitch").font(.title2.weight(.bold))
+                    Text(dash.ready ? "Bike connected" : "Bike not connected")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                round("gearshape.fill") { showingSettings = true }
+            }
+            .padding(.horizontal, Self.edge)
             Spacer()
-            Text("RoadSnitch").font(.largeTitle.weight(.bold))
-            Text(navigation.hasKey ? navigation.status : "The map needs your Google Maps key. Add it in the settings.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            if hasMusic {
+                player(open: true)
+            } else {
+                Text("Nothing is playing. Start something in Spotify and it shows here and on the dash.")
+                    .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    .padding(.horizontal, Self.edge)
+            }
             Spacer()
-            if hasMusic { music }
-            main("Settings", "gearshape.fill") { showingSettings = true }.padding(.horizontal, Self.edge)
+            Text(navigation.hasKey ? navigation.status : "For the map and navigation, add a Google Maps key in the settings.")
+                .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                .padding(.horizontal, Self.edge)
         }
         .padding(.vertical, Self.gap)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -593,35 +614,39 @@ struct NavigationScreen: View {
     /// upper part, or on the map, closes it again. One symbol serves play
     /// and pause: one that follows the state lags behind the music while
     /// the state comes back.
-    private var music: some View {
+    private var music: some View { player(open: musicOpen) }
+
+    /// The music bar, or opened out into its card: the page without a map
+    /// shows it open always.
+    private func player(open: Bool) -> some View {
         VStack(spacing: Self.gap) {
             HStack(spacing: 14) {
-                let side = musicOpen ? Self.openArtSide : Self.artSide
+                let side = open ? Self.openArtSide : Self.artSide
                 if let art = spotify.art {
                     // Round in the closed bar, to sit in the pill's round
                     // end; a cover with corners in the opened card.
                     Image(uiImage: art).resizable().scaledToFill()
                         .frame(width: side, height: side)
-                        .clipShape(RoundedRectangle(cornerRadius: musicOpen ? 8 : side / 2))
+                        .clipShape(RoundedRectangle(cornerRadius: open ? 8 : side / 2))
                 } else {
                     Image(systemName: "music.note").font(.title2).foregroundStyle(Theme.green)
                         .frame(width: side, height: side)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(spotify.title).font(musicOpen ? .title3.weight(.semibold) : .headline)
-                        .lineLimit(musicOpen ? 2 : 1)
+                    Text(spotify.title).font(open ? .title3.weight(.semibold) : .headline)
+                        .lineLimit(open ? 2 : 1)
                     Text(spotify.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    if musicOpen, let playlist = spotify.playlistName {
+                    if open, let playlist = spotify.playlistName {
                         Text(playlist).font(.subheadline).foregroundStyle(Theme.green).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
-                if !musicOpen { transport("playpause.fill", "Play or pause", Self.target, spotify.togglePlayPause) }
+                if !open { transport("playpause.fill", "Play or pause", Self.target, spotify.togglePlayPause) }
             }
             .frame(minHeight: Self.target)
             .contentShape(Rectangle())
             .onTapGesture { withAnimation { musicOpen.toggle() } }
-            if musicOpen {
+            if open {
                 HStack {
                     Spacer()
                     transport("backward.fill", "Previous", Self.target + 8, spotify.previous)
@@ -641,7 +666,7 @@ struct NavigationScreen: View {
         // out it holds controls, so a card.
         .background(
             Theme.surface,
-            in: RoundedRectangle(cornerRadius: musicOpen ? Self.cornerRadius : Self.musicBar / 2))
+            in: RoundedRectangle(cornerRadius: open ? Self.cornerRadius : Self.musicBar / 2))
         .shadow(radius: 4)
         .padding(.horizontal, Self.edge)
     }
