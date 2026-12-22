@@ -330,11 +330,7 @@ mod tests {
             road: "Ring Road".into(),
             left: None,
         };
-        d.screen_write(&navigation::screen(
-            &guidance,
-            navigation::Layout::OneRow,
-            1,
-        ));
+        d.screen_write(&navigation::screen(&guidance, 1));
         let json = json(&d, true);
         assert!(json.contains(r#""name":"roundabout-2""#), "{json}");
         assert!(json.contains(r#""text":"450 m""#), "{json}");

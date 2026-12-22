@@ -165,24 +165,6 @@ fn to_turn(guidance: &Guidance) -> String {
     }
 }
 
-/// How the guidance screen lays out what it knows. The TFT did not draw a
-/// menu screen with an icon and two lines (see `Pages::playlists_screen`),
-/// and the official app's live screens are an icon with one line or two
-/// lines alone; whether the TFT draws a live screen with an icon and two
-/// lines has not been tried.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Layout {
-    /// The distance to the manoeuvre alone under the icon; the time left
-    /// goes in front of the road in the header, "25 min, Main St". A shape
-    /// the TFT is known to draw.
-    #[default]
-    OneRow,
-    /// The distance under the icon and what is left of the route under
-    /// that, "25 min, 11 km"; the header is the road alone. The untried
-    /// shape, for finding out at the bike.
-    TwoRows,
-}
-
 /// Navigation colours.
 pub(crate) const BASE: Color = Color::Green;
 pub(crate) const LIGHT: Color = Color::GreenLight;
@@ -216,7 +198,6 @@ fn live<'a>(
     header: &'a str,
     content: Icon,
     line1: Option<&'a str>,
-    line2: Option<&'a str>,
     left: Icon,
     right: Icon,
 ) -> LiveScreen<'a> {
@@ -232,39 +213,33 @@ fn live<'a>(
             tint: Color::PureWhite,
         }),
         line1: line1.and_then(white),
-        line2: line2.and_then(white),
+        line2: None,
     }
 }
 
-/// The guidance screen: the manoeuvre's icon with the distance to it
+/// The guidance screen: the manoeuvre's icon with the distance to it alone
 /// under it, end on the left and repeat on the right. The header names the
-/// road when the source knows it; where what is left of the route goes is
-/// the `layout`'s to say. Plain ASCII: whether the TFT's font has any other
-/// separator has not been looked at.
-pub fn screen(guidance: &Guidance, layout: Layout, id: u8) -> Vec<u8> {
+/// road when the source knows it, with the time left in front, "25 min,
+/// Main St": first, so that a long road loses its end to the line's limit
+/// and not the time. One line under the icon is all the TFT draws: sent a
+/// second, it kept the screen before (seen at the bike, build 94), as it
+/// did for the menu screen of that shape (see `Pages::playlists_screen`).
+/// Plain ASCII: whether the TFT's font has any other separator has not been
+/// looked at.
+pub fn screen(guidance: &Guidance, id: u8) -> Vec<u8> {
     let road = if guidance.road.is_empty() {
         NAVIGATING
     } else {
         &guidance.road
     };
-    let (header, left) = match (guidance.left, layout) {
-        (None, _) => (road.to_string(), None),
-        // The time first: a long road loses its end to the line's limit.
-        (Some(left), Layout::OneRow) => (format!("{}, {road}", duration(left.seconds)), None),
-        (Some(left), Layout::TwoRows) => (
-            road.to_string(),
-            Some(format!(
-                "{}, {}",
-                duration(left.seconds),
-                distance(left.metres)
-            )),
-        ),
+    let header = match guidance.left {
+        Some(left) => format!("{}, {road}", duration(left.seconds)),
+        None => road.to_string(),
     };
     live(
         &header,
         guidance.maneuver.icon(),
         Some(&to_turn(guidance)),
-        left.as_deref(),
         Icon::LIVE_CANCEL,
         Icon::LIVE_RETRY,
     )
@@ -276,7 +251,6 @@ pub fn confirm_end_screen(id: u8) -> Vec<u8> {
     live(
         "End?",
         Icon::CANCEL,
-        None,
         None,
         Icon::LIVE_NEGATIVE,
         Icon::LIVE_ACCEPT,
@@ -450,7 +424,7 @@ mod tests {
         expected.extend_from_slice(&[0x06, 53, 0x00, 5]);
         expected.extend_from_slice(b"120 m");
         expected.extend_from_slice(&[0x00, 0x00]);
-        assert_eq!(screen(&guidance, Layout::OneRow, 4), expected);
+        assert_eq!(screen(&guidance, 4), expected);
     }
 
     #[test]
@@ -461,7 +435,7 @@ mod tests {
             road: String::new(),
             left: None,
         };
-        let bytes = screen(&guidance, Layout::OneRow, 0);
+        let bytes = screen(&guidance, 0);
         assert_eq!(&bytes[4..4 + NAVIGATING.len()], NAVIGATING.as_bytes());
     }
 
@@ -491,26 +465,19 @@ mod tests {
     }
 
     #[test]
-    fn the_distance_has_its_row_and_what_is_left_goes_by_the_layout() {
+    fn the_distance_has_its_row_and_the_time_left_leads_the_header() {
         let left = Some(Remaining {
             seconds: 25 * 60,
             metres: 11_000,
         });
-        let guidance = turn(350, left);
-        // One row: the time in the header, no second line.
-        let bytes = screen(&guidance, Layout::OneRow, 0);
+        let bytes = screen(&turn(350, left), 0);
         assert_eq!(&bytes[3..19], b"\x0f25 min, Main St");
+        // The distance, white, and no second line: the TFT draws none.
         assert!(bytes.ends_with(b"\x05350 m\x00\x00"));
-        // Two rows: the road alone above, time and distance left below.
-        let bytes = screen(&guidance, Layout::TwoRows, 0);
+        // Nothing known of what is left: the road alone.
+        let bytes = screen(&turn(350, None), 0);
         assert_eq!(&bytes[3..11], b"\x07Main St");
-        assert!(bytes.ends_with(b"\x05350 m\x00\x0d25 min, 11 km\x00"));
-        // Nothing known of what is left: the road and the distance alone.
-        for layout in [Layout::OneRow, Layout::TwoRows] {
-            let bytes = screen(&turn(350, None), layout, 0);
-            assert_eq!(&bytes[3..11], b"\x07Main St");
-            assert!(bytes.ends_with(b"\x05350 m\x00\x00"));
-        }
+        assert!(bytes.ends_with(b"\x05350 m\x00\x00"));
     }
 
     #[test]

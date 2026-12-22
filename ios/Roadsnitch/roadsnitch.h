@@ -156,9 +156,6 @@ bool roadsnitch_screens_set_finding(RsScreens *screens, const char *place);
 // not start. A null line1 takes this or the finding notice away.
 bool roadsnitch_screens_set_problem(RsScreens *screens, const char *line1,
                                     const char *line2);
-// Whether the guidance screen shows what is left of the route in a second row
-// under the distance, a shape the dash is not known to draw (off at first).
-void roadsnitch_screens_set_two_rows(RsScreens *screens, bool on);
 // Whether a near manoeuvre shows as a popup over the other pages (on at first).
 void roadsnitch_screens_set_turn_popups(RsScreens *screens, bool on);
 // The write that brings the dash's popup up to date, or empty if it is; ask

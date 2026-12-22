@@ -21,15 +21,6 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(keepSpotifyInBackground, forKey: "keep-spotify-in-background") }
     }
 
-    /// The guidance screen's time left goes in a second row under the
-    /// distance, to find out whether the dash draws that.
-    @Published var twoRows = UserDefaults.standard.bool(forKey: "dash-two-rows") {
-        didSet {
-            UserDefaults.standard.set(twoRows, forKey: "dash-two-rows")
-            dash.showTwoRows(twoRows)
-        }
-    }
-
     /// A manoeuvre coming up shows as a bar across the dash's other pages.
     @Published var turnPopups = UserDefaults.standard.object(forKey: "dash-turn-popups") as? Bool ?? true {
         didSet {
@@ -75,7 +66,6 @@ final class AppModel: ObservableObject {
         navigation.onPlaces = { [weak self] in self?.showPlaces() }
         showPlaces()
         dash.showTurnPopups(turnPopups)
-        dash.showTwoRows(twoRows)
         // Woken in the background by the dash: fetch now-playing for its
         // screen without waiting for the app to be opened.
         dash.onReady = { [weak self] in self?.spotify.connect() }

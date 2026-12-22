@@ -151,15 +151,14 @@
     mistaken report and reverted unbuilt.) Not known: whether it speaks with the
     phone locked. The demo route has nothing to say.
   - _The guidance screen's rows._ The distance to the manoeuvre is alone under
-    the icon and the time left leads the header, "25 min, Main St"
-    (`navigation::Layout::OneRow`, the rider's wish for the distance on its own
-    row); the kilometres left are not on the dash in that layout. Settings has a
-    test switch for `Layout::TwoRows`: the road alone in the header, the
-    distance under the icon and "25 min, 11 km" under that. That is an icon with
-    two lines on a live screen, which the official app never sends and the TFT
-    has not been shown; the menu screen of that shape was not drawn. Try it at
-    the bike: if it draws, make it the layout and drop the switch; if not, drop
-    `TwoRows`. Neither layout has been seen, on the fake dash either.
+    the icon and the time left leads the header, "25 min, Main St" (the rider's
+    wish for the distance on its own row); the kilometres left are not on the
+    dash. A second row under the icon is not possible: build 94 had a test
+    switch that sent one, and at the bike (2026-12-22) the TFT did not draw the
+    screen at all and stayed on the "Finding a route" screen before it. So a
+    live screen with an icon and two lines is refused like the menu screen of
+    that shape; the switch and the layout are removed. Not reported from that
+    session: whether the one-row screen, the popups and the places drew.
 - **Stand-in position for screenshots, unseen working.** The Developer toggle
   `GoogleNavigation.elsewhere` makes the app act as if the phone were at
   `standIn`: `lastLocation` returns it (map camera, search bias), a route is

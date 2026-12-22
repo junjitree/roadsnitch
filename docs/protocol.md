@@ -215,10 +215,9 @@ An icon live screen in the navigation colours:
 - **Right action:** live right arrow, retry icon (6), on GreenLight; repeats the
   manoeuvre.
 - **Content:** GreenDark; the manoeuvre's icon in white, line 1 the distance to
-  it, or "Arrived" at the destination; no line 2. A test setting moves what is
-  left to a line 2 ("25 min, 11 km") and leaves the road alone in the header: an
-  icon with two lines, which the official app does not send on a live screen and
-  the TFT has not been shown. Without a "modern display" the icon is the
+  it, or "Arrived" at the destination; no line 2: sent an icon with two lines
+  here, the TFT did not draw the screen and kept the one before (build 94), as
+  with the menu screen of that shape. Without a "modern display" the icon is the
   active-navigation icon (92) and no distance shows.
 
 Presses: PREVIOUS and NEXT change the volume, BACK asks to end, SELECT repeats,
