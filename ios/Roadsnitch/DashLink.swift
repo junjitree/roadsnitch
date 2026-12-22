@@ -321,6 +321,25 @@ final class DashLink: NSObject, ObservableObject {
         if changed { redraw() }
     }
 
+    /// How long the dash says that the voice was turned on or off.
+    private static let voiceNotice: Duration = .seconds(2)
+    private var voiceNoticeEnd: Task<Void, Never>?
+
+    /// Whether the directions are spoken, for the guidance screen's right
+    /// button. `say` adds a short popup saying so, for a press on the dash.
+    func showVoice(_ on: Bool, say: Bool) {
+        let changed = roadsnitch_screens_set_voice(screens, on, say)
+        update(page: changed)
+        guard say else { return }
+        voiceNoticeEnd?.cancel()
+        voiceNoticeEnd = Task { [weak self] in
+            try? await Task.sleep(for: Self.voiceNotice)
+            guard !Task.isCancelled, let self else { return }
+            roadsnitch_screens_end_voice_notice(screens)
+            update(page: false)
+        }
+    }
+
     /// Whether a near manoeuvre shows as a popup over the dash's other
     /// pages.
     func showTurnPopups(_ on: Bool) {

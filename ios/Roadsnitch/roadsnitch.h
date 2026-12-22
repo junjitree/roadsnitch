@@ -87,7 +87,8 @@ typedef enum {
     RS_PRESS_VOLUME_DOWN = 1,
     RS_PRESS_TOGGLE_PLAY_PAUSE = 2,
     RS_PRESS_NEXT_TRACK = 3,
-    RS_PRESS_REPEAT_MANEUVER = 4,
+    // Turn the spoken directions off, or back on.
+    RS_PRESS_TOGGLE_VOICE = 4,
     RS_PRESS_END_ROUTE = 5,
     // Play the playlist roadsnitch_screens_playlist names.
     RS_PRESS_PLAY_PLAYLIST = 6,
@@ -156,6 +157,11 @@ bool roadsnitch_screens_set_finding(RsScreens *screens, const char *place);
 // not start. A null line1 takes this or the finding notice away.
 bool roadsnitch_screens_set_problem(RsScreens *screens, const char *line1,
                                     const char *line2);
+// Whether the directions are spoken, for the guidance screen's right button
+// (on at first). With say, a popup says so until
+// roadsnitch_screens_end_voice_notice. True if the page must be sent again.
+bool roadsnitch_screens_set_voice(RsScreens *screens, bool on, bool say);
+void roadsnitch_screens_end_voice_notice(RsScreens *screens);
 // Whether a near manoeuvre shows as a popup over the other pages (on at first).
 void roadsnitch_screens_set_turn_popups(RsScreens *screens, bool on);
 // The write that brings the dash's popup up to date, or empty if it is; ask

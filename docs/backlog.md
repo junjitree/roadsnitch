@@ -140,17 +140,26 @@
     is too much.
   - Not built: a way to cancel from the dash while a route is being found (back
     only returns to the places; the route still starts).
-  - _Repeat: the spoken one taken out (2026-12-22)._ The guidance page's right
-    button carries the repeat icon and only logs and clicks
-    (`RS_PRESS_REPEAT_MANEUVER` in `AppModel`). Builds 92 to 98 had it speak the
-    step through iOS's voice, since Google's reference lists no call to replay
-    its own prompt (`GMSNavigator`, read 2026-12-22). The rider did not like the
+  - _The right button turns Google's voice off and on, unbuilt and unseen
+    (2026-12-22)._ The rider's choice for the guidance page's right button
+    (`navigation::Press::ToggleVoice`, `RS_PRESS_TOGGLE_VOICE`): it flips
+    `GoogleNavigation.muted`, the same setting as the phone's speaker button,
+    and shows the volume-up icon while the voice is on and the negative cross
+    while it is off. A press from the dash is also said in a popup for
+    `DashLink.voiceNotice` (`navigation::voice_popup`). The icons are known by
+    the official app's names only (LIVE_VOLUME_UP, VOLUME_STATIC,
+    VOLUME_LEVEL_0): what the TFT draws for them, and whether it takes a popup
+    with a volume icon, is for the bike.
+  - _Repeat, declined._ Builds 92 to 98 had the right button speak the step
+    through iOS's voice, since Google's reference lists no call to replay its
+    own prompt (`GMSNavigator`, read 2026-12-22). The rider did not like the
     different voice, and when the repeat and one of Google's prompts overlapped,
-    the music and Google's voice stayed at the lowered volume. Do not bring back
-    a second voice. Untried idea for Google's own voice: switch
-    `GMSNavigator.isGuidanceActive` off and on again, which may make it announce
-    the current step as it does when guidance starts; it sets no destination, so
-    it should not be billed. A guess, not read anywhere.
+    the music and Google's voice stayed at the lowered volume. The official
+    app's repeat is its own synthesizer too (`NavigationActivePage`), which
+    matches only because all its directions are. Do not bring back a second
+    voice. Untried idea for Google's own: switch `GMSNavigator.isGuidanceActive`
+    off and on again, which may make it announce the current step as it does
+    when guidance starts; a guess.
   - _Google's voice and the music: leave the audio session alone._ Google's
     navigation lowers the music under its directions by itself. The phone's log
     from build 98 shows the app's session at `.playback` with options 19 (mix,

@@ -102,6 +102,7 @@ impl Icon {
     pub const LIVE_CANCEL: Icon = Icon(1);
     pub const LIVE_RETRY: Icon = Icon(6);
     pub const LIVE_ACCEPT: Icon = Icon(9);
+    pub const LIVE_VOLUME_UP: Icon = Icon(11);
     pub const LIVE_NEGATIVE: Icon = Icon(15);
 
     /// Arrows on a menu screen.
@@ -121,6 +122,9 @@ impl Icon {
     pub const SEARCH: Icon = Icon(6);
     pub const LOADING: Icon = Icon(89);
     pub const FAVORITE_PLACE: Icon = Icon(96);
+    /// The official app's VOLUME_STATIC and VOLUME_LEVEL_0.
+    pub const VOLUME: Icon = Icon(117);
+    pub const VOLUME_NONE: Icon = Icon(118);
 
     /// Turn-by-turn content icons. An unsuffixed name is the right-hand
     /// icon, `_LEFT` its mirror.

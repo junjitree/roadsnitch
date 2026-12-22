@@ -78,8 +78,11 @@ final class GoogleNavigation: NSObject, ObservableObject {
         didSet {
             UserDefaults.standard.set(muted, forKey: "nav-muted")
             applyVoice()
+            if muted != oldValue { onVoice?(!muted) }
         }
     }
+    /// The voice was turned on or off, on the phone or from the dash.
+    var onVoice: ((Bool) -> Void)?
     @Published private(set) var recents: [Place] {
         didSet { onPlaces?() }
     }

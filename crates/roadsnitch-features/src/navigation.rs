@@ -218,7 +218,8 @@ fn live<'a>(
 }
 
 /// The guidance screen: the manoeuvre's icon with the distance to it alone
-/// under it, end on the left and repeat on the right. The header names the
+/// under it, end on the left and the voice on the right: a speaker while
+/// the directions are spoken, a cross while they are not. The header names the
 /// road when the source knows it, with the time left in front, "25 min,
 /// Main St": first, so that a long road loses its end to the line's limit
 /// and not the time. One line under the icon is all the TFT draws: sent a
@@ -226,7 +227,7 @@ fn live<'a>(
 /// did for the menu screen of that shape (see `Pages::playlists_screen`).
 /// Plain ASCII: whether the TFT's font has any other separator has not been
 /// looked at.
-pub fn screen(guidance: &Guidance, id: u8) -> Vec<u8> {
+pub fn screen(guidance: &Guidance, voice: bool, id: u8) -> Vec<u8> {
     let road = if guidance.road.is_empty() {
         NAVIGATING
     } else {
@@ -241,8 +242,34 @@ pub fn screen(guidance: &Guidance, id: u8) -> Vec<u8> {
         guidance.maneuver.icon(),
         Some(&to_turn(guidance)),
         Icon::LIVE_CANCEL,
-        Icon::LIVE_RETRY,
+        if voice {
+            Icon::LIVE_VOLUME_UP
+        } else {
+            Icon::LIVE_NEGATIVE
+        },
     )
+    .encode(id)
+}
+
+/// The bar that says what a press on the voice button did, since the
+/// button's icon is small: "Voice on" or "Voice off" with the official
+/// app's volume icons, shaped as the manoeuvre popup is. Not seen on the
+/// TFT.
+pub fn voice_popup(voice: bool, id: u8) -> Vec<u8> {
+    let (icon, text) = if voice {
+        (Icon::VOLUME, "Voice on")
+    } else {
+        (Icon::VOLUME_NONE, "Voice off")
+    };
+    Popup {
+        bg: BASE,
+        icon: Some(Tinted {
+            icon,
+            tint: Color::PureWhite,
+        }),
+        text: white(text),
+        actions: None,
+    }
     .encode(id)
 }
 
@@ -354,8 +381,8 @@ pub fn idle_screen(id: u8) -> Vec<u8> {
 pub enum Press {
     VolumeUp,
     VolumeDown,
-    /// Say the next manoeuvre again.
-    Repeat,
+    /// Turn the spoken directions off, or back on.
+    ToggleVoice,
     /// Stop the route; only after the rider confirmed it.
     End,
 }
@@ -414,17 +441,17 @@ mod tests {
         };
         // Header green with the road in white, live body type, body green;
         // left: black arrow, white cancel, green-light; right: black arrow,
-        // white retry, green-light; content green-dark with a white turn-left
+        // white volume-up (the voice is on), green-light; content green-dark with a white turn-left
         // icon, "120 m" in white, no second line.
         let mut expected = vec![0x01, 0x04, 0x05, 7];
         expected.extend_from_slice(b"Main St");
         expected.extend_from_slice(&[0x00, 0x02, 0x05]);
         expected.extend_from_slice(&[0x01, 0x01, 0x01, 0x00, 0x04]);
-        expected.extend_from_slice(&[0x02, 0x01, 0x06, 0x00, 0x04]);
+        expected.extend_from_slice(&[0x02, 0x01, 11, 0x00, 0x04]);
         expected.extend_from_slice(&[0x06, 53, 0x00, 5]);
         expected.extend_from_slice(b"120 m");
         expected.extend_from_slice(&[0x00, 0x00]);
-        assert_eq!(screen(&guidance, 4), expected);
+        assert_eq!(screen(&guidance, true, 4), expected);
     }
 
     #[test]
@@ -435,7 +462,7 @@ mod tests {
             road: String::new(),
             left: None,
         };
-        let bytes = screen(&guidance, 0);
+        let bytes = screen(&guidance, true, 0);
         assert_eq!(&bytes[4..4 + NAVIGATING.len()], NAVIGATING.as_bytes());
     }
 
@@ -470,14 +497,28 @@ mod tests {
             seconds: 25 * 60,
             metres: 11_000,
         });
-        let bytes = screen(&turn(350, left), 0);
+        let bytes = screen(&turn(350, left), true, 0);
         assert_eq!(&bytes[3..19], b"\x0f25 min, Main St");
         // The distance, white, and no second line: the TFT draws none.
         assert!(bytes.ends_with(b"\x05350 m\x00\x00"));
         // Nothing known of what is left: the road alone.
-        let bytes = screen(&turn(350, None), 0);
+        let bytes = screen(&turn(350, None), true, 0);
         assert_eq!(&bytes[3..11], b"\x07Main St");
         assert!(bytes.ends_with(b"\x05350 m\x00\x00"));
+    }
+
+    #[test]
+    fn the_right_button_shows_whether_the_voice_is_on() {
+        let on = screen(&turn(350, None), true, 0);
+        let off = screen(&turn(350, None), false, 0);
+        let differing: Vec<_> = on.iter().zip(&off).filter(|(a, b)| a != b).collect();
+        assert_eq!(on.len(), off.len());
+        assert_eq!(differing, [(&11, &15)], "the right action's icon alone");
+        let mut said = vec![0x02, 9, 0x05, 118, 0x00, 9];
+        said.extend_from_slice(b"Voice off");
+        said.push(0x00);
+        assert_eq!(voice_popup(false, 9), said);
+        assert_eq!(voice_popup(true, 9)[3], 117);
     }
 
     #[test]

@@ -386,7 +386,7 @@ fn route_through_the_c_interface() {
     // SAFETY: live `screens`, valid out-pointer.
     unsafe {
         let shown = take(roadsnitch_screens_write(screens));
-        assert_eq!(shown[2..], navigation::screen(&guidance, 0)[2..]);
+        assert_eq!(shown[2..], navigation::screen(&guidance, true, 0)[2..]);
         // With something left of the route, the time leads the header.
         let left = Remaining {
             seconds: 600,
@@ -411,13 +411,28 @@ fn route_through_the_c_interface() {
             left: Some(left),
             ..guidance.clone()
         };
-        assert_eq!(step(screens)[2..], navigation::screen(&guidance, 0)[2..]);
+        assert_eq!(
+            step(screens)[2..],
+            navigation::screen(&guidance, true, 0)[2..]
+        );
         let code = |c| press_code(c);
         assert_eq!(
             roadsnitch_screens_press(screens, 4, &mut redraw),
-            code(Command::Navigation(navigation::Press::Repeat))
+            code(Command::Navigation(navigation::Press::ToggleVoice))
         );
         assert!(!redraw);
+        // The app turns the voice off as asked: the button shows it, and a
+        // popup says it until it is taken away.
+        assert!(roadsnitch_screens_set_voice(screens, false, true));
+        let shown = take(roadsnitch_screens_write(screens));
+        assert_eq!(shown[2..], navigation::screen(&guidance, false, 0)[2..]);
+        assert!(
+            take(roadsnitch_screens_popup_write(screens)).is_empty(),
+            "this dash was never said to take popups"
+        );
+        roadsnitch_screens_end_voice_notice(screens);
+        assert!(roadsnitch_screens_set_voice(screens, true, false));
+        take(roadsnitch_screens_write(screens));
         assert_eq!(
             roadsnitch_screens_press(screens, 1, &mut redraw),
             code(Command::Music(Press::VolumeUp)),
@@ -566,6 +581,17 @@ fn a_near_manoeuvre_pops_up_off_the_navigation_page() {
             navigation::popup(&guidance(120), 0).unwrap()[2..]
         );
         assert!(popup().is_empty(), "already up");
+        // The voice turned off from the dash: said over the manoeuvre
+        // until it is taken away. From the phone: not said.
+        roadsnitch_screens_set_voice(screens, false, true);
+        assert_eq!(popup()[2..], navigation::voice_popup(false, 0)[2..]);
+        roadsnitch_screens_end_voice_notice(screens);
+        assert_eq!(
+            popup()[2..],
+            navigation::popup(&guidance(120), 0).unwrap()[2..]
+        );
+        roadsnitch_screens_set_voice(screens, true, false);
+        assert!(popup().is_empty(), "a change on the phone is not said");
         set(110);
         assert_eq!(
             popup()[2..],

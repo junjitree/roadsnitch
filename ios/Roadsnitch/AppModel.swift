@@ -21,6 +21,10 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(keepSpotifyInBackground, forKey: "keep-spotify-in-background") }
     }
 
+    /// The voice is being turned on or off by a press on the dash, which
+    /// then says so; a change on the phone is not announced there.
+    private var voiceFromDash = false
+
     /// A manoeuvre coming up shows as a bar across the dash's other pages.
     @Published var turnPopups = UserDefaults.standard.object(forKey: "dash-turn-popups") as? Bool ?? true {
         didSet {
@@ -63,6 +67,11 @@ final class AppModel: ObservableObject {
             case nil: self?.dash.showProblem(nil)
             }
         }
+        navigation.onVoice = { [weak self] on in
+            guard let self else { return }
+            dash.showVoice(on, say: voiceFromDash)
+        }
+        dash.showVoice(!navigation.muted, say: false)
         navigation.onPlaces = { [weak self] in self?.showPlaces() }
         showPlaces()
         dash.showTurnPopups(turnPopups)
@@ -127,8 +136,11 @@ final class AppModel: ObservableObject {
         case Int32(RS_PRESS_PLAY_PLAYLIST.rawValue): spotify.playPlaylist(at: dash.playlistIndex); sound.play()
         case Int32(RS_PRESS_VOLUME_UP.rawValue): volume.up(); sound.play()
         case Int32(RS_PRESS_VOLUME_DOWN.rawValue): volume.down(); sound.play()
-        case Int32(RS_PRESS_REPEAT_MANEUVER.rawValue):
-            log.add("repeat manoeuvre: no voice guidance yet")
+        case Int32(RS_PRESS_TOGGLE_VOICE.rawValue):
+            // The dash says what the press did; `onVoice` draws the button.
+            voiceFromDash = true
+            navigation.muted.toggle()
+            voiceFromDash = false
             sound.play()
         case Int32(RS_PRESS_START_ROUTE.rawValue):
             let places = navigation.dashPlaces.all

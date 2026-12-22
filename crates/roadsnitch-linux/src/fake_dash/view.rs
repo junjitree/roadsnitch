@@ -53,6 +53,7 @@ fn icon_name(place: Place, icon: Icon) -> String {
             Icon::LIVE_RETRY => Some("retry"),
             Icon::LIVE_ACCEPT => Some("accept"),
             Icon::LIVE_NEGATIVE => Some("negative"),
+            Icon::LIVE_VOLUME_UP => Some("volume-up"),
             _ => None,
         },
         Place::MenuArrow => match icon {
@@ -73,6 +74,8 @@ fn icon_name(place: Place, icon: Icon) -> String {
             Icon::SEARCH => Some("search"),
             Icon::LOADING => Some("loading"),
             Icon::FAVORITE_PLACE => Some("favorite-place"),
+            Icon::VOLUME => Some("volume"),
+            Icon::VOLUME_NONE => Some("volume-none"),
             _ => turn_name(icon),
         },
     };
@@ -330,10 +333,10 @@ mod tests {
             road: "Ring Road".into(),
             left: None,
         };
-        d.screen_write(&navigation::screen(&guidance, 1));
+        d.screen_write(&navigation::screen(&guidance, true, 1));
         let json = json(&d, true);
         assert!(json.contains(r#""name":"roundabout-2""#), "{json}");
         assert!(json.contains(r#""text":"450 m""#), "{json}");
-        assert!(json.contains(r#""name":"retry""#), "{json}");
+        assert!(json.contains(r#""name":"volume-up""#), "{json}");
     }
 }

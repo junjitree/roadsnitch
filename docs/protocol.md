@@ -212,19 +212,24 @@ An icon live screen in the navigation colours:
   Green.
 - **Left action:** live left arrow, cancel icon (1), on GreenLight; ends the
   route through a confirmation.
-- **Right action:** live right arrow, retry icon (6), on GreenLight; repeats the
-  manoeuvre.
+- **Right action:** live right arrow on GreenLight; turns the spoken directions
+  off or on, and shows which: the volume-up icon (11) while they are spoken, the
+  negative icon (15) while they are not. A press is also said in a popup for a
+  moment, "Voice on" or "Voice off" on Green with the volume icon (117) or the
+  level-0 one (118). The official app has a repeat here (retry icon, 6), spoken
+  by its own synthesizer; neither the icons nor the popup have been seen on the
+  TFT.
 - **Content:** GreenDark; the manoeuvre's icon in white, line 1 the distance to
   it, or "Arrived" at the destination; no line 2: sent an icon with two lines
   here, the TFT did not draw the screen and kept the one before (build 94), as
   with the menu screen of that shape. Without a "modern display" the icon is the
   active-navigation icon (92) and no distance shows.
 
-Presses: PREVIOUS and NEXT change the volume, BACK asks to end, SELECT repeats,
-VOLUME MUTE plays or pauses the music as on the music page, MENU goes to the
-main menu. The confirmation is the same kind of screen headed "End?", content
-icon cancel (101), left negative (15) back to the route, right accept (9) to end
-it.
+Presses: PREVIOUS and NEXT change the volume, BACK asks to end, SELECT turns the
+voice off or on, VOLUME MUTE plays or pauses the music as on the music page,
+MENU goes to the main menu. The confirmation is the same kind of screen headed
+"End?", content icon cancel (101), left negative (15) back to the route, right
+accept (9) to end it.
 
 Without a route the page offers where to go, as menu screens headed "Go to", one
 row per screen: each saved shortcut as two lines (its title, "Home", and the

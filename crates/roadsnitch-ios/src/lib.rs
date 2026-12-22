@@ -342,6 +342,9 @@ pub struct RsScreens {
     /// The popup the dash was last sent, under a fixed request ID; `None`
     /// when it shows none.
     popup_shown: Option<Vec<u8>>,
+    /// The voice was just turned on or off from the dash: said in a popup
+    /// until `roadsnitch_screens_end_voice_notice`.
+    voice_said: Option<bool>,
 }
 
 impl RsScreens {
@@ -349,6 +352,9 @@ impl RsScreens {
     /// route's manoeuvre once it is near, on every page but navigation's
     /// own, which show it already.
     fn popup(&self, id: u8) -> Option<Vec<u8>> {
+        if let (true, Some(voice)) = (self.popups, self.voice_said) {
+            return Some(navigation::voice_popup(voice, id));
+        }
         if !self.popups
             || !self.turn_popups
             || matches!(self.pages.page(), Page::Navigation | Page::ConfirmEnd)
@@ -389,6 +395,7 @@ pub extern "C" fn roadsnitch_screens_new() -> *mut RsScreens {
         popups: false,
         turn_popups: true,
         popup_shown: None,
+        voice_said: None,
     }))
 }
 
@@ -580,6 +587,37 @@ pub unsafe extern "C" fn roadsnitch_screens_set_problem(
     // SAFETY: forwarded from this function's contract.
     let notice = (!line1.is_null()).then(|| unsafe { Notice::Problem(text(line1), text(line2)) });
     screens.change(|s| s.pages.set_notice(notice))
+}
+
+/// Whether the directions are spoken, which the guidance screen's right
+/// button shows. With `say`, a popup says so too, until
+/// `roadsnitch_screens_end_voice_notice`: for a change made from the dash.
+/// Returns whether the page must be sent again.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_voice(
+    screens: *mut RsScreens,
+    on: bool,
+    say: bool,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    if say {
+        screens.voice_said = Some(on);
+    }
+    screens.change(|s| s.pages.set_voice(on))
+}
+
+/// Takes away the popup that said the voice was turned on or off.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_end_voice_notice(screens: *mut RsScreens) {
+    // SAFETY: guaranteed by the caller as documented above.
+    unsafe { &mut *screens }.voice_said = None;
 }
 
 /// Whether a near manoeuvre shows as a popup over the pages that are not
@@ -859,8 +897,8 @@ const PRESSES: [(&str, Command); 9] = [
     ),
     ("RS_PRESS_NEXT_TRACK", Command::Music(Press::NextTrack)),
     (
-        "RS_PRESS_REPEAT_MANEUVER",
-        Command::Navigation(navigation::Press::Repeat),
+        "RS_PRESS_TOGGLE_VOICE",
+        Command::Navigation(navigation::Press::ToggleVoice),
     ),
     (
         "RS_PRESS_END_ROUTE",
