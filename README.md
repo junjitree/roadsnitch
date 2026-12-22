@@ -12,11 +12,53 @@ so using RoadSnitch replaces the official app until you reset the pairing.
 
 ## Status
 
-Music (Spotify) works on the bike: now-playing, play/pause, next track, volume,
-with the phone locked, and reconnecting after the ignition. Navigation screens,
-the main menu and playlists are built and not yet tried on the bike. See
-[`docs/plan/00-index.md`](docs/plan/00-index.md) for the phases and
-[`docs/backlog.md`](docs/backlog.md) for what is open.
+Music (Spotify) works on the bike: now-playing, playlists, play/pause, next and
+previous track, volume, with the phone locked, and reconnecting after the
+ignition. Navigation works against a fake dash at the desk and has only partly
+been tried on the bike. See [`docs/plan/00-index.md`](docs/plan/00-index.md) for
+the phases and [`docs/backlog.md`](docs/backlog.md) for what is open.
+
+## Setting it up
+
+Music alone needs the first three steps. Navigation adds the fourth. Nothing
+here has been walked through by anyone but the author, on one phone and one
+bike, so expect to adjust.
+
+You need: an iPhone on iOS 17 or later, a computer for the first install,
+Spotify Premium, and the bike.
+
+1. **Install the app.** It is not on the App Store, so it is sideloaded with
+   [SideStore](https://sidestore.io), which signs it with your own Apple ID.
+   Follow SideStore's instructions to install SideStore itself (that is the part
+   that needs the computer), then add this source in SideStore and install
+   RoadSnitch from it:
+   `https://github.com/junjitree/roadsnitch/releases/latest/download/source.json`.
+   With a free Apple ID the app must be refreshed in SideStore every 7 days.
+2. **Give it your own Spotify app.** Spotify only lets an app connect under the
+   bundle ID its developer registered, and sideloading gives your copy a bundle
+   ID of its own, so the client ID a build comes with works for nobody else.
+   - Open RoadSnitch's settings and read your bundle ID under "Build"; it looks
+     like `com.junjitree.roadsnitch.XXXXXXXXXX`.
+   - In the
+     [Spotify developer dashboard](https://developer.spotify.com/dashboard)
+     create an app with the redirect URI `roadsnitch://spotify-callback`, the
+     iOS SDK enabled, and that bundle ID.
+   - Paste the new app's client ID into "Your own Spotify client ID" in
+     RoadSnitch's settings, close and reopen RoadSnitch, and tap "Connect
+     Spotify". Tap it a second time if the settings ask, to allow playlists.
+   - Delete Apple's Music app from the phone if you want the handlebar to start
+     Spotify while it is closed: iOS otherwise hands the first press to Music.
+3. **Pair the bike.** The dash keeps one pairing. On the dash, reset its
+   Bluetooth pairing; while it shows that it is proceeding, tap "Scan for the
+   dash" in RoadSnitch's settings and pick it (it appears as `HONDA BTU …`). To
+   go back to the official app, reset the pairing on the dash again.
+4. **For navigation, add your own Google key.** In Google Cloud make a project
+   with billing switched on, enable "Navigation SDK", "Maps SDK for iOS" and
+   "Places API (New)", and create an API key restricted to iOS apps with your
+   bundle ID. Paste it into RoadSnitch's settings; it is kept in the phone's
+   Keychain and never leaves it except to Google. Each route asks Google for one
+   destination, which is what Google bills; the settings have a daily limit on
+   them. Read the next section first. Without a key the app is a music page.
 
 ## Navigation and Google's terms
 

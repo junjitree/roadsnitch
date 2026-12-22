@@ -79,20 +79,19 @@
   cards, the search dropdown, the opened music card) is a rounded rectangle.
   `NavigationScreen` was changed to that, unseen. `SettingsScreen` and
   `FavoritesSheet` were not looked at for it.
-- **Setup for other people: README later, no setup page (the rider's call,
-  2026-12-22).** A first-run setup page was considered and declined: what is
-  hard happens outside the app (sideloading with SideStore from a computer, a
-  Spotify developer app, a Google Cloud key with billing, resetting the dash's
-  pairing), so the app could only list homework. To write instead, once the
-  features settle: a setup section in the README. Open with it:
-  - Whether anyone else can use the built-in Spotify client ID is unverified.
-    Reasons to doubt it: Spotify limits an unreviewed app to users its owner
-    adds, and SideStore signs each person's copy under a different bundle ID,
-    which the dashboard entry names. If not, the app needs a field for a client
-    ID, as it has for the Google key; build it when someone asks.
-  - Without a Google key `NavigationScreen` shows only `setup`, a pointer to the
-    settings, so the app is of no use for music alone. Suggested and not
-    decided: a music-only main page for that case.
+- **Setup for other people is in the README, unproven (2026-12-22).** The rider
+  chose a README section over a setup page in the app. It is written from this
+  project's own notes of one install; nobody else has followed it. Guesses in
+  it: that every rider needs their own Spotify developer app (the bundle ID
+  differs per Apple ID; whether Spotify checks it for the web fallback too was
+  not tested), that SideStore's own instructions are enough for the first
+  install (ours needed a pairing file, a local VPN profile and several retries),
+  and that the dash can be scanned for while it shows "proceeding". For that
+  reader the app also has a field for their own Spotify client ID
+  (`SpotifyController.ownClientID`, read at launch) and a music page when there
+  is no Google key (`NavigationScreen.setup`), both unbuilt and unseen. Not
+  done: the dash's menu still offers Navigation without a key, where a route
+  asked for answers "No Google key".
 - **Dash navigation: places, time left and turn popups; seen on the fake dash,
   not at the bike.** Built in `roadsnitch_features::navigation`, `places` and
   `pages`. The rider ran build 89 against the fake dash (2026-12-22) and
