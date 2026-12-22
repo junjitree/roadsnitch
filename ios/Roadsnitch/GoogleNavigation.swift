@@ -81,6 +81,11 @@ final class GoogleNavigation: NSObject, ObservableObject {
             if muted != oldValue { onVoice?(!muted) }
         }
     }
+    /// Kept quiet whatever `muted` says: the voice would come out of the
+    /// phone's speaker. Not shown as "voice off": the rider did not ask.
+    var silenced = false {
+        didSet { applyVoice() }
+    }
     /// The voice was turned on or off, on the phone or from the dash.
     var onVoice: ((Bool) -> Void)?
     @Published private(set) var recents: [Place] {
@@ -405,7 +410,7 @@ final class GoogleNavigation: NSObject, ObservableObject {
     }
 
     private func applyVoice() {
-        session?.navigator?.voiceGuidance = muted ? .silent : .alertsAndGuidance
+        session?.navigator?.voiceGuidance = muted || silenced ? .silent : .alertsAndGuidance
     }
 
     /// Start guidance on the previewed route: the dash and the voice begin.

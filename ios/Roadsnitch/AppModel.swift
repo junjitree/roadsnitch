@@ -1,3 +1,4 @@
+import AVFAudio
 import Foundation
 
 /// Wires the sources to the dash: track changes redraw the dash's music
@@ -25,6 +26,32 @@ final class AppModel: ObservableObject {
     /// The voice is being turned on or off by a press on the dash, which
     /// then says so; a change on the phone is not announced there.
     private var voiceFromDash = false
+
+    /// Presses on the dash start no music, and the directions are not
+    /// spoken, while the sound would come out of the phone's own speaker.
+    /// The buttons on the phone are not held to it.
+    @Published var requireHeadphones = UserDefaults.standard.object(forKey: "require-headphones") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(requireHeadphones, forKey: "require-headphones")
+            outputChanged()
+        }
+    }
+    private var lacksHeadphones: Bool { requireHeadphones && !AudioOutput.headphones }
+    private var outputObserver: NSObjectProtocol?
+    /// What `outputChanged` last logged, so that it logs changes only.
+    private var loggedOutput = ""
+
+    /// The music pauses when the bike is gone and plays again when it is
+    /// back.
+    @Published var ignitionMusic = UserDefaults.standard.object(forKey: "ignition-music") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(ignitionMusic, forKey: "ignition-music") }
+    }
+    /// How long the dash must stay gone before the music pauses: a link
+    /// that drops and comes straight back is not the ignition.
+    private static let ignitionGrace: Duration = .seconds(3)
+    private var bikeGone: Task<Void, Never>?
+    /// The music was paused because the bike went, so it is owed a resume.
+    private var pausedForBike = false
 
     /// A manoeuvre coming up shows as a bar across the dash's other pages.
     @Published var turnPopups = UserDefaults.standard.object(forKey: "dash-turn-popups") as? Bool ?? true {
@@ -79,7 +106,53 @@ final class AppModel: ObservableObject {
         dash.showTurnPopups(turnPopups)
         // Woken in the background by the dash: fetch now-playing for its
         // screen without waiting for the app to be opened.
-        dash.onReady = { [weak self] in self?.spotify.connect() }
+        dash.onReady = { [weak self] in
+            self?.spotify.connect()
+            self?.bikeBack()
+        }
+        dash.onLost = { [weak self] in self?.bikeLost() }
+        outputObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.outputChanged() }
+        }
+        outputChanged()
+    }
+
+    /// Headphones came or went, or are no longer asked for.
+    private func outputChanged() {
+        let lacks = lacksHeadphones
+        let output = "audio: out through \(AudioOutput.names)\(lacks ? "; no headphones" : "")"
+        if output != loggedOutput {
+            loggedOutput = output
+            log.add(output)
+        }
+        navigation.silenced = lacks
+        if !lacks { spotify.headphonesFound() }
+    }
+
+    /// The dash is gone. If it stays gone and music plays, pause it.
+    private func bikeLost() {
+        bikeGone?.cancel()
+        guard ignitionMusic else { return }
+        bikeGone = Task { [weak self] in
+            try? await Task.sleep(for: Self.ignitionGrace)
+            guard !Task.isCancelled, let self, !dash.ready, AudioOutput.audible else { return }
+            log.add("bike gone: pausing the music")
+            pausedForBike = true
+            spotify.togglePlayPause()
+        }
+    }
+
+    /// The dash is back. Play again what `bikeLost` paused, unless
+    /// something plays already or it would play from the phone's speaker.
+    private func bikeBack() {
+        bikeGone?.cancel()
+        guard pausedForBike else { return }
+        pausedForBike = false
+        guard ignitionMusic, !AudioOutput.audible, !lacksHeadphones else { return }
+        log.add("bike back: playing the music again")
+        spotify.togglePlayPause()
     }
 
     private func showPlaces() {
@@ -116,6 +189,15 @@ final class AppModel: ObservableObject {
         if music.contains(command), spotify.starting {
             // No sound: the press was not taken, and the dash says why.
             log.add("press \(function): ignored while Spotify starts")
+            return
+        }
+        // With music playing a press pauses or skips; into silence it would
+        // start the music, on the phone's speaker.
+        let starts = music.contains(command) || command == Int32(RS_PRESS_PLAY_PLAYLIST.rawValue)
+        if starts, lacksHeadphones, !AudioOutput.audible {
+            log.add("press \(function): not taken without headphones")
+            spotify.refuseWithoutHeadphones()
+            if pageChanged { dash.resend() }
             return
         }
         if music.contains(command), spotify.waitsForSpotify {

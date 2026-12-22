@@ -140,6 +140,12 @@ final class SpotifyController: NSObject, ObservableObject {
     var waitsForSpotify: Bool { closed && UIApplication.shared.applicationState != .active }
     /// Shown on the dash in place of the track while set.
     private var note: (title: String, detail: String)?
+    /// A press was refused for want of headphones: the dash says so, under
+    /// any other note, until a press is taken or headphones are there.
+    private var wantsHeadphones = false {
+        didSet { if wantsHeadphones != oldValue { publish() } }
+    }
+    private static let headphonesNote = (title: "Connect headphones", detail: "then press play")
 
     /// Called with app name, title, artist and whether it plays, whenever
     /// one of them changes.
@@ -433,6 +439,7 @@ final class SpotifyController: NSObject, ObservableObject {
     /// background goes nowhere unless Spotify's servers list it again.
     private func perform(_ command: Command) {
         log.add("press: \(command)")
+        wantsHeadphones = false
         if waitsForSpotify {
             Task {
                 // `readPlayer` clears `closed` once Spotify is listed.
@@ -475,6 +482,13 @@ final class SpotifyController: NSObject, ObservableObject {
             connect()
         }
     }
+
+    /// A press that would have started the music was not taken, because
+    /// it would have played from the phone's speaker: say so on the dash.
+    func refuseWithoutHeadphones() { wantsHeadphones = true }
+
+    /// Headphones are connected, or no longer asked for.
+    func headphonesFound() { wantsHeadphones = false }
 
     func togglePlayPause() { perform(.togglePlayPause) }
     func next() { perform(.next) }
@@ -685,6 +699,7 @@ final class SpotifyController: NSObject, ObservableObject {
             return
         }
         log.add("press: playlist \(index + 1) of \(playlists.count)")
+        wantsHeadphones = false
         let playlist = playlists[index]
         // The playlist's name over empty lines until Spotify reports a
         // track from it: the music page showed the song before meanwhile,
@@ -943,7 +958,7 @@ final class SpotifyController: NSObject, ObservableObject {
     func publish() {
         // Headed by the playlist it plays from, if it is one of the rider's.
         let header = playlists.first { plays($0, in: context) }.map { Self.header($0.name) } ?? "Spotify"
-        if let note {
+        if let note = note ?? (wantsHeadphones ? Self.headphonesNote : nil) {
             onTrack?(header, note.title, note.detail, !paused)
         } else {
             // The screen has no play or pause button to show the state by.

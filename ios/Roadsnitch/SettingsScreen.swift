@@ -134,6 +134,13 @@ struct SettingsScreen: View {
                         )
                     }
 
+                    Section("Riding") {
+                        Toggle("Start music from the dash only with headphones", isOn: $model.requireHeadphones)
+                        Text("Without them the dash says to connect headphones, and directions are not spoken.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Toggle("Pause with the bike off, play again when it is back", isOn: $model.ignitionMusic)
+                    }
+
                     Section("Button sound") {
                         Toggle("Sound on handlebar presses", isOn: $sound.enabled)
                         Button("Play it", action: sound.play)
