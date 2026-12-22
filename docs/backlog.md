@@ -2,24 +2,29 @@
 
 - **Headphones required, and music following the ignition: built, never run
   (2026-12-23).** Two switches under "Riding" in the settings, both on by
-  default (`AppModel.requireHeadphones`, `AppModel.ignitionMusic`). None of it
-  has been compiled or tried. Headphones: a dash press that would start music
-  into silence is refused while sound would leave by the phone's own speakers
-  (`AudioOutput.headphones`, read from the audio route, which is not changed),
-  and the music page says "Connect headphones"; Google's voice is kept silent
-  then too (`GoogleNavigation.silenced`), while the dash's voice button still
-  shows what the rider chose. The phone's own buttons are not held to it. A
-  playlist picked while refused is not remembered: the next play press resumes
-  what played before. Ignition: `DashLink.onLost` pauses playing music once the
-  dash has been gone for `AppModel.ignitionGrace`, and `onReady` plays it again
-  if that pause was ours, nothing plays, and headphones are there. Guesses to
-  check on the phone: that the route and `isOtherAudioPlaying` read true to life
-  while the app is in the background; that the app stays awake for the grace
-  period after a disconnect; that a helmet headset reports as something other
-  than the built-in speaker; and that walking out of the bike's range, which
-  looks the same as ignition off, pausing the music is acceptable. The pause is
-  a toggle sent when audio is heard, so audio from another app would be toggled
-  instead.
+  default (`AppModel.requireHeadphones`, `AppModel.ignitionMusic`). Build 102
+  has both. Seen on the fake dash with its computer's Bluetooth switched off and
+  on (log, 2026-12-23): the music paused 3 s after the disconnect and played
+  again when the dash was ready, with the phone left alone. The headphones half
+  has not been tried, and neither half at the bike. Stopping the fake dash does
+  not test the pause: it keeps the link and withdraws its services, which is not
+  what `DashLink.onLost` follows (a change to follow that too was made and taken
+  back at the rider's word, since a bike drops the link). Headphones: a dash
+  press that would start music into silence is refused while sound would leave
+  by the phone's own speakers (`AudioOutput.headphones`, read from the audio
+  route, which is not changed), and the music page says "Connect headphones";
+  Google's voice is kept silent then too (`GoogleNavigation.silenced`), while
+  the dash's voice button still shows what the rider chose. The phone's own
+  buttons are not held to it. A playlist picked while refused is not remembered:
+  the next play press resumes what played before. Ignition: `DashLink.onLost`
+  pauses playing music once the dash has been gone for `AppModel.ignitionGrace`,
+  and `onReady` plays it again if that pause was ours, nothing plays, and
+  headphones are there. Guesses to check on the phone: that the route and
+  `isOtherAudioPlaying` read true to life while the app is in the background;
+  that a helmet headset reports as something other than the built-in speaker;
+  and that walking out of the bike's range, which looks the same as ignition
+  off, pausing the music is acceptable. The pause is a toggle sent when audio is
+  heard, so audio from another app would be toggled instead.
 
 - **Weather page: built, never run (2026-12-23).** A third main-menu item
   (`pages::Item::Weather`, `weather::Weather`) showing now and the hours of
