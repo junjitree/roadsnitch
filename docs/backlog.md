@@ -516,16 +516,6 @@
     through which an accessory, not an app, reads notifications and answers or
     declines calls. The TFT's firmware is not ours; a box between phone and bike
     could use it, and could show callers and messages too.
-- **Fake dash: refuse menu screens the TFT cannot draw.** The CBR650R kept its
-  last screen when sent a menu screen with an icon and two text lines
-  (2026-12-20, build 42: acknowledged with receipt status 1, not drawn), and
-  drew the list once it was sent as the official app's shapes (build 43, seen by
-  the rider): an icon with one line (`MenuScreen.IconBuilder`) or two lines with
-  no icon. `roadsnitch-linux`'s fake dash draws the refused shape without
-  complaint, which is how it passed at the desk. To do when development resumes
-  (the rider's call): make the fake dash keep its previous screen for that shape
-  and say so in its log, so it fails the way the bike does. Not checked: whether
-  live screens and popups have shapes the TFT refuses too.
 - **Playlists built, not yet run (2026-12-20).** The rider's shape: menu, then
   music, then the list ("Now playing" and each playlist), then the music page.
   Declined on the way: Playlists as its own main-menu item (build 28), and a

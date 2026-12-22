@@ -168,6 +168,12 @@ impl Dash {
                     hex(write)
                 ));
                 match d.body {
+                    // As the CBR650R's TFT does: acknowledged, not drawn,
+                    // and the screen before stays (seen for a menu screen
+                    // in build 42 and a live screen in build 94).
+                    Command::Live(_) | Command::Menu(_) if icon_and_two_lines(&d.body) => {
+                        self.note("  not drawn: an icon with two lines, which the TFT refuses")
+                    }
                     Command::Live(_) | Command::Menu(_) => self.screen = Some(write.to_vec()),
                     Command::Popup(p) => {
                         self.popup = (p.icon.is_some() || p.text.is_some()).then(|| write.to_vec())
@@ -224,6 +230,17 @@ fn kind(c: &Command<'_>) -> &'static str {
         Command::Indicators(_) => "indicators",
         Command::RequestAppMode => "app mode",
     }
+}
+
+/// The shape the TFT does not draw: a content icon with both text lines.
+/// It draws an icon with one line, and two lines with no icon.
+fn icon_and_two_lines(screen: &Command<'_>) -> bool {
+    let (icon, line1, line2) = match screen {
+        Command::Live(s) => (s.content_icon, s.line1, s.line2),
+        Command::Menu(s) => (s.content_icon, s.line1, s.line2),
+        _ => return false,
+    };
+    icon.is_some() && line1.is_some() && line2.is_some()
 }
 
 #[cfg(test)]
@@ -301,7 +318,57 @@ mod tests {
         }
         .encode(4);
         assert_eq!(d.screen_write(&menu), Some([0x01, 4, 0x01]));
-        assert_eq!(d.screen, Some(menu));
+        assert_eq!(d.screen, Some(menu.clone()));
+        // An icon with two lines is acknowledged and not drawn, on either
+        // kind of screen; with one line, or with no icon, it is.
+        let text = |text| {
+            Some(screen::Text {
+                text,
+                color: Color::PureWhite,
+            })
+        };
+        let icon = Some(screen::Tinted {
+            icon: screen::Icon::MUSIC,
+            tint: Color::PureWhite,
+        });
+        let shaped = |content_icon, line2, id| {
+            screen::MenuScreen {
+                header_bg: Color::Green,
+                header: None,
+                body_bg: Color::GreenLight,
+                up: None,
+                down: None,
+                left: None,
+                right: None,
+                content_icon,
+                line1: text("one"),
+                line2,
+            }
+            .encode(id)
+        };
+        assert_eq!(
+            d.screen_write(&shaped(icon, text("two"), 9)),
+            Some([0x01, 9, 0x01])
+        );
+        assert_eq!(d.screen, Some(menu), "the screen before stays");
+        let live = screen::LiveScreen {
+            header_bg: Color::Green,
+            header: None,
+            body_bg: Color::Green,
+            left: None,
+            right: None,
+            content_bg: Color::GreenDark,
+            content_icon: icon,
+            line1: text("one"),
+            line2: text("two"),
+        }
+        .encode(10);
+        d.screen_write(&live);
+        assert_ne!(d.screen, Some(live));
+        for drawn in [shaped(icon, None, 11), shaped(None, text("two"), 12)] {
+            d.screen_write(&drawn);
+            assert_eq!(d.screen, Some(drawn));
+        }
         d.screen_write(&active_indicators(5, 0x04));
         assert_eq!(d.indicators, 0x04);
         d.screen_write(&empty_popup(6));
