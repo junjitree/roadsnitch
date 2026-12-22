@@ -111,7 +111,7 @@ pub enum Press {
     /// The screen's right button.
     NextTrack,
     TogglePlayPause,
-    /// Leaves the music page for the main menu.
+    /// Leaves the music page for the list it was picked from.
     Menu,
 }
 

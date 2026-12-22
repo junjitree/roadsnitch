@@ -429,7 +429,13 @@ final class DashLink: NSObject, ObservableObject {
                 do {
                     if pageDue {
                         pageDue = false
-                        try await sendScreen(Rust.take(roadsnitch_screens_write(screens)))
+                        do {
+                            try await sendScreen(Rust.take(roadsnitch_screens_write(screens)))
+                        } catch {
+                            // Still owed: sent with the next update.
+                            pageDue = true
+                            throw error
+                        }
                     }
                     let popup = Rust.take(roadsnitch_screens_popup_write(screens))
                     if !popup.isEmpty { try await sendScreen(popup) }
@@ -622,7 +628,6 @@ final class DashLink: NSObject, ObservableObject {
         if failures > 0 { log.add("warning: \(failures) assignment(s) refused") }
     }
 
-    /// Send a screen command and log its receipt.
     /// Reads and listens to every probed characteristic that allows it.
     private func probe() {
         for c in probed {
@@ -639,6 +644,7 @@ final class DashLink: NSObject, ObservableObject {
         return all.filter { p.contains($0.0) }.map(\.1).joined(separator: ", ")
     }
 
+    /// Send a screen command and log its receipt.
     private func sendScreen(_ command: Data) async throws {
         drain(RS_UUID_DATA_CONTROL_POINT)
         try await write(RS_UUID_DATA_CONTROL_POINT, command, "screen")

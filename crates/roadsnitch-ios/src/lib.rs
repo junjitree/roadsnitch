@@ -83,6 +83,11 @@ pub unsafe extern "C" fn roadsnitch_bytes_free(bytes: RsBytes) {
 /// `list` must come from this library and not have been freed before.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn roadsnitch_bytes_list_free(list: RsBytesList) {
+    // No list of this library's has a null pointer, but a zeroed one does,
+    // and the app frees whatever it holds.
+    if list.items.is_null() {
+        return;
+    }
     // SAFETY: built by `RsBytesList::new` from a boxed slice of this length.
     let items = unsafe { Box::from_raw(ptr::slice_from_raw_parts_mut(list.items, list.len)) };
     for bytes in items {
@@ -349,9 +354,9 @@ pub struct RsScreens {
 }
 
 impl RsScreens {
-    /// The popup the dash should show now, under this request ID: the
-    /// route's manoeuvre once it is near, on every page but navigation's
-    /// own, which show it already.
+    /// The popup the dash should show now, under this request ID: a voice
+    /// notice if one is up, else the route's manoeuvre once it is near, on
+    /// every page but navigation's own, which show it already.
     fn popup(&self, id: u8) -> Option<Vec<u8>> {
         if let (true, Some(voice)) = (self.popups, self.voice_said) {
             return Some(navigation::voice_popup(voice, id));
@@ -379,7 +384,7 @@ impl RsScreens {
     }
 }
 
-/// Start on the music page with an empty, paused track. Free with
+/// Start on the main menu with an empty, paused track. Free with
 /// `roadsnitch_screens_free`.
 #[unsafe(no_mangle)]
 pub extern "C" fn roadsnitch_screens_new() -> *mut RsScreens {
@@ -490,7 +495,10 @@ pub unsafe extern "C" fn roadsnitch_screens_set_playlists(
 }
 
 /// The index, in the list last given to `roadsnitch_screens_set_playlists`,
-/// of the playlist an `RS_PRESS_PLAY_PLAYLIST` press asked for.
+/// of the playlist the playlists page shows or last had picked. Read right
+/// after an `RS_PRESS_PLAY_PLAYLIST` press it is the playlist asked for;
+/// the pick is not kept apart from the page's place, so a later move on
+/// that page, or a shorter list, changes it.
 ///
 /// # Safety
 /// `screens` must be live.
@@ -692,9 +700,10 @@ pub unsafe extern "C" fn roadsnitch_screens_set_turn_popups(screens: *mut RsScre
 }
 
 /// The write that brings the dash's popup up to date: the near manoeuvre,
-/// or an empty popup to take the last one away. Empty when the dash already
-/// shows what it should. Ask after anything that changes the route or the
-/// page.
+/// a voice notice, or an empty popup to take the last one away. Empty when
+/// the last popup written is already the one wanted: the write is taken as
+/// shown, whether or not it reached the dash. Ask after anything that
+/// changes the route, the page, the voice notice or the turn-popup switch.
 ///
 /// # Safety
 /// `screens` must be live.

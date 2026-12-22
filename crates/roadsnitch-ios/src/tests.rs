@@ -84,6 +84,86 @@ fn header_numbers_match_rust() {
 }
 
 #[test]
+fn uuids_are_the_dash_s() {
+    // As the dash advertises them (`docs/protocol.md`, "Transport"),
+    // spelled out here so that a mix-up in `UUIDS` cannot agree with itself.
+    let expected: [(&str, u128); 9] = [
+        (
+            "RS_UUID_SECURITY_SERVICE",
+            0x592c1017_9c7b_4a35_aba6_f268592fb8fc,
+        ),
+        (
+            "RS_UUID_SECURITY_CONTROL_POINT",
+            0x4fa28b27_6938_48f8_980e_7c7c9acc6c1e,
+        ),
+        (
+            "RS_UUID_SECURITY_DATA_SOURCE",
+            0xebb3656f_03a5_44ce_a22c_70cfccf5e247,
+        ),
+        (
+            "RS_UUID_SECURITY_STATUS",
+            0xa65b7152_589e_4933_a426_8f729bfad439,
+        ),
+        (
+            "RS_UUID_ASSIGNMENT_CONTROL",
+            0x4f5fbe6b_474b_4820_833f_95bfbf525d9f,
+        ),
+        (
+            "RS_UUID_DISPLAY_CAPABILITY",
+            0x0ad39e0b_b78d_4252_9917_1aa31a915da7,
+        ),
+        (
+            "RS_UUID_DATA_CONTROL_POINT",
+            0xd2e23443_f1ad_4293_a70b_a9fd163f7b00,
+        ),
+        (
+            "RS_UUID_FUNCTION_SOURCE",
+            0x6c060578_d1d9_460a_b86f_eb97f01b2227,
+        ),
+        (
+            "RS_UUID_VEHICLE_SERVICE",
+            0x4d87b1ea_528b_4798_b002_e2e1442a2e86,
+        ),
+    ];
+    let values = header_values();
+    assert_eq!(expected.len(), UUIDS.len());
+    for (name, uuid) in expected {
+        let which = u32::try_from(values[name]).unwrap();
+        let mut out = [0u8; 16];
+        // SAFETY: `out` holds 16 bytes.
+        assert!(
+            unsafe { roadsnitch_uuid(which, out.as_mut_ptr()) },
+            "{name}"
+        );
+        assert_eq!(u128::from_be_bytes(out), uuid, "{name}");
+    }
+}
+
+#[test]
+fn the_security_status_is_read() {
+    // SAFETY: the arrays are valid for their lengths.
+    unsafe {
+        assert!(roadsnitch_is_secured([0x01].as_ptr(), 1));
+        assert!(!roadsnitch_is_secured([0x00].as_ptr(), 1));
+        assert!(!roadsnitch_is_secured([0x01, 0x01].as_ptr(), 2));
+        assert!(!roadsnitch_is_secured(ptr::null(), 0));
+    }
+}
+
+#[test]
+fn a_zeroed_list_is_freed_as_nothing() {
+    // SAFETY: nothing to free.
+    unsafe {
+        roadsnitch_bytes_list_free(RsBytesList {
+            items: ptr::null_mut(),
+            len: 0,
+        });
+        roadsnitch_bytes_free(RsBytes::EMPTY);
+    }
+    assert!(take_list(roadsnitch_assignment_writes(false)) == assignment::setup_writes(false));
+}
+
+#[test]
 fn uuids_are_big_endian() {
     let mut out = [0u8; 16];
     // SAFETY: `out` holds 16 bytes.
@@ -302,6 +382,38 @@ fn presses_and_receipts() {
     // SAFETY: valid buffer and out-pointers.
     assert!(unsafe { roadsnitch_receipt(receipt.as_ptr(), 3, &mut id, &mut status) });
     assert_eq!((id, status), (5, 1));
+    // With the position of an error; and what is no receipt writes nothing.
+    let refused = [0x01, 0x06, 0x02, 0x09];
+    // SAFETY: valid buffers and out-pointers.
+    unsafe {
+        assert!(roadsnitch_receipt(
+            refused.as_ptr(),
+            4,
+            &mut id,
+            &mut status
+        ));
+        assert_eq!((id, status), (6, 2));
+        assert!(!roadsnitch_receipt(
+            refused.as_ptr(),
+            2,
+            &mut id,
+            &mut status
+        ));
+        assert!(!roadsnitch_receipt(ptr::null(), 0, &mut id, &mut status));
+        assert_eq!((id, status), (6, 2));
+        // No function by that number, and no notification at all.
+        let unknown = [0x63];
+        assert_eq!(roadsnitch_function(unknown.as_ptr(), 1), -1);
+        assert_eq!(roadsnitch_function(ptr::null(), 0), -1);
+        // Every function the header lists is read back as itself.
+        for (_, function) in FUNCTIONS {
+            let byte = [function as u8];
+            assert_eq!(
+                roadsnitch_function(byte.as_ptr(), 1),
+                i32::from(function as u8)
+            );
+        }
+    }
 }
 
 #[test]
@@ -576,9 +688,18 @@ fn a_near_manoeuvre_pops_up_off_the_navigation_page() {
         take_list(roadsnitch_screens_setup_writes(screens, 0x04, false));
         assert!(popup().is_empty(), "a dash with screens only");
         take_list(roadsnitch_screens_setup_writes(screens, 0x07, false));
+        // Each write takes the next request ID, the page's and the
+        // popup's alike.
+        let before = take(roadsnitch_screens_write(screens))[1];
+        let first = popup();
         assert_eq!(
-            popup()[2..],
+            first[2..],
             navigation::popup(&guidance(120), 0).unwrap()[2..]
+        );
+        assert_eq!(first[1], before.wrapping_add(1));
+        assert_eq!(
+            take(roadsnitch_screens_write(screens))[1],
+            before.wrapping_add(2)
         );
         assert!(popup().is_empty(), "already up");
         // The voice turned off from the dash: said over the manoeuvre

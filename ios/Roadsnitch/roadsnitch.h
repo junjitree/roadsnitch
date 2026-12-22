@@ -140,15 +140,17 @@ typedef enum {
 typedef struct RsScreens RsScreens;
 RsScreens *roadsnitch_screens_new(void);
 void roadsnitch_screens_free(RsScreens *screens);
-// Each setter below returns (or sets *redraw_out) whether the page the dash
-// shows changed and must be sent again.
+// Each setter below that returns bool returns (or sets *redraw_out) whether
+// the page the dash shows changed and must be sent again. The popup is apart
+// from the page: ask roadsnitch_screens_popup_write after any of them.
 bool roadsnitch_screens_set_track(RsScreens *screens, const char *app,
                                   const char *title, const char *artist,
                                   bool playing);
 // The playlists the playlists page lists, by name, in order.
 bool roadsnitch_screens_set_playlists(RsScreens *screens,
                                       const char *const *names, size_t count);
-// The index in that list of the playlist an RS_PRESS_PLAY_PLAYLIST asked for.
+// The index in that list of the playlist the page shows or last had picked:
+// read right after an RS_PRESS_PLAY_PLAYLIST, the playlist asked for.
 size_t roadsnitch_screens_playlist(const RsScreens *screens);
 // Where a route can be started to from the navigation page while none runs:
 // the shortcuts, each a title ("Home") and its place's name, then the names
@@ -183,8 +185,9 @@ bool roadsnitch_screens_set_voice(RsScreens *screens, bool on, bool say);
 void roadsnitch_screens_end_voice_notice(RsScreens *screens);
 // Whether a near manoeuvre shows as a popup over the other pages (on at first).
 void roadsnitch_screens_set_turn_popups(RsScreens *screens, bool on);
-// The write that brings the dash's popup up to date, or empty if it is; ask
-// after anything that changes the route or the page.
+// The write that brings the dash's popup up to date, or empty if the last
+// one written is the one wanted; ask after anything that changes the route,
+// the page, the voice notice or the turn-popup switch.
 RsBytes roadsnitch_screens_popup_write(RsScreens *screens);
 // These leave the dash without a popup.
 RsBytesList roadsnitch_screens_setup_writes(RsScreens *screens,

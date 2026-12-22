@@ -1,5 +1,32 @@
 # Backlog
 
+- **Review loop over the C interface (`roadsnitch-ios`, 2026-12-23): open after
+  round 1.** Every function agrees between Rust, the header and the Swift calls,
+  and no allocation is leaked or freed twice (by reading). Open:
+  - _A popup is taken as shown once it is written._
+    `roadsnitch_screens_popup_write` records the popup when it builds the bytes.
+    If `DashLink.sendScreen` then fails with the link still up, or the dash
+    refuses the screen (a receipt with an error status is only logged), the
+    popup that was to be taken away stays on the dash until another one is due
+    or the link reconnects. A page whose write failed is sent again with the
+    next update (`pageDue`); nothing retries by itself. Whether such a failure
+    happens at the bike is not known: popups have never been sent to it.
+  - _Only comments keep null pointers out_ of most functions: `screens`, the key
+    and the out-pointers are dereferenced unchecked. The callers comply today;
+    Swift would let a nil `screens` through.
+  - _No test runs the success path_ of `roadsnitch_validation_result` or
+    `roadsnitch_kx_session_key`: a valid reply has to be encrypted, which this
+    crate cannot do without a cipher as a dev-dependency (the protocol crate
+    tests its side). The key exchange is not run under Miri either, RSA key
+    generation being too slow there. Nothing asserts that every press the pages
+    can ask for has a code in `PRESSES`: one that is missing becomes a press
+    that does nothing.
+  - `roadsnitch_screens_set_route` takes a time and distance left of 0 and 0 as
+    unknown, so a known remainder that rounds to both drops the time from the
+    header at the very end of a route.
+  - `roadsnitch_kx_new` is called off the main actor (`Task.detached`); the
+    crate has no shared state today, and would need care if it grew any.
+
 - **Review loop over the phone's navigation and Spotify code (2026-12-23): open
   after round 1.** Found by reading, not fixed, each needing the rider's call or
   a run on the phone:

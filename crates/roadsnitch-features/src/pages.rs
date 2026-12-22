@@ -155,13 +155,13 @@ impl Pages {
         self.voice = voice;
     }
 
-    /// `route` says whether a route is running, which decides what the
-    /// navigation pages do.
     /// The answer to [`Outcome::Weather`].
     pub fn set_weather(&mut self, forecast: Forecast) {
         self.weather.set(forecast);
     }
 
+    /// `route` says whether a route is running, which decides what the
+    /// navigation pages do.
     pub fn press(&mut self, function: Function, route: bool) -> Outcome {
         // Play and pause on every page, as on the music page: the rider
         // should not have to find that page to stop the music.
