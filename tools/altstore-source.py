@@ -15,7 +15,10 @@ import plistlib
 import sys
 import zipfile
 
-ICON_URL = "https://github.com/junjitree.png"
+ICON_URL = (
+    "https://raw.githubusercontent.com/junjitree/roadsnitch/main/"
+    "ios/Roadsnitch/Assets.xcassets/AppIcon.appiconset/icon.png"
+)
 DESCRIPTION = (
     "Now-playing, handlebar controls and turn-by-turn screens on the Honda "
     "CBR650R's TFT dash. Not affiliated with Honda."
