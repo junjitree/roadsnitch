@@ -56,7 +56,8 @@
     cleared, which lets a later press reach iOS's toggle. `listedPhone` takes
     the first phone on the account. Fixing it means reading the device the
     player reports and comparing it with this phone, which needs a look at what
-    Spotify reports for it.
+    Spotify reports for it. Left alone on 2026-12-23 at the user's word: a very
+    niche case. Found by reading; not seen in a log.
   - _A new Google key saved over another in the same run_ leaves search and
     routes on the old one until the app is restarted (`provide`); the status
     says to restart.
