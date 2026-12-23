@@ -8,6 +8,12 @@ name: iOS app
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Mac image to build on
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-15]
   push:
     tags: ['v*']
 
@@ -17,10 +23,15 @@ permissions:
 
 jobs:
   build:
-    # Google's Navigation SDK needs Xcode 26.
-    runs-on: macos-26
+    # Google's Navigation SDK needs Xcode 26. macos-15 is for when no
+    # macos-26 runner takes the job: it has Xcode 26 too, an older one.
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Xcode 26 on the older image
+        if: inputs.runner == 'macos-15'
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app
 
       - name: Rust library for iPhone
         run: |
