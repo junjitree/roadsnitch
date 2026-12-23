@@ -139,6 +139,7 @@ struct SettingsScreen: View {
                         : "\(spotify.status)\nTap Connect Spotify once more to put your playlists on the dash.")
             }
             Section {
+                LabeledContent("In use", value: spotify.clientIDInUse)
                 TextField("Client ID (optional)", text: $spotify.ownClientID)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -146,7 +147,7 @@ struct SettingsScreen: View {
                 Text("Your own Spotify app")
             } footer: {
                 Text(
-                    "Empty uses the one this build came with, which only works for whoever made the build. "
+                    "Leave the field empty to use the ID this build came with, which only works for whoever made the build. "
                         + "Used once RoadSnitch has been closed (swiped away) and opened again; connect Spotify again then."
                 )
             }

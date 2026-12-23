@@ -185,6 +185,14 @@ final class SpotifyController: NSObject, ObservableObject {
         return [own, built].compactMap { $0 }.first { !$0.isEmpty }
     }()
 
+    /// Which client ID this run uses, for the settings.
+    var clientIDInUse: String {
+        guard let clientID else { return "None" }
+        let own = UserDefaults.standard.string(forKey: Self.ownClientIDKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return clientID == own ? "Your own" : "Built in"
+    }
+
     private lazy var configuration: SPTConfiguration? = {
         guard let clientID = self.clientID else { return nil }
         let configuration = SPTConfiguration(clientID: clientID, redirectURL: Self.redirectURL)
