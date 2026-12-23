@@ -1,8 +1,9 @@
 # Backlog
 
 - **Review loop over the C interface (`roadsnitch-ios`, 2026-12-23): open after
-  round 1.** Every function agrees between Rust, the header and the Swift calls,
-  and no allocation is leaked or freed twice (by reading). Open:
+  both rounds; the second still found real problems, so this is INCOMPLETE, not
+  converged.** Every function agrees between Rust, the header and the Swift
+  calls, and no allocation is leaked or freed twice (by reading). Open:
   - _A popup is taken as shown once it is written._
     `roadsnitch_screens_popup_write` records the popup when it builds the bytes.
     If `DashLink.sendScreen` then fails with the link still up, or the dash
@@ -38,9 +39,9 @@
     `DashLink.session` writes the page whatever the display capability says, and
     `setup_writes_with` never looks at the screens bit. CI builds the library
     but runs neither the tests nor Miri.
-- **Review loop over the phone's navigation and Spotify code (2026-12-23): open
-  after both rounds; the second still found real problems, so this is
-  INCOMPLETE, not converged.** Found by reading, not fixed, each needing the
+- **Review loop over the phone's navigation and Spotify code (2026-12-23):
+  INCOMPLETE after 3 rounds: the last still found real problems, most of them in
+  the fixes of the round before.** Found by reading, not fixed, each needing the
   rider's call or a run on the phone:
   - _The log holds what Google's terms say not to keep._ `DashLink` logs every
     screen it sends as hex, and `EventLog` writes that to the log file and sends
@@ -48,7 +49,10 @@
     and the time left. The names of places routed to, starred or saved are kept
     in UserDefaults for good. Options: leave it (it is the rider's own phone and
     log sink, and the log is the debugging tool); stop logging the bytes of
-    navigation screens; or log them only while the live log is on.
+    navigation screens; or log them only while the live log is on. Decided on
+    2026-12-23: left as is while the app is being developed, since those bytes
+    are how a navigation screen is checked; to be done (one of the last two
+    options) before the app is called finished for other people.
   - _The player Spotify's servers report may not be this phone._
     `SpotifyController.readPlayer` takes any active device of the account as
     "Spotify is running": with Spotify playing on a computer at home, the dash
