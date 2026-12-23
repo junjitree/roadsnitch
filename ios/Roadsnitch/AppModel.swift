@@ -16,14 +16,6 @@ final class AppModel: ObservableObject {
     let navigation: GoogleNavigation
     let weather: WeatherSource
 
-    /// Experiment: Spotify asks apps to disconnect in the background; riding
-    /// with a locked phone needs the opposite. Off restores Spotify's advice.
-    @Published var keepSpotifyInBackground =
-        UserDefaults.standard.object(forKey: "keep-spotify-in-background") as? Bool ?? true
-    {
-        didSet { UserDefaults.standard.set(keepSpotifyInBackground, forKey: "keep-spotify-in-background") }
-    }
-
     /// The voice is being turned on or off by a press on the dash, which
     /// then says so; a change on the phone is not announced there.
     private var voiceFromDash = false

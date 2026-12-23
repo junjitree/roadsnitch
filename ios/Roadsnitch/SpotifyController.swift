@@ -370,11 +370,6 @@ final class SpotifyController: NSObject, ObservableObject {
         }
     }
 
-    func disconnect() {
-        guard let appRemote, appRemote.isConnected else { return }
-        appRemote.disconnect()
-    }
-
     private func renew() {
         guard !renewing, let sessionManager, sessionManager.session != nil else { return }
         renewing = true

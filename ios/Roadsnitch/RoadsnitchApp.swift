@@ -19,7 +19,8 @@ struct RoadsnitchApp: App {
                 // The map is the main page, and shows where the rider is.
                 if model.navigation.hasKey { model.navigation.requestLocation() }
             case .background:
-                if !model.keepSpotifyInBackground { model.spotify.disconnect() }
+                // Spotify stays connected, against its advice to apps: the
+                // phone is locked for the whole ride.
                 model.navigation.restLocation()
             default: break
             }
