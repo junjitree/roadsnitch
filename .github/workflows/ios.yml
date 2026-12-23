@@ -13,7 +13,7 @@ on:
         description: Mac image to build on
         type: choice
         default: macos-26
-        options: [macos-26, macos-15]
+        options: [macos-26, macos-26-intel, macos-15]
   push:
     tags: ['v*']
 
@@ -23,8 +23,9 @@ permissions:
 
 jobs:
   build:
-    # Google's Navigation SDK needs Xcode 26. macos-15 is for when no
-    # macos-26 runner takes the job: it has Xcode 26 too, an older one.
+    # Google's Navigation SDK needs Xcode 26. The others are for when no
+    # macos-26 runner takes the job: macos-26-intel is the same image on
+    # Intel Macs, and macos-15 has Xcode 26 too, an older one.
     runs-on: ${{ inputs.runner || 'macos-26' }}
     steps:
       - uses: actions/checkout@v7
