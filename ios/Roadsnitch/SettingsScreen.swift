@@ -139,16 +139,15 @@ struct SettingsScreen: View {
                         : "\(spotify.status)\nTap Connect Spotify once more to put your playlists on the dash.")
             }
             Section {
-                LabeledContent("In use", value: spotify.clientIDInUse)
-                TextField("Client ID (optional)", text: $spotify.ownClientID)
+                TextField("Client ID", text: $spotify.ownClientID)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             } header: {
-                Text("Your own Spotify app")
+                Text("Your Spotify app")
             } footer: {
                 Text(
-                    "Leave the field empty to use the ID this build came with, which only works for whoever made the build. "
-                        + "Used once RoadSnitch has been closed (swiped away) and opened again; connect Spotify again then."
+                    "\(spotify.clientIDNote)\nThe client ID of your own app in Spotify's developer dashboard; "
+                        + "the README says how to make one."
                 )
             }
         }

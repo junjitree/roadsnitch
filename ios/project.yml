@@ -31,7 +31,6 @@ targets:
           - CFBundleURLName: com.junjitree.roadsnitch.spotify
             CFBundleURLSchemes: [roadsnitch]
         LSApplicationQueriesSchemes: [spotify]
-        SpotifyClientID: $(SPOTIFY_CLIENT_ID)
         # host:port of tools/log-sink.py; empty turns live logs off.
         RoadsnitchLogSink: $(ROADSNITCH_LOG_SINK)
         NSBluetoothAlwaysUsageDescription:
@@ -58,8 +57,6 @@ targets:
         TARGETED_DEVICE_FAMILY: '1'
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: '0'
-        # Set by CI from the SPOTIFY_CLIENT_ID repository variable.
-        SPOTIFY_CLIENT_ID: ''
         # Set by CI from the ROADSNITCH_LOG_SINK repository secret.
         ROADSNITCH_LOG_SINK: ''
     dependencies:

@@ -246,12 +246,13 @@
   differs per Apple ID; whether Spotify checks it for the web fallback too was
   not tested), that SideStore's own instructions are enough for the first
   install (ours needed a pairing file, a local VPN profile and several retries),
-  and that the dash can be scanned for while it shows "proceeding". For that
-  reader the app also has a field for their own Spotify client ID
-  (`SpotifyController.ownClientID`, read at launch) and a music page when there
-  is no Google key (`NavigationScreen.setup`), both unbuilt and unseen. Not
-  done: the dash's menu still offers Navigation without a key, where a route
-  asked for answers "No Google key".
+  and that the dash can be scanned for while it shows "proceeding". The app
+  takes the Spotify client ID from a field in its settings only
+  (`SpotifyController.ownClientID`, read at launch; no build carries one since
+  2026-12-23, unbuilt), and has a music page when there is no Google key
+  (`NavigationScreen.setup`), both unbuilt and unseen. Not done: the dash's menu
+  still offers Navigation without a key, where a route asked for answers "No
+  Google key".
 - **Dash navigation: places, time left and turn popups; seen on the fake dash,
   not at the bike.** Built in `roadsnitch_features::navigation`, `places` and
   `pages`. The rider ran build 89 against the fake dash (2026-12-22) and

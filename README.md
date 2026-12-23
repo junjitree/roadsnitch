@@ -36,15 +36,15 @@ Spotify Premium, and the bike.
    With a free Apple ID the app must be refreshed in SideStore every 7 days.
 2. **Give it your own Spotify app.** Spotify only lets an app connect under the
    bundle ID its developer registered, and sideloading gives your copy a bundle
-   ID of its own, so the client ID a build comes with works for nobody else.
+   ID of its own, so no build comes with a client ID: you make one.
    - Open RoadSnitch's settings and read your bundle ID under "Build"; it looks
      like `com.junjitree.roadsnitch.XXXXXXXXXX`.
    - In the
      [Spotify developer dashboard](https://developer.spotify.com/dashboard)
      create an app with the redirect URI `roadsnitch://spotify-callback`, the
      iOS SDK enabled, and that bundle ID.
-   - Paste the new app's client ID into "Your own Spotify app" on the Music page
-     of RoadSnitch's settings, swipe RoadSnitch away and open it again, and tap
+   - Paste the new app's client ID into "Your Spotify app" on the Music page of
+     RoadSnitch's settings, swipe RoadSnitch away and open it again, and tap
      "Connect Spotify". Tap it a second time if the settings ask, to allow
      playlists.
    - Delete Apple's Music app from the phone if you want the handlebar to start

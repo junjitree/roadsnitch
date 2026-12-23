@@ -88,8 +88,8 @@ MusicKit / `MPMusicPlayerController`); no notifications or caller names.
      `roadsnitch://spotify-callback`, iOS SDK enabled, and the bundle ID the app
      shows on screen: iloader appends the free account's team ID, giving
      `com.junjitree.roadsnitch.<TEAMID>` for the user's Apple ID.
-  2. Set the repository variable `SPOTIFY_CLIENT_ID` (not a secret; client IDs
-     ship inside apps) and run the iOS workflow.
+  2. Paste that app's client ID (not a secret) into the Music page of
+     RoadSnitch's settings and open the app again. No build carries one.
 
 - Our own app stays reachable while locked: Core Bluetooth's `bluetooth-central`
   background mode wakes it on dash notifications, and state restoration

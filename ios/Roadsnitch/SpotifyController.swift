@@ -166,31 +166,29 @@ final class SpotifyController: NSObject, ObservableObject {
 
     private static let ownClientIDKey = "spotify-client-id"
 
-    /// A client ID the rider typed into the settings, for their own Spotify
-    /// developer app: the one a build comes with only works for the person
-    /// whose Spotify app names that build's bundle ID. Not a secret, so it
-    /// is kept with the other settings. Read once, at launch: `clientID`.
+    /// The client ID of the rider's own Spotify developer app, typed into
+    /// the settings: Spotify ties an ID to one bundle ID, and sideloading
+    /// gives every copy its own, so a build cannot come with one. Not a
+    /// secret, so it is kept with the other settings. Read once, at
+    /// launch: `clientID`.
     @Published var ownClientID = UserDefaults.standard.string(forKey: SpotifyController.ownClientIDKey) ?? "" {
         didSet { UserDefaults.standard.set(ownClientID, forKey: Self.ownClientIDKey) }
     }
 
-    /// The rider's own client ID if they gave one, else the build's: the
-    /// `SpotifyClientID` Info.plist key, filled from the SPOTIFY_CLIENT_ID
-    /// build setting. Fixed for the app's run, since Spotify's session is
-    /// set up once with it.
+    /// The client ID as it was at launch, if there was one. Fixed for the
+    /// app's run, since Spotify's session is set up once with it.
     let clientID: String? = {
         let own = UserDefaults.standard.string(forKey: SpotifyController.ownClientIDKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let built = Bundle.main.object(forInfoDictionaryKey: "SpotifyClientID") as? String
-        return [own, built].compactMap { $0 }.first { !$0.isEmpty }
+        return own.flatMap { $0.isEmpty ? nil : $0 }
     }()
 
-    /// Which client ID this run uses, for the settings.
-    var clientIDInUse: String {
-        guard let clientID else { return "None" }
-        let own = UserDefaults.standard.string(forKey: Self.ownClientIDKey)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return clientID == own ? "Your own" : "Built in"
+    /// Where the client ID in the settings stands, for the settings to say.
+    var clientIDNote: String {
+        let typed = ownClientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.isEmpty, clientID == nil { return "Needed before Spotify can be connected." }
+        if typed == clientID { return "In use." }
+        return "Close RoadSnitch (swipe it away) and open it again to use this ID, then connect Spotify."
     }
 
     private lazy var configuration: SPTConfiguration? = {
@@ -300,7 +298,7 @@ final class SpotifyController: NSObject, ObservableObject {
     /// Opens Spotify to authorize this app.
     func authorize() {
         guard let sessionManager else {
-            status = "No Spotify client ID in this build"
+            status = "Add your Spotify client ID in Settings, under Music"
             return
         }
         handoffAnswered = false
