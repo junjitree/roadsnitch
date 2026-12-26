@@ -26,6 +26,34 @@ phone locked, and reconnecting after the ignition. See
 [`docs/plan/00-index.md`](docs/plan/00-index.md) for the phases and
 [`docs/backlog.md`](docs/backlog.md) for what is open.
 
+Tested on one CBR650R with the Bluetooth TFT and one iPhone on iOS 27. Other
+Hondas with the same kind of dash may work; nobody has tried.
+
+## What it does not do
+
+- **Calls and messages** do not show on the dash. No way was found that iOS
+  allows an app.
+- **Music other than Spotify** is not supported.
+- **Android** is not supported; Honda's own app does more there.
+- **Your saved places in Google Maps** cannot be read: Google offers no way to.
+  The app keeps its own home, work and favourites.
+
+## Privacy
+
+RoadSnitch has no account and no tracking of its own, and sends nothing to its
+author. It talks to:
+
+- **Spotify**, for the music.
+- **Google**, once you add a key: maps, place search and routes. When Google's
+  place search is not to be had, Apple's is used.
+- **Open-Meteo**, for the weather: your position, rounded to about a kilometre,
+  or where the route goes.
+
+Spotify's and Google's own libraries are part of the app; what they collect is
+up to their privacy policies. Your Google key and Spotify login are kept in the
+phone's Keychain. The app keeps a log for working out problems. It stays on the
+phone unless you share it, and holds song titles but not the roads you ride.
+
 ## Setting it up
 
 Music alone needs the first three steps. Navigation adds the fourth. Nothing
