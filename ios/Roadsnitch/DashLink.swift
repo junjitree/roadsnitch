@@ -356,6 +356,11 @@ final class DashLink: NSObject, ObservableObject {
         }
     }
 
+    /// Whether the dash's main menu offers navigation.
+    func offerNavigation(_ offered: Bool) {
+        if roadsnitch_screens_set_navigation(screens, offered) { redraw() }
+    }
+
     /// Whether a near manoeuvre shows as a popup over the dash's other
     /// pages.
     func showTurnPopups(_ on: Bool) {

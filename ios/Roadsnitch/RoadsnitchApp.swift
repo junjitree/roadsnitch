@@ -16,8 +16,8 @@ struct RoadsnitchApp: App {
             case .active:
                 model.spotify.connect()
                 model.spotify.refreshPlaylists()
-                // The map is the main page, and shows where the rider is.
-                if model.navigation.hasKey { model.navigation.requestLocation() }
+                // For the map, and for the weather, which needs no key.
+                model.navigation.requestLocation()
             case .background:
                 // Spotify stays connected, against its advice to apps: the
                 // phone is locked for the whole ride.

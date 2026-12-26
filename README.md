@@ -66,12 +66,11 @@ Spotify Premium, and the bike.
 ## Weather
 
 The dash's Weather page shows the weather now and over the next hours, where you
-are or where the route goes. It needs no key of its own, but for now it only
-works once navigation is set up, because that is when the app asks for your
-location. To get the weather the app sends that position, rounded to about a
-kilometre, to Open-Meteo, whose free service is for non-commercial use.
-[Weather data by Open-Meteo.com](https://open-meteo.com/), under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+are or where the route goes. It needs no key, only your location, which iOS asks
+about when the app is first opened. To get the weather the app sends that
+position, rounded to about a kilometre, to Open-Meteo, whose free service is for
+non-commercial use. [Weather data by Open-Meteo.com](https://open-meteo.com/),
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Navigation and Google's terms
 

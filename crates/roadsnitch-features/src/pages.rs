@@ -24,7 +24,7 @@ pub enum Item {
     Weather,
 }
 
-/// The main menu, top to bottom.
+/// The main menu, top to bottom, with navigation offered.
 pub const ITEMS: [Item; 3] = [Item::Music, Item::Navigation, Item::Weather];
 
 /// What the dash shows.
@@ -75,7 +75,10 @@ pub enum Outcome {
 #[derive(Debug)]
 pub struct Pages {
     page: Page,
-    selected: usize,
+    /// The menu's highlighted item, one of [`Pages::items`].
+    selected: Item,
+    /// The menu has navigation on it.
+    navigation: bool,
     playlists: Vec<String>,
     /// On the playlists page: 0 is "Now playing", then the playlists in
     /// order.
@@ -95,7 +98,8 @@ impl Default for Pages {
     fn default() -> Self {
         Self {
             page: Page::Menu,
-            selected: 0,
+            selected: Item::Music,
+            navigation: true,
             playlists: Vec::new(),
             entry: 0,
             places: Places::default(),
@@ -113,6 +117,48 @@ impl Pages {
 
     pub fn page(&self) -> Page {
         self.page
+    }
+
+    /// Whether the menu offers navigation; it does until told otherwise.
+    /// Taken away while its page or menu entry is up, the menu shows music.
+    pub fn set_navigation(&mut self, offered: bool) {
+        self.navigation = offered;
+        if offered {
+            return;
+        }
+        if matches!(self.page, Page::Navigation | Page::ConfirmEnd) {
+            self.page = Page::Menu;
+        }
+        if self.selected == Item::Navigation {
+            self.selected = Item::Music;
+        }
+    }
+
+    /// The main menu's items, top to bottom.
+    fn items(&self) -> impl DoubleEndedIterator<Item = Item> + use<> {
+        let navigation = self.navigation;
+        ITEMS
+            .into_iter()
+            .filter(move |item| navigation || *item != Item::Navigation)
+    }
+
+    /// The menu item above the highlighted one.
+    fn above(&self) -> Option<Item> {
+        self.items().take_while(|i| *i != self.selected).last()
+    }
+
+    /// The menu item below the highlighted one.
+    fn below(&self) -> Option<Item> {
+        self.items().skip_while(|i| *i != self.selected).nth(1)
+    }
+
+    /// Highlight this menu item, if there is one.
+    fn highlight(&mut self, item: Option<Item>) -> Outcome {
+        let Some(item) = item else {
+            return Outcome::Nothing;
+        };
+        self.selected = item;
+        Outcome::Redraw
     }
 
     /// The playlists the playlists page lists, by name, in order. The entry
@@ -187,16 +233,10 @@ impl Pages {
                 None => Outcome::Nothing,
             },
             Page::Menu => match function {
-                Function::Previous if self.selected > 0 => {
-                    self.selected -= 1;
-                    Outcome::Redraw
-                }
-                Function::Next if self.selected + 1 < ITEMS.len() => {
-                    self.selected += 1;
-                    Outcome::Redraw
-                }
+                Function::Previous => self.highlight(self.above()),
+                Function::Next => self.highlight(self.below()),
                 Function::Select => {
-                    self.page = match ITEMS[self.selected] {
+                    self.page = match self.selected {
                         // On "Now playing", so a second select reaches the
                         // music page without changing what plays.
                         Item::Music => {
@@ -295,8 +335,32 @@ impl Pages {
     /// The menu opens on the item of the page it was opened from.
     fn open_menu(&mut self, from: Item) -> Outcome {
         self.page = Page::Menu;
-        self.selected = ITEMS.iter().position(|i| *i == from).unwrap_or(0);
+        self.selected = from;
         Outcome::Redraw
+    }
+
+    /// The menu's highlighted entry: the item's name, its icon, a right
+    /// arrow to open it, and up and down arrows where there is an item to
+    /// move to.
+    fn menu_item(&self) -> MenuScreen<'static> {
+        let (base, light) = colors(self.selected);
+        let (name, icon) = match self.selected {
+            Item::Music => ("Music", Icon::MUSIC),
+            Item::Navigation => ("Navigation", Icon::NAVIGATION),
+            Item::Weather => ("Weather", Icon::FORECAST),
+        };
+        MenuScreen {
+            header_bg: base,
+            header: white(name),
+            body_bg: light,
+            up: self.above().and_then(|_| arrow(Icon::MENU_ARROW_UP)),
+            down: self.below().and_then(|_| arrow(Icon::MENU_ARROW_DOWN)),
+            left: None,
+            right: arrow(Icon::MENU_ARROW_RIGHT),
+            content_icon: content(icon),
+            line1: None,
+            line2: None,
+        }
     }
 
     /// One entry of the playlists page: "Now playing" with the track, or a
@@ -348,7 +412,7 @@ impl Pages {
     pub fn screen(&self, track: &Track, route: Option<&Guidance>, id: u8) -> Vec<u8> {
         match (self.page, route) {
             (Page::Music, _) => music::screen(track).encode(id),
-            (Page::Menu, _) => menu_item(self.selected).encode(id),
+            (Page::Menu, _) => self.menu_item().encode(id),
             (Page::Playlists, _) => self.playlists_screen(track, id),
             (Page::Navigation | Page::ConfirmEnd, None) => match &self.notice {
                 Some(notice) => notice.screen(id),
@@ -396,32 +460,6 @@ fn content(icon: Icon) -> Option<Tinted> {
     })
 }
 
-/// One menu entry when idle: the item's name, its icon, a right arrow to open it, and up
-/// and down arrows where there is an item to move to.
-fn menu_item(index: usize) -> MenuScreen<'static> {
-    let item = ITEMS[index];
-    let (base, light) = colors(item);
-    let (name, icon) = match item {
-        Item::Music => ("Music", Icon::MUSIC),
-        Item::Navigation => ("Navigation", Icon::NAVIGATION),
-        Item::Weather => ("Weather", Icon::FORECAST),
-    };
-    MenuScreen {
-        header_bg: base,
-        header: white(name),
-        body_bg: light,
-        up: (index > 0).then(|| arrow(Icon::MENU_ARROW_UP)).flatten(),
-        down: (index + 1 < ITEMS.len())
-            .then(|| arrow(Icon::MENU_ARROW_DOWN))
-            .flatten(),
-        left: None,
-        right: arrow(Icon::MENU_ARROW_RIGHT),
-        content_icon: content(icon),
-        line1: None,
-        line2: None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -449,7 +487,7 @@ mod tests {
         assert_ne!(pages.screen(&track(), None, 0), fetching);
         // Back leaves for the menu, on weather.
         assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
-        assert_eq!((pages.page(), pages.selected), (Page::Menu, item));
+        assert_eq!((pages.page(), pages.selected), (Page::Menu, Item::Weather));
         // Opened again, what was known is not shown as if it were new.
         assert_eq!(pages.press(Function::Select, false), Outcome::Weather);
         assert_eq!(pages.screen(&track(), None, 0), fetching);
@@ -480,7 +518,7 @@ mod tests {
     #[test]
     fn starts_on_the_menu_with_music_highlighted() {
         let pages = Pages::new();
-        assert_eq!((pages.page(), pages.selected), (Page::Menu, 0));
+        assert_eq!((pages.page(), pages.selected), (Page::Menu, Item::Music));
     }
 
     #[test]
@@ -502,7 +540,11 @@ mod tests {
         assert_eq!(pages.page(), Page::Playlists);
         assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
         assert_eq!(pages.page(), Page::Menu);
-        assert_eq!(pages.selected, 0, "opened from music, music is highlighted");
+        assert_eq!(
+            pages.selected,
+            Item::Music,
+            "opened from music, music is highlighted"
+        );
     }
 
     #[test]
@@ -519,10 +561,42 @@ mod tests {
         assert_eq!(pages.page(), Page::Navigation);
         assert_eq!(pages.press(Function::Select, false), Outcome::Nothing);
         assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
-        assert_eq!((pages.page(), pages.selected), (Page::Menu, 1));
+        assert_eq!(
+            (pages.page(), pages.selected),
+            (Page::Menu, Item::Navigation)
+        );
         pages.press(Function::Previous, false);
         pages.press(Function::Select, false);
         assert_eq!(pages.page(), Page::Playlists);
+    }
+
+    #[test]
+    fn without_navigation_the_menu_goes_from_music_to_weather() {
+        let mut pages = Pages::new();
+        pages.set_navigation(false);
+        assert_eq!(pages.press(Function::Next, false), Outcome::Redraw);
+        assert_eq!(pages.selected, Item::Weather);
+        assert_eq!(pages.press(Function::Next, false), Outcome::Nothing, "last");
+        assert_eq!(pages.press(Function::Previous, false), Outcome::Redraw);
+        assert_eq!(pages.selected, Item::Music);
+        // Offered again, it is back in its place.
+        pages.set_navigation(true);
+        pages.press(Function::Next, false);
+        assert_eq!(pages.selected, Item::Navigation);
+    }
+
+    #[test]
+    fn navigation_taken_away_leaves_its_page_and_menu_entry() {
+        let mut pages = on_navigation();
+        pages.press(Function::Back, true);
+        assert_eq!(pages.page(), Page::ConfirmEnd);
+        pages.set_navigation(false);
+        assert_eq!((pages.page(), pages.selected), (Page::Menu, Item::Music));
+
+        // Other pages stay as they are.
+        let mut pages = on_music();
+        pages.set_navigation(false);
+        assert_eq!(pages.page(), Page::Music);
     }
 
     fn on_playlists(names: &[&str]) -> Pages {
@@ -571,7 +645,7 @@ mod tests {
         );
         pages.press(Function::Menu, false);
         assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
-        assert_eq!((pages.page(), pages.selected), (Page::Menu, 0));
+        assert_eq!((pages.page(), pages.selected), (Page::Menu, Item::Music));
         pages.press(Function::Select, false);
         assert_eq!(
             pages.press(Function::Select, false),
@@ -757,7 +831,10 @@ mod tests {
         assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
         assert_eq!(pages.page(), Page::Navigation, "out of the list only");
         assert_eq!(pages.press(Function::Back, false), Outcome::Redraw);
-        assert_eq!((pages.page(), pages.selected), (Page::Menu, 1));
+        assert_eq!(
+            (pages.page(), pages.selected),
+            (Page::Menu, Item::Navigation)
+        );
     }
 
     #[test]

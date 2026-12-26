@@ -751,6 +751,22 @@ fn a_near_manoeuvre_pops_up_off_the_navigation_page() {
 }
 
 #[test]
+fn navigation_leaves_the_menu_through_the_c_interface() {
+    let screens = roadsnitch_screens_new();
+    let mut redraw = false;
+    // SAFETY: live `screens`, valid out-pointer.
+    unsafe {
+        // Down to navigation on the main menu.
+        assert_eq!(roadsnitch_screens_press(screens, 2, &mut redraw), -1);
+        let navigation = take(roadsnitch_screens_write(screens));
+        assert!(!roadsnitch_screens_set_navigation(screens, true), "as is");
+        assert!(roadsnitch_screens_set_navigation(screens, false));
+        assert_ne!(take(roadsnitch_screens_write(screens)), navigation);
+        roadsnitch_screens_free(screens);
+    }
+}
+
+#[test]
 fn weather_through_the_c_interface() {
     let screens = roadsnitch_screens_new();
     let has = |screen: &[u8], text: &str| screen.windows(text.len()).any(|w| w == text.as_bytes());

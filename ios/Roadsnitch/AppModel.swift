@@ -67,13 +67,20 @@ final class AppModel: ObservableObject {
         spotify.onTrack = { [weak self] app, title, artist, playing in
             self?.dash.show(app: app, title: title, artist: artist, playing: playing)
         }
+        spotify.publish()
         spotify.onPlaylists = { [weak self] names in self?.dash.showPlaylists(names) }
         dash.showPlaylists(spotify.playlists.map(\.name))
         dash.onFunction = { [weak self] function in self?.handle(function) }
+        navigation.onKey = { [weak self] _ in self?.offerNavigation() }
+        offerNavigation()
         demoRoute.onStep = { [weak self] step, metres in
+            self?.offerNavigation()
             self?.dash.showRoute(step.maneuver, side: step.side, exit: step.exit, metres: metres, road: step.road)
         }
-        demoRoute.onEnd = { [weak self] in self?.dash.clearRoute() }
+        demoRoute.onEnd = { [weak self] in
+            self?.dash.clearRoute()
+            self?.offerNavigation()
+        }
         navigation.onStep = { [weak self] maneuver, side, exit, metres, road, left in
             self?.dash.showRoute(
                 maneuver, side: side, exit: exit, metres: metres, road: road,
@@ -162,6 +169,12 @@ final class AppModel: ObservableObject {
     private static func whole(_ value: Double?) -> UInt32 {
         guard let value, value.isFinite, value > 0 else { return 0 }
         return UInt32(min(value.rounded(), Double(UInt32.max)))
+    }
+
+    /// The dash's menu has navigation on it once there is a Google key, or
+    /// while the demo route, which needs none, runs.
+    private func offerNavigation() {
+        dash.offerNavigation(navigation.hasKey || demoRoute.running)
     }
 
     private func handle(_ function: Int32) {

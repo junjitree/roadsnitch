@@ -689,6 +689,21 @@ pub unsafe extern "C" fn roadsnitch_screens_end_voice_notice(screens: *mut RsScr
     unsafe { &mut *screens }.voice_said = None;
 }
 
+/// Whether the main menu offers navigation; it does until set otherwise.
+/// Returns whether the page must be sent again.
+///
+/// # Safety
+/// `screens` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn roadsnitch_screens_set_navigation(
+    screens: *mut RsScreens,
+    offered: bool,
+) -> bool {
+    // SAFETY: guaranteed by the caller as documented above.
+    let screens = unsafe { &mut *screens };
+    screens.change(|s| s.pages.set_navigation(offered))
+}
+
 /// Whether a near manoeuvre shows as a popup over the pages that are not
 /// navigation's. On until set otherwise.
 ///

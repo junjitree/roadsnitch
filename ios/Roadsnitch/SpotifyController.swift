@@ -147,6 +147,8 @@ final class SpotifyController: NSObject, ObservableObject {
         didSet { if wantsHeadphones != oldValue { publish() } }
     }
     private static let headphonesNote = (title: "Connect headphones", detail: "then press play")
+    private static let setupNote = (title: "Set up Spotify", detail: "in the app's settings")
+    private static let idleNote = (title: "Nothing playing", detail: "press play")
 
     /// Called with app name, title, artist and whether it plays, whenever
     /// one of them changes.
@@ -1049,6 +1051,11 @@ final class SpotifyController: NSObject, ObservableObject {
         let header = playlists.first { plays($0, in: context) }.map { Self.header($0.name) } ?? "Spotify"
         if let note = note ?? (wantsHeadphones ? Self.headphonesNote : nil) {
             onTrack?(header, note.title, note.detail, !paused)
+        } else if title.isEmpty {
+            // No track was ever shown: Spotify was not set up yet, or has
+            // played nothing since.
+            let empty = sessionManager?.session == nil ? Self.setupNote : Self.idleNote
+            onTrack?(header, empty.title, empty.detail, !paused)
         } else {
             // The screen has no play or pause button to show the state by.
             onTrack?(header, title, paused ? "Paused" : artist, !paused)
@@ -1141,6 +1148,7 @@ extension SpotifyController: SPTSessionManagerDelegate {
                 answerHandoff()
                 refreshPlaylists()
                 status = "Authorized"
+                publish()
                 // Already linked (Connect tapped again): connect() does
                 // nothing, so say so here.
                 if connected { status = "Connected" } else { connect() }

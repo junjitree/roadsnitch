@@ -183,6 +183,9 @@ bool roadsnitch_screens_set_problem(RsScreens *screens, const char *line1,
 // roadsnitch_screens_end_voice_notice. True if the page must be sent again.
 bool roadsnitch_screens_set_voice(RsScreens *screens, bool on, bool say);
 void roadsnitch_screens_end_voice_notice(RsScreens *screens);
+// Whether the main menu offers navigation (it does at first). True if the page
+// must be sent again.
+bool roadsnitch_screens_set_navigation(RsScreens *screens, bool offered);
 // Whether a near manoeuvre shows as a popup over the other pages (on at first).
 void roadsnitch_screens_set_turn_popups(RsScreens *screens, bool on);
 // The write that brings the dash's popup up to date, or empty if the last

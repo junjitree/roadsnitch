@@ -141,13 +141,14 @@
   gaps: without a route the position is asked for again at the press
   (`GoogleNavigation.freshLocation`, written after build 102 and never run:
   before it the page used wherever the phone was when the app was last on
-  screen), and the app only asks iOS for location once a Google key is in, so a
-  rider without a key gets "Weather unavailable"; the page for the phone's own
-  position is headed "Weather" with no place name (naming it needs reverse
-  geocoding, not done); the unit follows the phone's region, with no setting;
-  the page has no refresh button, it is left and opened again. Open-Meteo's
-  terms (read 2026-12-22): free for non-commercial use, about 10,000 calls a day
-  per address, credit required (it is in the settings and the README), no uptime
+  screen), and without a Google key iOS is only asked for "While Using" location
+  (2026-12-26, unbuilt), so an app iOS started in the background, never opened
+  since, may not know where it is; the page for the phone's own position is
+  headed "Weather" with no place name (naming it needs reverse geocoding, not
+  done); the unit follows the phone's region, with no setting; the page has no
+  refresh button, it is left and opened again. Open-Meteo's terms (read
+  2026-12-22): free for non-commercial use, about 10,000 calls a day per
+  address, credit required (it is in the settings and the README), no uptime
   promise. If the app ever earns money, that tier no longer applies. Declined:
   reading the weather out as the official app does (the rider did not want a
   second voice).
@@ -242,9 +243,11 @@
   takes the Spotify client ID from a field in its settings only
   (`SpotifyController.ownClientID`, read at launch; no build carries one since
   2026-12-23, unbuilt), and has a music page when there is no Google key
-  (`NavigationScreen.setup`), both unbuilt and unseen. Not done: the dash's menu
-  still offers Navigation without a key, where a route asked for answers "No
-  Google key".
+  (`NavigationScreen.setup`), both unbuilt and unseen. Since 2026-12-26
+  (unbuilt) the dash's menu has no Navigation without a key
+  (`Pages::set_navigation`), and the music page says "Set up Spotify" until
+  there is a session and a track. Neither can be seen on the rider's own phone,
+  which has both set up.
 - **Dash navigation: places, time left and turn popups; seen on the simulator,
   not at the bike.** Built in `roadsnitch_features::navigation`, `places` and
   `pages`. The rider ran build 89 against the simulator (2026-12-22) and

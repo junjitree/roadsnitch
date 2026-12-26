@@ -46,7 +46,11 @@ final class GoogleNavigation: NSObject, ObservableObject {
     private static let keyService = "roadsnitch.google-api-key"
     private static let keyAccount = "default"
 
-    @Published private(set) var hasKey = false
+    @Published private(set) var hasKey = false {
+        didSet { if hasKey != oldValue { onKey?(hasKey) } }
+    }
+    /// A key was added or removed.
+    var onKey: ((Bool) -> Void)?
     /// The key given to the SDK in this run; the SDK takes one per launch.
     private var providedKey: String?
     @Published private(set) var status = ""
@@ -258,11 +262,12 @@ final class GoogleNavigation: NSObject, ObservableObject {
     /// the phone locked. Once "While Using" is given, iOS is asked for
     /// "Always" (it asks the rider once): believed to be what lets a route
     /// asked for from the dash find the phone's position while it is
-    /// locked, which has not been tried.
+    /// locked, which has not been tried. Without a key only the weather
+    /// wants the position, and "While Using" will do.
     func requestLocation() {
         switch location.authorizationStatus {
         case .notDetermined: location.requestWhenInUseAuthorization()
-        case .authorizedWhenInUse: location.requestAlwaysAuthorization()
+        case .authorizedWhenInUse where hasKey: location.requestAlwaysAuthorization()
         default: break
         }
         // So a position is known by the time a route or a search wants one.
