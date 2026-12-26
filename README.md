@@ -9,6 +9,10 @@ features plug in.
 | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
 | ![A song and its artist on the bike's dash, under the playlist's name](docs/images/dash-music.jpg) | ![Choosing a playlist on the dash](docs/images/dash-playlists.jpg) | ![The weather now on the dash](docs/images/dash-weather.jpg) |
 
+| The app's main page                                                                                                          | A route before starting                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="docs/images/app-map.jpg" width="280" alt="The app's map with search, home, work, favourites and the song playing"> | <img src="docs/images/app-route.jpg" width="280" alt="A route to Tokyo Tower drawn on the map, with its time and a Start button"> |
+
 **This is a DIY project, not a finished product.** One rider built it for one
 bike and shares it for others who like to tinker. You install it yourself, make
 your own Spotify app and, for navigation, your own Google key, and refresh it
