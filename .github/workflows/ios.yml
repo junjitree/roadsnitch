@@ -2,8 +2,12 @@
 # development. On demand: start it from the Actions tab or with
 # `gh workflow run ios.yml`, or push a version tag. The result is an unsigned
 # .ipa; SideStore or AltStore signs it with the rider's Apple ID when
-# installing. A run on main also publishes it as a release with a SideStore
-# source, read from releases/latest/download/source.json.
+# installing. A tag or a run on main also publishes it as a release with a
+# SideStore source, read from releases/latest/download/source.json.
+#
+# SideStore offers an update only when major.minor.patch goes up. A tag has
+# the version in ios/project.yml; a run on main has the run number as its
+# patch, so the release after one needs a higher minor.
 name: iOS app
 
 on:
@@ -30,6 +34,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Version
+        run: |
+          version=$(sed -n 's/^ *MARKETING_VERSION: *//p' ios/project.yml)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::tag $GITHUB_REF_NAME, but ios/project.yml says $version"
+              exit 1
+            fi
+          else
+            version="${version%.*}.$GITHUB_RUN_NUMBER"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
       - name: Xcode 26 on the older image
         if: inputs.runner == 'macos-15'
         run: sudo xcode-select -s /Applications/Xcode_26.3.app
@@ -52,7 +69,7 @@ jobs:
           xcodebuild -project Roadsnitch.xcodeproj -target Roadsnitch \
             -configuration Release -sdk iphoneos \
             SYMROOT="$PWD/build" \
-            MARKETING_VERSION="0.1.${{ github.run_number }}" \
+            MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 
@@ -73,13 +90,22 @@ jobs:
           if-no-files-found: error
 
       - name: Publish as a release with a SideStore source
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: build-${{ github.run_number }}
         run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            TAG="$GITHUB_REF_NAME"
+            title="RoadSnitch $VERSION"
+            # This version's part of the changelog.
+            notes=$(awk -v v="$VERSION" '
+              /^## |^\[/ { on = index($0, "## [" v "]") == 1; next } on' CHANGELOG.md)
+          else
+            TAG="build-$GITHUB_RUN_NUMBER"
+            title="Build $GITHUB_RUN_NUMBER"
+            notes="Unsigned build of $GITHUB_SHA, for SideStore or AltStore."
+          fi
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Roadsnitch.ipa"
           python3 -I tools/altstore-source.py ios/Roadsnitch.ipa "$url" source.json
           gh release create "$TAG" ios/Roadsnitch.ipa source.json \
-            --target "$GITHUB_SHA" --title "Build ${{ github.run_number }}" \
-            --notes "Unsigned build of $GITHUB_SHA, for SideStore or AltStore."
+            --target "$GITHUB_SHA" --title "$title" --notes "$notes"
