@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 
 /// A short sound on each handlebar press, mixed over the music. The default
 /// is a click made here; the rider can import their own file, which stays in
@@ -10,6 +11,17 @@ final class PressSound: ObservableObject {
     }
     /// Whether an imported sound replaces the default click.
     @Published private(set) var custom: Bool
+    /// Play through iOS's system sound service and not the app's audio
+    /// session, which is shared with Google's guidance: a sound played
+    /// there cannot lower the music. A trial, as Honda's app does it on
+    /// Android (sound effects that never ask for audio focus). Not yet
+    /// known: whether it is heard with the phone locked, and at what level.
+    @Published var system: Bool {
+        didSet {
+            UserDefaults.standard.set(system, forKey: Self.systemKey)
+            load()
+        }
+    }
 
     /// The default click: a tone that fades out fast.
     private static let sampleRate = 44_100.0
@@ -21,17 +33,26 @@ final class PressSound: ObservableObject {
     /// Imported files above this size are refused: a press sound is short.
     private static let importLimit = 1_000_000
 
+    /// The longest sound the system sound service plays, in seconds
+    /// (Apple's limit).
+    private static let systemSoundLimit = 30.0
+
     private static let enabledKey = "press-sound-enabled"
+    private static let systemKey = "press-sound-system"
     private static var customURL: URL {
         URL.applicationSupportDirectory.appending(path: "press-sound")
     }
     private static var clickURL: URL { URL.cachesDirectory.appending(path: "click.caf") }
+    /// The sound in use, in a form the system sound service takes.
+    private static var systemURL: URL { URL.cachesDirectory.appending(path: "press-system.caf") }
 
     /// Wait past the sound's end before giving the audio session up.
     private static let releaseMargin = 0.1
 
     private let log: EventLog
     private var player: AVAudioPlayer?
+    /// The sound as a system sound, when `system` is on and it could be made.
+    private var systemSound: SystemSoundID?
     /// Gives the audio session up after a sound played while it ducks.
     private var release: Task<Void, Never>?
     /// The session was last seen set to lower other audio; for the log.
@@ -40,6 +61,7 @@ final class PressSound: ObservableObject {
     init(log: EventLog) {
         self.log = log
         enabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        system = UserDefaults.standard.bool(forKey: Self.systemKey)
         custom = FileManager.default.fileExists(atPath: Self.customURL.path)
         do {
             // Mixed with Spotify rather than pausing it; the "audio"
@@ -52,7 +74,12 @@ final class PressSound: ObservableObject {
     }
 
     func play() {
-        guard enabled, let player else { return }
+        guard enabled else { return }
+        if let systemSound {
+            AudioServicesPlaySystemSound(systemSound)
+            return
+        }
+        guard let player else { return }
         do {
             try AVAudioSession.sharedInstance().setActive(true)
         } catch {
@@ -122,6 +149,10 @@ final class PressSound: ObservableObject {
     }
 
     private func load() {
+        if let systemSound {
+            AudioServicesDisposeSystemSoundID(systemSound)
+            self.systemSound = nil
+        }
         do {
             if custom {
                 player = try AVAudioPlayer(data: Data(contentsOf: Self.customURL))
@@ -136,6 +167,48 @@ final class PressSound: ObservableObject {
             player = nil
             log.add("sound: could not load: \(error.localizedDescription)")
         }
+        if system { loadSystemSound() }
+    }
+
+    /// Registers the sound in use with the system sound service. Without
+    /// it, `play` falls back to the player.
+    private func loadSystemSound() {
+        do {
+            try Self.writeSystemCopy(of: custom ? Self.customURL : Self.clickURL, to: Self.systemURL)
+            var id: SystemSoundID = 0
+            let status = AudioServicesCreateSystemSoundID(Self.systemURL as CFURL, &id)
+            guard status == kAudioServicesNoError else {
+                log.add("sound: not taken as a system sound (\(status)); using the player")
+                return
+            }
+            systemSound = id
+            log.add("sound: played as a system sound")
+        } catch {
+            log.add("sound: no system sound, using the player: \(error.localizedDescription)")
+        }
+    }
+
+    /// Writes `source` as 16-bit PCM in a CAF file, which the system sound
+    /// service plays; it does not take compressed files such as MP3.
+    private static func writeSystemCopy(of source: URL, to destination: URL) throws {
+        let input = try AVAudioFile(forReading: source)
+        let format = input.processingFormat
+        guard Double(input.length) / format.sampleRate <= systemSoundLimit,
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(input.length))
+        else { throw CocoaError(.fileReadTooLarge) }
+        try input.read(into: buffer)
+        // The file is finished when it goes out of scope here.
+        let output = try AVAudioFile(
+            forWriting: destination,
+            settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: format.sampleRate,
+                AVNumberOfChannelsKey: format.channelCount,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+            ])
+        try output.write(from: buffer)
     }
 
     private static func writeClick(to url: URL) throws {

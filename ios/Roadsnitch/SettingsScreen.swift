@@ -273,6 +273,11 @@ struct SettingsScreen: View {
                 }
             }
             Section {
+                Toggle("Press sound as a system sound (trial)", isOn: $sound.system)
+            } footer: {
+                Text("Keeps the press sound from lowering the music. It may follow the ringer volume and the mute switch.")
+            }
+            Section {
                 NavigationLink {
                     LogView(log: log)
                 } label: {

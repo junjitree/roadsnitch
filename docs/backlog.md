@@ -5,11 +5,24 @@
   that mixes and never for one that lowers other audio, so the guess is that
   Google's guidance sets the shared `AVAudioSession` to duck and a click then
   activates it. Not confirmed: whether it only happens with a route, and what
-  ends the dip after ten seconds. `PressSound.play` now logs when the session is
-  set to duck and gives the session up after the sound (`releaseSession`);
-  unbuilt. If the log line never appears while the dip still happens, the guess
-  is wrong. Also to check then: that a spoken direction is not cut short by a
-  press, and that the dip under Google's own voice still works.
+  ends the dip after ten seconds. Honda's Android app
+  (`common/audio/sound/SoundManager`) plays its button sounds through
+  `SoundPool`, which never asks for audio focus, and asks for ducking only
+  around speech (`OreoFocusManager`). Two answers are in the code, unbuilt, to
+  be tried at the bike with the phone locked and a route running:
+  - `PressSound.system` (Developer page, "Press sound as a system sound"): the
+    sound goes through `AudioServicesPlaySystemSound`, outside the audio
+    session. Unknown: whether it is heard with the app in the background, its
+    level (ringer volume, mute switch), and whether `writeSystemCopy` can read
+    the imported file, stored without an extension; a failure is logged and the
+    player is used.
+  - Otherwise `PressSound.play` logs when the session is set to duck and gives
+    the session up after the sound (`releaseSession`). If that log line never
+    appears while the dip still happens, the guess is wrong.
+
+  Keep one and delete the other, with its switch. Also to check: a spoken
+  direction is not cut short by a press, and the dip under Google's own voice
+  still works.
 
 - **Review loop over the C interface (`roadsnitch-ios`, 2026-12-23): open after
   both rounds; the second still found real problems, so this is INCOMPLETE, not
