@@ -46,6 +46,18 @@ Hondas with the same kind of dash may work; nobody has tried.
 - **Your saved places in Google Maps** cannot be read: Google offers no way to.
   The app keeps its own home, work and favourites.
 
+## Maybe next: a little box on the bike
+
+Some of that list is iOS saying no to apps, but not to Bluetooth accessories. So
+the next experiment is a small ESP32 board that lives on the bike and sits
+between the phone and the dash. If it works out, it could bring:
+
+- message notifications and caller names on the dash
+- now-playing from any music app, not only Spotify
+
+The board is on order and nothing is built yet, so take this as an idea and not
+a promise. The app will keep working without it.
+
 ## Privacy
 
 RoadSnitch has no account and no tracking of its own, and sends nothing to its
