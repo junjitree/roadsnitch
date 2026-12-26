@@ -90,6 +90,9 @@ Spotify Premium, and the bike.
    RoadSnitch from it:
    `https://github.com/junjitree/roadsnitch/releases/latest/download/source.json`.
    With a free Apple ID the app must be refreshed in SideStore every 7 days.
+   That is Apple's limit, not RoadSnitch's. Miss it and the app does not open
+   until you refresh it, so check before a ride; your settings stay. The
+   Shortcuts app can run SideStore's refresh on a schedule.
 2. **Give it your own Spotify app.** Spotify only lets an app connect under the
    bundle ID its developer registered, and sideloading gives your copy a bundle
    ID of its own, so no build comes with a client ID: you make one. The app's
