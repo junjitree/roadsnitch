@@ -5,9 +5,9 @@ on the dash, playback from the handlebar buttons, and turn-by-turn screens.
 Spotify is the first music source; the pieces are built so other sources and
 features plug in.
 
-| Music                                                                                              | Playlists                                                          | Weather                                                      |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
-| ![A song and its artist on the bike's dash, under the playlist's name](docs/images/dash-music.jpg) | ![Choosing a playlist on the dash](docs/images/dash-playlists.jpg) | ![The weather now on the dash](docs/images/dash-weather.jpg) |
+| Music                                                                                              | Playlists                                                          | Navigation                                                                                            | Weather                                                      |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| ![A song and its artist on the bike's dash, under the playlist's name](docs/images/dash-music.jpg) | ![Choosing a playlist on the dash](docs/images/dash-playlists.jpg) | ![Guidance on the dash: an arrow, the distance and the minutes left](docs/images/dash-navigation.jpg) | ![The weather now on the dash](docs/images/dash-weather.jpg) |
 
 | The app's main page                                                                                                          | A route before starting                                                                                                           |
 | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
