@@ -88,8 +88,10 @@ risk to your own Google Cloud account.
 - `crates/roadsnitch-features`: music, navigation and the menu as dash screens
   and button meanings.
 - `crates/roadsnitch-ios`: the C interface the iPhone app calls.
-- `crates/roadsnitch-linux`: a Linux tool for the bike link, and a fake dash for
-  testing the app without the bike.
+- `crates/roadsnitch-linux`: a Linux tool for the bike link, and a simulator of
+  the dash for trying the app without the bike
+  (`cargo run -p roadsnitch-linux -- simulator`, then "Simulator" on the
+  Developer page of the app's settings).
 - `ios/`: the iPhone app (SwiftUI); built by GitHub Actions, no Mac needed.
 
 ## Building

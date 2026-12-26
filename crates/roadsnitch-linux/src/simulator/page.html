@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fake dash</title>
+<title>simulator</title>
 <style>
   :root { color-scheme: dark; font-family: system-ui, sans-serif; }
   body { margin: 0; background: #111; color: #ddd; display: grid;
@@ -257,7 +257,7 @@ async function poll() {
       if (atBottom) log.scrollTop = log.scrollHeight;
     }
   } catch (e) {
-    document.getElementById("conn").textContent = "fake dash not running";
+    document.getElementById("conn").textContent = "simulator not running";
   }
   document.getElementById("clock").textContent =
     new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -265,7 +265,7 @@ async function poll() {
 }
 
 function post(path) {
-  fetch(path, { method: "POST", headers: { "X-Fake-Dash": "1" } });
+  fetch(path, { method: "POST", headers: { "X-Simulator": "1" } });
 }
 
 for (const b of document.querySelectorAll("[data-b]")) {

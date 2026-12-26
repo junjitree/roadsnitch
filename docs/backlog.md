@@ -100,17 +100,17 @@
     with a log line and nothing on the dash. To see on the phone after the
     settings rewrite: that a pushed settings page follows what changes under it
     (the scan list filling, "Save key" enabling as the key is typed).
-- **Headphones required, and music following the ignition: seen on the fake dash
+- **Headphones required, and music following the ignition: seen on the simulator
   (2026-12-23).** Two switches under "Riding" in the settings, both on by
   default (`AppModel.requireHeadphones`, `AppModel.ignitionMusic`). Build 102
-  has both. Seen on the fake dash with its computer's Bluetooth switched off and
+  has both. Seen on the simulator with its computer's Bluetooth switched off and
   on (log, 2026-12-23): the music paused 3 s after the disconnect and played
   again when the dash was ready, with the phone left alone. The headphones half
   too (same log): on the speaker a play press was refused and the dash was sent
   "Connect headphones"; with AirPods connected the route read as theirs and, by
   the rider's account, presses went through. Neither half has been tried at the
   bike, and the silenced voice and a helmet headset not at all. Stopping the
-  fake dash does not test the pause: it keeps the link and withdraws its
+  simulator does not test the pause: it keeps the link and withdraws its
   services, which is not what `DashLink.onLost` follows (a change to follow that
   too was made and taken back at the rider's word, since a bike drops the link).
   Headphones: a dash press that would start music into silence is refused while
@@ -130,12 +130,12 @@
   (`SpotifyController.paused`): if that state is stale the pause is skipped, or
   goes to whatever is heard.
 
-- **Weather page: seen on the fake dash, not at the bike (2026-12-23).** A third
+- **Weather page: seen on the simulator, not at the bike (2026-12-23).** A third
   main-menu item (`pages::Item::Weather`, `weather::Weather`) showing now and
   the hours of `WeatherSource.ahead`, one per screen, from Open-Meteo. Verified:
   the page model and the C interface by tests and Miri; Open-Meteo's answer
   shape by one request made by hand. Build 102 has it, and the rider reports it
-  working on the fake dash. Not verified: anything on the bike, whether the
+  working on the simulator. Not verified: anything on the bike, whether the
   TFT's font draws "°", whether the weather icons look as their names say, and
   whether a fetch started by a press completes while the phone is locked. Known
   gaps: without a route the position is asked for again at the press
@@ -245,9 +245,9 @@
   (`NavigationScreen.setup`), both unbuilt and unseen. Not done: the dash's menu
   still offers Navigation without a key, where a route asked for answers "No
   Google key".
-- **Dash navigation: places, time left and turn popups; seen on the fake dash,
+- **Dash navigation: places, time left and turn popups; seen on the simulator,
   not at the bike.** Built in `roadsnitch_features::navigation`, `places` and
-  `pages`. The rider ran build 89 against the fake dash (2026-12-22) and
+  `pages`. The rider ran build 89 against the simulator (2026-12-22) and
   reported all of this working as intended: the four rows and both lists, a
   route started from the dash with the app open and with the phone locked, the
   time left on the guidance line, the turn popup over the music page, play and
@@ -291,12 +291,12 @@
     dash is on its own screens, and whether an update every 10 m near the turn
     is too much.
   - _Back on "Finding a route" calls it off (build 102; the rider reports it
-    working on the fake dash, 2026-12-23)._ The press ends the route as the
+    working on the simulator, 2026-12-23)._ The press ends the route as the
     confirmed end does (`Pages::press`), and `GoogleNavigation.asked` makes an
     answer from Google that arrives afterwards be ignored. The destination was
     already set, so it still counts against the day's limit.
   - _The right button turns Google's voice off and on (build 102; the rider
-    reports it working on the fake dash, 2026-12-23)._ The rider's choice for
+    reports it working on the simulator, 2026-12-23)._ The rider's choice for
     the guidance page's right button (`navigation::Press::ToggleVoice`,
     `RS_PRESS_TOGGLE_VOICE`): it flips `GoogleNavigation.muted`, the same
     setting as the phone's speaker button, and shows the volume-up icon while
@@ -431,7 +431,7 @@
   alternatives, switching the dash to navigation when a route starts, and Google
   attribution on the dash (only the phone's settings name Google). The demo
   route and Google guidance can run at once and both draw on the dash.
-- **"Starting Spotify..." unverified at the bike.** Seen on the fake dash
+- **"Starting Spotify..." unverified at the bike.** Seen on the simulator
   (2026-12-20). Not checked: how the bike's TFT renders it and "Open Spotify on
   phone", and that opening Spotify by hand then lets the next press through.
 - **Background play may not start Spotify while guidance runs.** 2026-12-20,
@@ -490,7 +490,7 @@
   layout: left = previous track, right = next, up/down = volume, long press down
   = play/pause (`music::press`). Unverified: that the bike sends VOLUME MUTE
   (function 7) for a long press down, which the official app's tutorial says and
-  only the fake dash has sent; if it does not, the handlebar has no play/pause,
+  only the simulator has sent; if it does not, the handlebar has no play/pause,
   and the fallback is left = play/pause again. Also unverified: that Spotify
   takes "previous" as back to the track's start first and the track before on a
   second press, on each route (App Remote, iOS's command, the Web API, which is
@@ -579,11 +579,11 @@
   (`SpotifyController.viaSystem`) and the read-back corrects it; untested, and a
   read that comes back before Spotify's servers have the change would flip the
   state back and forth once. Next and previous still show their track a second
-  late: the app cannot know it in advance. Seen working on build 44 on the fake
-  dash: two toggles drew 0.07 s and 0.10 s after the press, with no correction;
-  the stale-state case was not tried. Not yet in a build, so not even compiled:
-  the music page opened empty after a launch while Spotify was not playing, so
-  the track last shown is now kept across launches
+  late: the app cannot know it in advance. Seen working on build 44 on the
+  simulator: two toggles drew 0.07 s and 0.10 s after the press, with no
+  correction; the stale-state case was not tried. Not yet in a build, so not
+  even compiled: the music page opened empty after a launch while Spotify was
+  not playing, so the track last shown is now kept across launches
   (`SpotifyController.lastTrack`).
 - **Messages on the dash: a lead, and a probe in the app to remove once run
   (2026-12-20).** Honda's FAQ for the official app says its iPhone version reads
@@ -629,15 +629,15 @@
   phone and bike alone (2026-12-20).** The rider asked for it. Everything below
   was tried during ringing Messenger calls; none with a cellular call. All test
   code is removed.
-  - MediaRemote's toggle, play and pause from the app (build 45, fake dash): iOS
+  - MediaRemote's toggle, play and pause from the app (build 45, simulator): iOS
     accepted each, gave it to Spotify, and the call rang on.
   - The private TelephonyUtilities framework (`TUCallCenter` `answerCall:`,
-    build 47, fake dash): the app ended about a second after each press and iOS
+    build 47, simulator): the app ended about a second after each press and iOS
     relaunched it, three times in a row. Which step ended it is not known; the
     log line was lost with the app.
   - CallKit's public `CXCallController` with `CXAnswerCallAction` and
     `CXEndCallAction` for the identifier `CXCallObserver` reports (build 52,
-    fake dash): every request was refused with
+    simulator): every request was refused with
     `com.apple.CallKit.error.requesttransaction` code 1, which CallKit's headers
     name `unentitled`. The call rang on and the app kept running.
   - A function left unclaimed at connect (build 51, CBR650R, VOLUME_MUTE skipped
@@ -673,7 +673,7 @@
   podcast chosen on the phone could then not be shown on the music page without
   replacing it. Also considered, not built: skipping the list when music plays
   from something that is not a playlist. Unverified on the phone: reading the
-  playlists after re-authorizing, the list on the fake dash, playing one with
+  playlists after re-authorizing, the list on the simulator, playing one with
   Spotify running, playing one with Spotify closed (Spotify first resumes what
   it last played, then the playlist replaces it), and that picking the playlist
   already playing does not restart it. Seen on build 32 with Spotify closed: the
@@ -698,7 +698,7 @@
   does. The music page is headed by the playlist the track plays from when it is
   one of the rider's (`SpotifyController.publish`, from the player's context
   URI), else by "Spotify". The name is cut to `headerLength` characters so it
-  stays clear of the screen's edges, a length judged on the fake dash and not on
+  stays clear of the screen's edges, a length judged on the simulator and not on
   the TFT. After a pick it shows that header over empty lines until Spotify
   reports a track from the picked playlist; reports of the music before are
   dropped meanwhile (`awaited`), since on build 36 a read still under way for an
@@ -735,7 +735,7 @@
   reached the app from the bike.
 - **Navigation screens unverified at the bike.** Built as
   `roadsnitch_features::navigation` (see "Navigation screens" in
-  `docs/protocol.md`); the app's demo route ran on the fake dash (2026-12-20):
+  `docs/protocol.md`); the app's demo route ran on the simulator (2026-12-20):
   menu → Navigation, guidance, "End?" all behaved. Our choices: the header names
   the road when known, distances are rounded by our own steps and metric only,
   and "No route" is a menu screen with a back arrow. Not done: timeouts (the
@@ -746,11 +746,11 @@
   GeoJSON, and Google's Data Portability API documents a schema for them,
   whether a third-party app can use it here is unverified. The share sheet from
   Google Maps covers picking a saved place without either.
-- **Fake dash with the iPhone (2026-12-20).** Works after two fixes in
+- **Simulator with the iPhone (2026-12-20).** Works after two fixes in
   `roadsnitch-linux`: it registers the pairing agent (without one BlueZ refused
   iOS's pairing request and dropped the link every few seconds), and the agent
   refuses classic profiles (otherwise iOS routed audio to the laptop). The scan
-  list shows the laptop's name. Restarting the fake dash keeps the link up but
+  list shows the laptop's name. Restarting the simulator keeps the link up but
   replaces its services; build 4 of the app sets up again on
   `didModifyServices`, not yet seen working on the phone (before it, the app had
   to be force-quit). The page now follows the bike's TFT layout from photos.
@@ -810,7 +810,7 @@
 - **A locked press starts a closed Spotify only with Apple Music deleted.** With
   the Apple Music app installed, iOS gives it a command meant for a closed
   Spotify. With it deleted, a toggle through iOS launches Spotify and a second
-  one makes it play (`SpotifyController.heardStarting`; fake dash, 2026-12-20:
+  one makes it play (`SpotifyController.heardStarting`; simulator, 2026-12-20:
   Spotify swiped away, closed along with this app, and ended by iOS through a
   permission flipped in Settings). Build 27 retries after `startRetryDelay`:
   music 1.3 s after the press, the retry 0.3 s before it (one run). Unverified:

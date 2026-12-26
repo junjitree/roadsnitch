@@ -202,7 +202,7 @@ On the CBR650R (field test, 2026-12-19) the rider's up and down sent PREVIOUS
 and NEXT, and left and right sent BACK and SELECT, which then meant play/pause
 and next track. No press was seen to trigger the HID volume assignments
 (functions 5 and 6). VOLUME MUTE is the long press down in the official app's
-tutorial; it has reached the app from the fake dash only, not from the bike.
+tutorial; it has reached the app from the simulator only, not from the bike.
 
 ### Navigation screens
 

@@ -2,11 +2,11 @@
 //! prove the bike link before any ESP32 exists. See `docs/plan/04-*.md`.
 
 mod ams;
-mod fake_dash;
 mod keystore;
 mod link;
 mod pairing;
 mod session;
+mod simulator;
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -39,7 +39,7 @@ usage: roadsnitch-linux <command> [options]
   frames [track opts]       print the bytes `show` would send; no Bluetooth
   ams                       act as an AMS accessory for an iPhone: print
                             now-playing, send play/pause/next from stdin
-  fake-dash [--listen ADDR] stand in for the dash: the app connects to this
+  simulator [--listen ADDR] stand in for the dash: the app connects to this
                             computer, and a browser page (default
                             http://127.0.0.1:8770/) draws its screens and
                             sends handlebar presses
@@ -156,13 +156,13 @@ async fn run() -> Result<()> {
             args.done()?;
             ams::run().await
         }
-        "fake-dash" => {
+        "simulator" => {
             let listen = args
                 .value("--listen")?
-                .unwrap_or_else(|| fake_dash::DEFAULT_LISTEN.into())
+                .unwrap_or_else(|| simulator::DEFAULT_LISTEN.into())
                 .parse()?;
             args.done()?;
-            fake_dash::run(listen).await
+            simulator::run(listen).await
         }
         "frames" => {
             let track = args.track()?;

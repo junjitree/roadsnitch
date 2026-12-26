@@ -77,11 +77,11 @@ struct SettingsScreen: View {
     private var bike: some View {
         page("Bike") {
             Section {
-                Picker("Talk to", selection: Binding(get: { dash.slot }, set: dash.use)) {
-                    ForEach(DashLink.Slot.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
                 Text(dash.status)
+            } footer: {
+                if dash.slot == .simulator {
+                    Text("Connecting to the simulator, not a motorcycle. Change it on the Developer page.")
+                }
             }
             Section {
                 if dash.savedDash == nil || dash.scanning {
@@ -101,7 +101,7 @@ struct SettingsScreen: View {
                         }
                     }
                 } else {
-                    Button("Forget this \(dash.slot == .bike ? "bike" : "fake dash") and its key",
+                    Button("Forget this \(dash.slot == .bike ? "bike" : "simulator") and its key",
                            role: .destructive, action: dash.forget)
                         .foregroundStyle(Theme.red)
                 }
@@ -265,6 +265,16 @@ struct SettingsScreen: View {
 
     private var developer: some View {
         page("Developer") {
+            Section {
+                Picker("Connect to", selection: Binding(get: { dash.slot }, set: dash.use)) {
+                    ForEach(DashLink.Slot.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Connect to")
+            } footer: {
+                Text("The simulator stands in for the dash on a Linux computer; the README says where it is.")
+            }
             Section {
                 if navigation.hasKey {
                     Toggle("Simulate the drive", isOn: $navigation.simulateDrive)

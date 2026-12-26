@@ -21,7 +21,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// Sent by the page with every POST. A form on another site cannot add a
 /// header, and a script there would need a CORS preflight this server never
 /// answers, so presses only come from this page.
-const PAGE_HEADER: &str = "x-fake-dash";
+const PAGE_HEADER: &str = "x-simulator";
 
 /// What the page asks of the dash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,19 +215,19 @@ mod tests {
         );
         assert_eq!(
             ask(&format!(
-                "POST /press/up HTTP/1.1\r\n{host}\r\nX-Fake-Dash: 1"
+                "POST /press/up HTTP/1.1\r\n{host}\r\nX-Simulator: 1"
             )),
             ("204 No Content", Some(Event::Press(Button::Up)))
         );
         assert_eq!(
             ask(&format!(
-                "POST /press/sideways HTTP/1.1\r\n{host}\r\nX-Fake-Dash: 1"
+                "POST /press/sideways HTTP/1.1\r\n{host}\r\nX-Simulator: 1"
             ))
             .0,
             "404 Not Found"
         );
         assert_eq!(
-            ask(&format!("POST /reset HTTP/1.1\r\n{host}\r\nx-fake-dash: 1")),
+            ask(&format!("POST /reset HTTP/1.1\r\n{host}\r\nx-simulator: 1")),
             ("204 No Content", Some(Event::Reset))
         );
     }

@@ -1,4 +1,4 @@
-//! `fake-dash`: stand in for the TFT on the desk (docs/plan/08-fake-dash.md).
+//! `simulator`: stand in for the TFT on the desk (docs/plan/08-simulator.md).
 //! Serves the dash's GATT services the way the bike showed them, advertises
 //! the security service, and puts a page in the browser that draws what the
 //! app sends and turns clicks and keys into handlebar presses.
@@ -34,7 +34,7 @@ use crate::{Result, keystore, pairing};
 /// What the app sees in a scan. Not the bike's name: the app finds a dash
 /// by the advertised security service, and the scan list shows this
 /// computer's name anyway once connected.
-const LOCAL_NAME: &str = "fake dash";
+const LOCAL_NAME: &str = "simulator";
 
 /// The bike reported every capability (field test, 2026-12-19).
 const DISPLAY_CAPABILITY: u8 = capability::INDICATOR | capability::POPUP | capability::SCREEN;
@@ -316,7 +316,7 @@ pub async fn run(listen: SocketAddr) -> Result<()> {
     adapter.set_pairable(true).await?;
     let _agent = session.register_agent(pairing::agent()).await?;
 
-    let key_path = keystore::fake_dash_path()?;
+    let key_path = keystore::simulator_path()?;
     let key = keystore::load_from(&key_path)?;
     let shared = Arc::new(Shared::new(key));
     {

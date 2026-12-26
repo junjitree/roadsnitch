@@ -1,7 +1,7 @@
 import Foundation
 
 /// A made-up route that plays itself through, counting down to each
-/// manoeuvre: for trying the navigation screens on the fake dash or the bike
+/// manoeuvre: for trying the navigation screens on the simulator or the bike
 /// before there is a real navigation source.
 @MainActor
 final class DemoRoute: ObservableObject {

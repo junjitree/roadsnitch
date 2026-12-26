@@ -38,4 +38,4 @@ Phases:
 - [07 — iPhone app](07-iphone-app.md): in progress — Spotify on the dash works
   on the bike (now-playing, play/pause, next, volume, locked phone, reconnect
   after ignition); Apple Music and navigation after
-- [08 — Fake dash](08-fake-dash.md): in progress
+- [08 — Simulator](08-simulator.md): in progress

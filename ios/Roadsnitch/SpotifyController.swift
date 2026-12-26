@@ -69,7 +69,7 @@ final class SpotifyController: NSObject, ObservableObject {
     static let remoteRetryInterval: TimeInterval = 30
 
     /// The most characters of a playlist's name in the music page's header,
-    /// the mark of a cut included. The fake dash's header ran edge to edge
+    /// the mark of a cut included. The simulator's header ran edge to edge
     /// at 24; the TFT's width is not measured.
     static let headerLength = 18
     static let headerCut = "..."

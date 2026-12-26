@@ -1,4 +1,4 @@
-//! What the fake dash holds and how it answers, with no Bluetooth or HTTP:
+//! What the simulator holds and how it answers, with no Bluetooth or HTTP:
 //! the GATT callbacks and the browser page both go through [`Dash`].
 
 use std::collections::VecDeque;
@@ -43,7 +43,7 @@ impl Button {
     }
 }
 
-/// The fake TFT's state for one run.
+/// The simulated TFT's state for one run.
 pub struct Dash {
     key: Option<SessionKey>,
     /// What a DataSource read returns: the last security reply.

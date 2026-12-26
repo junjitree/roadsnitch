@@ -1,14 +1,14 @@
-# 08 — Fake dash
+# 08 — Simulator
 
 A desk stand-in for the TFT, so the iPhone app can be tested without the bike:
-`roadsnitch-linux fake-dash` runs on a Linux machine, the real app connects to
+`roadsnitch-linux simulator` runs on a Linux machine, the real app connects to
 it over Bluetooth exactly as it connects to the bike, and a page in the browser
 shows what the dash would draw and sends handlebar presses.
 
 Why now: screens are multiplying (main menu, navigation placeholder, navigation
 next), and each layout change otherwise costs a build, an install and a trip to
 the bike. The bike side of the link is confirmed (07, field test 2026-12-19), so
-the fake has a known behaviour to copy.
+the simulator has a known behaviour to copy.
 
 ## Pieces
 
@@ -17,8 +17,8 @@ the fake has a known behaviour to copy.
    validation reply, assignment results, screen receipts, function
    notifications, and decoders for every screen command we encode. Tests run
    each against the phone-side code that already exists, both ways. No Honda
-   secret is involved: the fake makes its own keys.
-2. **GATT server** (`roadsnitch-linux fake-dash`): the dash's services and
+   secret is involved: the simulator makes its own keys.
+2. **GATT server** (`roadsnitch-linux simulator`): the dash's services and
    characteristics with the properties the bike showed (AssignmentControl takes
    writes without response; the assignment end gets no result; MODE_HU follows
    it). Advertises the security service under its own name (no "HONDA"), so the
@@ -28,11 +28,11 @@ the fake has a known behaviour to copy.
    library only: draws the current screen (header, colours, arrows, icon names,
    text lines), indicators and popup; buttons and keys send presses, including
    the mode switches and the menu press; shows the traffic log.
-4. **App: bike and fake kept apart.** The app remembers one dash today; choosing
-   the fake would replace the bike, and the bike only advertises during its
-   pairing window, so switching back could need a pairing reset. The app gets a
-   Bike / Fake dash switch, each with its own remembered device and key,
-   reconnecting by stored ID with no scan.
+4. **App: bike and simulator kept apart.** The app remembers one dash today;
+   choosing the simulator would replace the bike, and the bike only advertises
+   during its pairing window, so switching back could need a pairing reset. The
+   app gets a Bike / Simulator switch, each with its own remembered device and
+   key, reconnecting by stored ID with no scan.
 
 ## Status
 
@@ -42,10 +42,10 @@ state, presses without the page header get 403 and a foreign Host 421. Not yet
 run with the iPhone: the first desk session is the real test of the GATT server
 (characteristic properties, MTU, iOS caching).
 
-Running it: `cargo run -p roadsnitch-linux -- fake-dash`, open
-http://127.0.0.1:8770/, then in the app pick "Fake dash", scan, and choose the
-entry marked DASH (iOS likely lists it under the computer's name, not "fake
-dash").
+Running it: `cargo run -p roadsnitch-linux -- simulator`, open
+http://127.0.0.1:8770/, then in the app pick "Simulator" on the Developer page,
+scan on the Bike page, and choose the entry marked DASH (iOS likely lists it
+under the computer's name, not "simulator").
 
 ## Limits, accepted
 

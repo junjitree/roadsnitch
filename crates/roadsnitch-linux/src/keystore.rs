@@ -41,8 +41,9 @@ pub fn load(addr: Address) -> Result<Option<SessionKey>> {
     load_from(&path(addr)?)
 }
 
-/// Where the fake dash keeps the key it issued, as the TFT keeps its slot.
-pub fn fake_dash_path() -> Result<PathBuf> {
+/// Where the simulator keeps the key it issued, as the TFT keeps its slot.
+/// The file has the name the simulator had first, so a pairing stays.
+pub fn simulator_path() -> Result<PathBuf> {
     Ok(dir()?.join("fake-dash.key"))
 }
 

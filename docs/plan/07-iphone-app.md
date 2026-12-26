@@ -213,7 +213,7 @@ The Google source (`GoogleNavigation`, `PlaceSearch`, `NavigationScreen`): the
 key field, place search, recents, favourites and Home and Work, a route preview
 on Google's map, guidance feeding `DashLink.showRoute`, a route started from the
 dash, a motorcycle-routes toggle and the daily limit. Run on the phone and
-against the fake dash; what the bike has and has not shown is in the backlog.
+against the simulator; what the bike has and has not shown is in the backlog.
 Not built: a place shared from Google Maps.
 
 ## Before starting

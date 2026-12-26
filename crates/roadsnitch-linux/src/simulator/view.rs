@@ -1,4 +1,4 @@
-//! The fake dash's state as JSON for the browser page.
+//! The simulator's state as JSON for the browser page.
 
 use std::fmt::Write;
 

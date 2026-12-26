@@ -66,16 +66,17 @@ final class DashLink: NSObject, ObservableObject {
     nonisolated static let keyLength = 16
 
     /// Which dash the app talks to. Each remembers its own device and key,
-    /// so testing on the fake never replaces the bike: the bike advertises
+    /// so testing on the simulator never replaces the bike: the bike advertises
     /// only during its pairing window, so it could not be scanned for again.
     enum Slot: String, CaseIterable, Identifiable {
         case bike
-        /// `roadsnitch-linux fake-dash` on a computer (docs/plan/08-fake-dash.md).
-        case fake
+        /// `roadsnitch-linux simulator` on a computer (docs/plan/08-simulator.md).
+        /// Stored under the name it had first.
+        case simulator = "fake"
 
         var id: Self { self }
-        var title: String { self == .bike ? "Bike" : "Fake dash" }
-        /// The bike keeps the key it had before there were two.
+        var title: String { self == .bike ? "Motorcycle" : "Simulator" }
+        /// Both keep the keys they had first, so a remembered dash stays.
         fileprivate var savedKey: String { self == .bike ? "dash-peripheral-id" : "fake-dash-peripheral-id" }
     }
 
@@ -161,7 +162,7 @@ final class DashLink: NSObject, ObservableObject {
         found.removeAll()
         scanning = true
         // iOS leaves peripherals it is already connected to out of a scan,
-        // e.g. a laptop running the fake dash that is also paired with the
+        // e.g. a laptop running the simulator that is also paired with the
         // phone for something else; ask for those directly.
         for p in central.retrieveConnectedPeripherals(withServices: [Rust.uuid(RS_UUID_SECURITY_SERVICE)]) {
             found.append(Found(peripheral: p, name: p.name ?? "?", rssi: nil, isDash: true))
@@ -921,7 +922,7 @@ extension DashLink: CBCentralManagerDelegate {
 }
 
 extension DashLink: CBPeripheralDelegate {
-    /// The dash dropped services while the link stayed up (the fake dash
+    /// The dash dropped services while the link stayed up (the simulator
     /// restarting does this): the session's characteristics are gone, so
     /// set up again from discovery.
     nonisolated func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
