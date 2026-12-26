@@ -108,16 +108,6 @@ final class DashLink: NSObject, ObservableObject {
     private var characteristics: [CBUUID: CBCharacteristic] = [:]
     private var servicesLeft = 0
 
-    /// Test (2026-12-20): services the bike offers that the official Android
-    /// app never names. The official iPhone app reads messages out, which
-    /// iOS lets no app do by itself, so the dash may hand them over here.
-    /// Their characteristics are logged, read and listened to, never written.
-    private static let unknownServices: Set<CBUUID> = [
-        CBUUID(string: "CC036C66-E0C9-42CE-B11F-257C546C5AC2"),
-        CBUUID(string: "146A0176-B46F-48E7-AB74-70A7CE1A5341"),
-        CBUUID(string: "E95A363A-5A67-437A-88A4-153DBE498BF1"),
-    ]
-    private var probed: [CBCharacteristic] = []
     /// What a write of a screen is called in the log.
     private static let screen = "screen"
     private var sessionTask: Task<Void, Never>?
@@ -490,7 +480,6 @@ final class DashLink: NSObject, ObservableObject {
             }
             try Task.checkCancellation()
             ready = true
-            probe()
             status = "Ready: projecting"
             log.add("ready")
             // What changed during setup was not sent yet, and a running
@@ -634,22 +623,6 @@ final class DashLink: NSObject, ObservableObject {
         // AssignmentControl at the bike.
         try await write(RS_UUID_ASSIGNMENT_CONTROL, Rust.take(roadsnitch_assignment_end()), "assignment end")
         if failures > 0 { log.add("warning: \(failures) assignment(s) refused") }
-    }
-
-    /// Reads and listens to every probed characteristic that allows it.
-    private func probe() {
-        for c in probed {
-            if c.properties.contains(.read) { peripheral?.readValue(for: c) }
-            if !c.properties.isDisjoint(with: [.notify, .indicate]) { peripheral?.setNotifyValue(true, for: c) }
-        }
-    }
-
-    private static func names(_ p: CBCharacteristicProperties) -> String {
-        let all: [(CBCharacteristicProperties, String)] = [
-            (.read, "read"), (.write, "write"), (.writeWithoutResponse, "write-without-response"),
-            (.notify, "notify"), (.indicate, "indicate"),
-        ]
-        return all.filter { p.contains($0.0) }.map(\.1).joined(separator: ", ")
     }
 
     /// Bytes for the log. A screen carries road names and places, so only its
@@ -895,7 +868,6 @@ extension DashLink: CBCentralManagerDelegate {
     private func beginDiscovery(_ p: CBPeripheral) {
         endSession(LinkError.failed("setting up again"))
         characteristics.removeAll()
-        probed.removeAll()
         servicesLeft = 0
         status = "Discovering services…"
         p.discoverServices(nil)
@@ -963,12 +935,6 @@ extension DashLink: CBPeripheralDelegate {
                 log.add("characteristics of \(service.uuid) failed: \(error.localizedDescription)")
             }
             for c in service.characteristics ?? [] { characteristics[c.uuid] = c }
-            if Self.unknownServices.contains(service.uuid) {
-                for c in service.characteristics ?? [] {
-                    probed.append(c)
-                    log.add("probe: service \(service.uuid) characteristic \(c.uuid) properties \(Self.names(c.properties))")
-                }
-            }
             servicesLeft -= 1
             guard servicesLeft == 0 else { return }
             log.add("\(characteristics.count) characteristics")
@@ -979,12 +945,6 @@ extension DashLink: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         MainActor.assumeIsolated {
             guard isCurrent(peripheral) else { return }
-            if probed.contains(where: { $0 === c }) {
-                let value = c.value ?? Data()
-                let text = String(decoding: value.map { (0x20...0x7e).contains($0) ? $0 : UInt8(ascii: ".") }, as: UTF8.self)
-                log.add("probe ← \(c.uuid): \(error.map { "error \($0.localizedDescription)" } ?? "\(value.hex) \"\(text)\"")")
-                return
-            }
             if let p = reads.removeValue(forKey: c.uuid) {
                 if let error { p.1.resume(throwing: error) } else { p.1.resume(returning: c.value ?? Data()) }
                 return
@@ -1023,10 +983,6 @@ extension DashLink: CBPeripheralDelegate {
     ) {
         MainActor.assumeIsolated {
             guard isCurrent(peripheral) else { return }
-            if probed.contains(where: { $0 === c }) {
-                log.add("probe: listening to \(c.uuid): \(error?.localizedDescription ?? "on")")
-                return
-            }
             guard let p = subscriptions.removeValue(forKey: c.uuid) else { return }
             if let error { p.1.resume(throwing: error) } else { p.1.resume() }
         }

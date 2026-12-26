@@ -591,8 +591,8 @@
   (`SpotifyController.lastTrack`).
 - **Messages on the dash: not wanted in the app (the rider, 2026-12-26), maybe
   on the ESP32 box, which can read them itself over ANCS.** So the test below
-  will not be run, and the probe in the app (`probe`, `unknownServices` in
-  `DashLink`) has no use left and can be removed. What was learned (2026-12-20):
+  will not be run, and the probe that listened for them was taken out of
+  `DashLink` the same day (it is in build 118). What was learned (2026-12-20):
   Honda's FAQ for the official app says its iPhone version reads received
   messages aloud (and nothing more, "due to limitations of the iOS system"). iOS
   lets no app read another app's notifications, so the likely mechanism is the
@@ -601,11 +601,11 @@
   the dash would then hand them to the app. The CBR650R offers three services
   the Android app never names (`CC036C66-…`, `146A0176-…`, `E95A363A-…`, listed
   in `docs/protocol.md`), which is where that could happen. All of this is
-  inference; nothing has been observed. `DashLink` now logs those services'
-  characteristics and, once the session is ready, reads the readable ones and
-  subscribes to the notifying ones (`probe`, `unknownServices`); it writes
-  nothing to them and leaves the firmware-update service alone. If messages do
-  arrive there, the same path may carry calls with the caller's name.
+  inference; nothing has been observed. The probe logged those services'
+  characteristics and, once the session was ready, read the readable ones and
+  subscribed to the notifying ones; it wrote nothing to them and left the
+  firmware-update service alone. If messages do arrive there, the same path may
+  carry calls with the caller's name.
 
   **The probe has heard something (read from the phone's log, 2026-12-22).** At
   the bike the dash notified on two of those characteristics, unasked:
@@ -841,10 +841,3 @@
   once the public repo was fine, then to leave it for later; deleting needs
   `gh auth refresh -h github.com -s delete_repo` first. The research notes from
   it are kept locally in the gitignored `decompiled/roadsnitch-notes/`.
-- **Remove what the live log needed (needs the rider's go-ahead).** The app no
-  longer sends its log anywhere (2026-12-26), so once a build with that is on
-  the phone these have no use: the router's temporary permit from the home Wi-Fi
-  to the log receiver, TCP 8766; the receiver's service on the home server; and
-  the `ROADSNITCH_LOG_SINK` repository secret. Builds up to 117 carry the
-  receiver's private addresses in their Info.plist and are still on the releases
-  page.
