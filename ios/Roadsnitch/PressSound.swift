@@ -27,8 +27,15 @@ final class PressSound: ObservableObject {
     }
     private static var clickURL: URL { URL.cachesDirectory.appending(path: "click.caf") }
 
+    /// Wait past the sound's end before giving the audio session up.
+    private static let releaseMargin = 0.1
+
     private let log: EventLog
     private var player: AVAudioPlayer?
+    /// Gives the audio session up after a sound played while it ducks.
+    private var release: Task<Void, Never>?
+    /// The session was last seen set to lower other audio; for the log.
+    private var ducking = false
 
     init(log: EventLog) {
         self.log = log
@@ -54,6 +61,32 @@ final class PressSound: ObservableObject {
         }
         player.currentTime = 0
         if !player.play() { log.add("sound: did not play") }
+        // The session is shared with Google's guidance. When it is set to
+        // lower other audio, which this class never asks for, a click made
+        // the music quiet for about ten seconds (seen at the bike with a
+        // route running; which part sets the option was not confirmed).
+        let ducks = AVAudioSession.sharedInstance().categoryOptions.contains(.duckOthers)
+        if ducks != ducking {
+            ducking = ducks
+            log.add("sound: the audio session \(ducks ? "lowers" : "no longer lowers") other audio")
+        }
+        if ducks { releaseSession(after: player.duration) }
+    }
+
+    /// Give the audio session up once the sound is over, so that the music
+    /// comes back up. Refused by iOS while something else in the app is
+    /// still playing, such as a spoken direction, which then ends it itself.
+    private func releaseSession(after seconds: TimeInterval) {
+        release?.cancel()
+        release = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds + Self.releaseMargin))
+            guard !Task.isCancelled, let self, player?.isPlaying != true else { return }
+            do {
+                try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            } catch {
+                log.add("sound: audio session not given up: \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Copies a file picked in Files into the app, if it plays.

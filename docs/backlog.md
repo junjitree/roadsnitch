@@ -1,5 +1,16 @@
 # Backlog
 
+- **A press sound lowers the music for about ten seconds (reported at the bike,
+  2026-12-26, build 115, a route running).** `PressSound` asks for a session
+  that mixes and never for one that lowers other audio, so the guess is that
+  Google's guidance sets the shared `AVAudioSession` to duck and a click then
+  activates it. Not confirmed: whether it only happens with a route, and what
+  ends the dip after ten seconds. `PressSound.play` now logs when the session is
+  set to duck and gives the session up after the sound (`releaseSession`);
+  unbuilt. If the log line never appears while the dip still happens, the guess
+  is wrong. Also to check then: that a spoken direction is not cut short by a
+  press, and that the dip under Google's own voice still works.
+
 - **Review loop over the C interface (`roadsnitch-ios`, 2026-12-23): open after
   both rounds; the second still found real problems, so this is INCOMPLETE, not
   converged.** Every function agrees between Rust, the header and the Swift
