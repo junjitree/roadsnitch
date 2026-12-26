@@ -6,6 +6,8 @@ published as they are made (`build-N`); this file follows the releases.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-26
+
 The first release.
 
 ### Added
@@ -26,4 +28,5 @@ The first release.
   phone only when you share it. It holds song titles; screens sent to the dash,
   which carry road names, are logged by size only.
 
-[Unreleased]: https://github.com/junjitree/roadsnitch/commits/main
+[Unreleased]: https://github.com/junjitree/roadsnitch/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/junjitree/roadsnitch/releases/tag/v1.0.0

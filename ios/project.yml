@@ -22,7 +22,8 @@ targets:
       path: Roadsnitch/Info.plist
       properties:
         CFBundleDisplayName: RoadSnitch
-        # SideStore tells builds apart by these; CI sets both per run.
+        # SideStore tells builds apart by these; CI sets both per run,
+        # the version from MARKETING_VERSION below.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -55,7 +56,7 @@ targets:
         TARGETED_DEVICE_FAMILY: '1'
         # Roadsnitch/Assets.xcassets; drawn from ios/icon.svg.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: 0.1.0
+        MARKETING_VERSION: 1.0.0
         CURRENT_PROJECT_VERSION: '0'
     dependencies:
       - package: SpotifyiOS

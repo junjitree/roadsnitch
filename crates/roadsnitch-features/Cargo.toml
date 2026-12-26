@@ -1,8 +1,8 @@
 [package]
 name = "roadsnitch-features"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
 
 [dependencies]
-roadsnitch-proto = { version = "0.1.0", path = "../roadsnitch-proto" }
+roadsnitch-proto = { version = "1.0.0", path = "../roadsnitch-proto" }

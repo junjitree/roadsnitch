@@ -1,13 +1,13 @@
 [package]
 name = "roadsnitch-ios"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
 
 [dependencies]
 rand = "0.10.5"
-roadsnitch-features = { version = "0.1.0", path = "../roadsnitch-features" }
-roadsnitch-proto = { version = "0.1.0", path = "../roadsnitch-proto" }
+roadsnitch-features = { version = "1.0.0", path = "../roadsnitch-features" }
+roadsnitch-proto = { version = "1.0.0", path = "../roadsnitch-proto" }
 
 [lib]
 # Linked into the iPhone app; `rlib` keeps `cargo test` working on Linux.
