@@ -19,9 +19,17 @@ final class EventLog: ObservableObject {
         return f
     }()
 
-    /// Live copy of each line to another machine, when the build names one.
-    private let uplink = (Bundle.main.object(forInfoDictionaryKey: "RoadsnitchLogSink") as? String)
-        .flatMap(LogUplink.init)
+    private static let receiverKey = "log-receiver"
+    /// Where the live log goes, as `LogUplink` takes it; empty for nowhere.
+    /// Read at launch.
+    @Published var receiver = UserDefaults.standard.string(forKey: EventLog.receiverKey) ?? "" {
+        didSet { UserDefaults.standard.set(receiver, forKey: Self.receiverKey) }
+    }
+    /// Live copy of each line to another machine, when the rider named one.
+    private let uplink = LogUplink(UserDefaults.standard.string(forKey: EventLog.receiverKey) ?? "")
+    /// Whether lines go to the rider's own receiver, which marks the app as
+    /// being debugged: what the screens say is only logged then.
+    var live: Bool { uplink != nil }
     private let url: URL?
     private var file: FileHandle?
     /// Lines written to the file since it was last rewritten to `lines`.

@@ -30,8 +30,8 @@ final class LogUplink {
     private var sending = false
     private var retryScheduled = false
 
-    /// From comma-separated "host:port" addresses, e.g. the
-    /// `RoadsnitchLogSink` Info.plist value; nil when empty or when any
+    /// From comma-separated "host:port" addresses, as typed in the
+    /// settings (`EventLog.receiver`); nil when empty or when any
     /// address is malformed, which turns uploading off.
     init?(_ spec: String) {
         var endpoints: [NWEndpoint] = []

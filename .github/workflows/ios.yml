@@ -48,16 +48,12 @@ jobs:
 
       - name: Build the app, unsigned
         working-directory: ios
-        env:
-          # A secret so the public run log does not show the addresses.
-          ROADSNITCH_LOG_SINK: ${{ secrets.ROADSNITCH_LOG_SINK }}
         run: |
           xcodebuild -project Roadsnitch.xcodeproj -target Roadsnitch \
             -configuration Release -sdk iphoneos \
             SYMROOT="$PWD/build" \
             MARKETING_VERSION="0.1.${{ github.run_number }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            ROADSNITCH_LOG_SINK="$ROADSNITCH_LOG_SINK" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 
       - name: Package as .ipa

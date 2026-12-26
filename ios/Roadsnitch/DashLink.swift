@@ -117,6 +117,8 @@ final class DashLink: NSObject, ObservableObject {
         CBUUID(string: "E95A363A-5A67-437A-88A4-153DBE498BF1"),
     ]
     private var probed: [CBCharacteristic] = []
+    /// What a write of a screen is called in the log.
+    private static let screen = "screen"
     private var sessionTask: Task<Void, Never>?
     /// Bumped by each new setup and each teardown, so delayed work from an
     /// older connection can tell it is stale.
@@ -644,10 +646,16 @@ final class DashLink: NSObject, ObservableObject {
         return all.filter { p.contains($0.0) }.map(\.1).joined(separator: ", ")
     }
 
+    /// Bytes for the log. A screen carries road names and places, so what it
+    /// says is left out unless the log is live.
+    private func logged(_ value: Data, _ what: String) -> String {
+        what == Self.screen && !log.live ? "\(value.count) bytes" : value.hex
+    }
+
     /// Send a screen command and log its receipt.
     private func sendScreen(_ command: Data) async throws {
         drain(RS_UUID_DATA_CONTROL_POINT)
-        try await write(RS_UUID_DATA_CONTROL_POINT, command, "screen")
+        try await write(RS_UUID_DATA_CONTROL_POINT, command, Self.screen)
         guard let receipt = try await nextNotification(RS_UUID_DATA_CONTROL_POINT) else {
             log.add("  no receipt in time")
             return
@@ -695,7 +703,7 @@ final class DashLink: NSObject, ObservableObject {
             return
         }
         guard writes[c.uuid] == nil else { throw LinkError.failed("busy: write \(what)") }
-        log.add("→ \(what): \(value.hex)")
+        log.add("→ \(what): \(logged(value, what))")
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             let token = UUID()
             writes[c.uuid] = (token, cont)
@@ -721,7 +729,7 @@ final class DashLink: NSObject, ObservableObject {
             guard Date() < deadline else { throw LinkError.timeout("write \(what)") }
             try await Task.sleep(nanoseconds: Self.sendPoll)
         }
-        log.add("→ \(what) (no response): \(value.hex)")
+        log.add("→ \(what) (no response): \(logged(value, what))")
         peripheral.writeValue(value, for: c, type: .withoutResponse)
     }
 

@@ -31,8 +31,6 @@ targets:
           - CFBundleURLName: com.junjitree.roadsnitch.spotify
             CFBundleURLSchemes: [roadsnitch]
         LSApplicationQueriesSchemes: [spotify]
-        # host:port of tools/log-sink.py; empty turns live logs off.
-        RoadsnitchLogSink: $(ROADSNITCH_LOG_SINK)
         NSBluetoothAlwaysUsageDescription:
           RoadSnitch talks to your motorcycle's dash over Bluetooth.
         NSLocationWhenInUseUsageDescription:
@@ -59,8 +57,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: '0'
-        # Set by CI from the ROADSNITCH_LOG_SINK repository secret.
-        ROADSNITCH_LOG_SINK: ''
     dependencies:
       - package: SpotifyiOS
       - package: GoogleNavigation

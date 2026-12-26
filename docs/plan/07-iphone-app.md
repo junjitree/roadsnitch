@@ -134,13 +134,13 @@ Still open from the bike:
 ## Live log
 
 The app also streams its log lines over Tailscale (`LogUplink.swift`) to the
-address in the `ROADSNITCH_LOG_SINK` repository secret, set at build time; leave
-the secret unset to turn it off. The receiver, `tools/log-sink.py`, runs on a
-machine on the tailnet, for example as a systemd user service that starts on
-boot. Lines sent while the receiver is down are lost; the on-screen log keeps
-them.
+address typed under "Live log" on the Developer page of its settings; empty, as
+it comes, is off. What the dash's screens say, road names included, is only
+logged while it is on. The receiver, `tools/log-sink.py`, runs on a machine on
+the tailnet, for example as a systemd user service that starts on boot. Lines
+sent while the receiver is down are lost; the on-screen log keeps them.
 
-The secret may list several addresses, comma-separated, tried in order with a
+The field may list several addresses, comma-separated, tried in order with a
 short connect timeout, e.g. `100.64.0.1:8766,192.168.1.10:8766`: the receiver's
 Tailscale address, then its home-network one. The second is for home, when
 SideStore's WireGuard tunnel is on: iOS runs one VPN at a time, so Tailscale is

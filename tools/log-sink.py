@@ -2,7 +2,7 @@
 """Receive the iOS app's log lines over TCP and append them to a file.
 
 The app (ios/Roadsnitch/LogUplink.swift) streams newline-separated lines to
-the addresses in its RoadsnitchLogSink setting. Bind this only to a
+the addresses typed under "Live log" in its settings. Bind this only to a
 Tailscale address and, if wanted, the home network's: it accepts anything
 sent to it. Several addresses are given comma-separated.
 

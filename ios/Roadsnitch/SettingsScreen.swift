@@ -286,9 +286,18 @@ struct SettingsScreen: View {
                             .lineLimit(1)
                     }
                 }
+            }
+            Section {
+                TextField("host:port", text: $log.receiver)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } header: {
+                Text("Live log")
             } footer: {
-                let sink = Bundle.main.object(forInfoDictionaryKey: "RoadsnitchLogSink") as? String ?? ""
-                Text("Live log: \(sink.isEmpty ? "off" : sink)")
+                Text(
+                    "\(log.live ? "On." : "Off.") Sends the log, with everything the dash shows, to a computer of yours "
+                        + "running tools/log-sink.py. A change takes effect once RoadSnitch is closed and opened again."
+                )
             }
         }
     }

@@ -43,16 +43,10 @@
   INCOMPLETE after 3 rounds: the last still found real problems, most of them in
   the fixes of the round before.** Found by reading, not fixed, each needing the
   rider's call or a run on the phone:
-  - _The log holds what Google's terms say not to keep._ `DashLink` logs every
-    screen it sends as hex, and `EventLog` writes that to the log file and sends
-    it to the log sink in the clear; the guidance screen carries the road name
-    and the time left. The names of places routed to, starred or saved are kept
-    in UserDefaults for good. Options: leave it (it is the rider's own phone and
-    log sink, and the log is the debugging tool); stop logging the bytes of
-    navigation screens; or log them only while the live log is on. Decided on
-    2026-12-23: left as is while the app is being developed, since those bytes
-    are how a navigation screen is checked; to be done (one of the last two
-    options) before the app is called finished for other people.
+  - _Places are kept on the phone for good._ The names of places routed to,
+    starred or saved stay in UserDefaults, which Google's terms do not allow.
+    With the live log on (`EventLog.receiver`), the log also holds every
+    guidance screen, road names included; without it only their sizes.
   - _The player Spotify's servers report may not be this phone._
     `SpotifyController.readPlayer` takes any active device of the account as
     "Spotify is running": with Spotify playing on a computer at home, the dash
@@ -361,13 +355,6 @@
      be a `maps.app.goo.gl` link with the name), whether its Share opens the
      system sheet, and the long address's format, which Google does not
      document. Check the first two on the phone before writing anything.
-- **Names under the search pins, unbuilt and unseen (2026-12-22).** Each
-  result's pin on the map has the place's name under it (`NavigationMap.pin`,
-  the rider's ask), as a marker view of Google's pin and a label. Not compiled
-  yet: builds wait for the rider's word. To look at once built: whether the
-  pin's tip still sits on the place, whether a tap on the name picks the place,
-  how badly names of nearby results overlap (nothing spaces them out), and
-  whether the pin draws at all with `tracksViewChanges` off from the start.
 - **Stand-in position for screenshots, unseen working.** The Developer toggle
   `GoogleNavigation.elsewhere` makes the app act as if the phone were at
   `standIn`: `lastLocation` returns it (map camera, search bias), a route is
@@ -634,6 +621,11 @@
   value arrives with it; then try the session key on the 16 bytes. Earlier in
   this work the probe was called fruitless without the log having been read, and
   was nearly removed for it.
+
+  2026-12-26, at the bike: `85569FA7-…` again, five `08 00` values within a
+  minute and two more later; and `2573CB1A-…` twice within half a second, just
+  after a connection, starting `03 00` and `09 00` this time. So the first byte
+  varies on that one. Still nothing noted about what the phone was doing.
 
 - **Answering or declining a call from the handlebar: not possible with the
   phone and bike alone (2026-12-20).** The rider asked for it. Everything below

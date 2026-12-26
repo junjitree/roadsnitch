@@ -70,7 +70,9 @@ final class WeatherSource {
                 let hours = try await Self.hours(at: coordinate, fahrenheit: fahrenheit)
                 forecast = Forecast(fahrenheit: fahrenheit, hours: hours)
             } catch {
-                log.add("weather: \(error)")
+                // A network error in full names the address asked for, which
+                // holds the position.
+                log.add("weather: \((error as? Failure).map { "\($0)" } ?? error.localizedDescription)")
             }
             guard asked == self.asked else { return }
             report(forecast)
