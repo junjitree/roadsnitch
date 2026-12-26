@@ -1,31 +1,5 @@
 # Backlog
 
-- **A press sound lowers the music for about ten seconds (reported at the bike,
-  2026-12-26, build 115, a route running).** `PressSound` asks for a session
-  that mixes and never for one that lowers other audio, so the guess is that
-  Google's guidance sets the shared `AVAudioSession` to duck and a click then
-  activates it. The log of build 116 supports it: a press with a route running
-  found the session set to duck. Not confirmed: whether it only happens with a
-  route, and what ends the dip after ten seconds. Honda's Android app
-  (`common/audio/sound/SoundManager`) plays its button sounds through
-  `SoundPool`, which never asks for audio focus, and asks for ducking only
-  around speech (`OreoFocusManager`). Two answers are in the code, unbuilt, to
-  be tried at the bike with the phone locked and a route running:
-  - `PressSound.system` (Developer page, "Press sound as a system sound"): the
-    sound goes through `AudioServicesPlaySystemSound`, outside the audio
-    session. On build 116 the imported file converted and was heard, but very
-    faint: it follows the ringer volume, which the app cannot set and the user
-    does not want to raise. `makeLouder` now brings the copy up to full level
-    (unbuilt). Unknown: whether that is loud enough in a helmet, whether it is
-    heard with the phone locked, and what the mute switch does.
-  - Otherwise `PressSound.play` logs when the session is set to duck and gives
-    the session up after the sound (`releaseSession`). If that log line never
-    appears while the dip still happens, the guess is wrong.
-
-  Keep one and delete the other, with its switch. Also to check: a spoken
-  direction is not cut short by a press, and the dip under Google's own voice
-  still works.
-
 - **Review loop over the C interface (`roadsnitch-ios`, 2026-12-23): open after
   both rounds; the second still found real problems, so this is INCOMPLETE, not
   converged.** Every function agrees between Rust, the header and the Swift
@@ -828,12 +802,10 @@
   the no-dash path was run (on a desktop). Before the fixes, `info` run beside
   `bluetoothctl scan le` connected (41 characteristics) and then failed reading
   SecurityStatus with ATT `0x0E` while another phone held the key slot.
-- **Press sound with the phone locked is untested.** `PressSound` plays over the
-  music (heard at the bike; whether the phone was locked then is not known); the
-  `audio` background mode is meant to let it play when a press wakes the app.
-  Also unchecked: whether our mixable audio session ever takes iOS's now-playing
-  slot, which would send MediaRemote's play/pause to us instead of Spotify
-  (presses kept reaching Spotify at the bike).
+- **Press sound: unchecked corners.** `PressSound` plays as a system sound, at
+  the ringer volume (build 117: loud enough, heard with the phone locked, and
+  the music no longer dips, says the user). Not checked: with the phone on
+  silent, which may mute system sounds, and inside a helmet at speed.
 - **Auto-handoff, still waiting.** Not settled at the bike: no one watched the
   dash through a track ending on its own with the phone locked. Proposed: when
   the app comes on screen, Spotify runs and App Remote is refused, run the

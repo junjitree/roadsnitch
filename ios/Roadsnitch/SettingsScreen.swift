@@ -219,13 +219,17 @@ struct SettingsScreen: View {
             Section {
                 Toggle("Pause with the bike off, play again when it is back", isOn: $model.ignitionMusic)
             }
-            Section("Button sound") {
+            Section {
                 Toggle("Sound on handlebar presses", isOn: $sound.enabled)
                 Button("Play it", action: sound.play)
                 Button("Import a sound…") { importingSound = true }
                 if sound.custom {
                     Button("Use the default click", action: sound.useDefault)
                 }
+            } header: {
+                Text("Button sound")
+            } footer: {
+                Text("Its volume follows the ringer, not the music.")
             }
         }
         .fileImporter(isPresented: $importingSound, allowedContentTypes: [.audio]) { result in
@@ -271,11 +275,6 @@ struct SettingsScreen: View {
                 } else {
                     Button("Play a demo route on the dash", action: demoRoute.start)
                 }
-            }
-            Section {
-                Toggle("Press sound as a system sound (trial)", isOn: $sound.system)
-            } footer: {
-                Text("Keeps the press sound from lowering the music. It follows the ringer volume, not the music volume.")
             }
             Section {
                 NavigationLink {
