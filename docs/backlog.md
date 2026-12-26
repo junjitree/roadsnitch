@@ -4,18 +4,20 @@
   2026-12-26, build 115, a route running).** `PressSound` asks for a session
   that mixes and never for one that lowers other audio, so the guess is that
   Google's guidance sets the shared `AVAudioSession` to duck and a click then
-  activates it. Not confirmed: whether it only happens with a route, and what
-  ends the dip after ten seconds. Honda's Android app
+  activates it. The log of build 116 supports it: a press with a route running
+  found the session set to duck. Not confirmed: whether it only happens with a
+  route, and what ends the dip after ten seconds. Honda's Android app
   (`common/audio/sound/SoundManager`) plays its button sounds through
   `SoundPool`, which never asks for audio focus, and asks for ducking only
   around speech (`OreoFocusManager`). Two answers are in the code, unbuilt, to
   be tried at the bike with the phone locked and a route running:
   - `PressSound.system` (Developer page, "Press sound as a system sound"): the
     sound goes through `AudioServicesPlaySystemSound`, outside the audio
-    session. Unknown: whether it is heard with the app in the background, its
-    level (ringer volume, mute switch), and whether `writeSystemCopy` can read
-    the imported file, stored without an extension; a failure is logged and the
-    player is used.
+    session. On build 116 the imported file converted and was heard, but very
+    faint: it follows the ringer volume, which the app cannot set and the user
+    does not want to raise. `makeLouder` now brings the copy up to full level
+    (unbuilt). Unknown: whether that is loud enough in a helmet, whether it is
+    heard with the phone locked, and what the mute switch does.
   - Otherwise `PressSound.play` logs when the session is set to duck and gives
     the session up after the sound (`releaseSession`). If that log line never
     appears while the dip still happens, the guess is wrong.

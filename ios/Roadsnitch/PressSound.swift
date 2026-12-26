@@ -14,8 +14,9 @@ final class PressSound: ObservableObject {
     /// Play through iOS's system sound service and not the app's audio
     /// session, which is shared with Google's guidance: a sound played
     /// there cannot lower the music. A trial, as Honda's app does it on
-    /// Android (sound effects that never ask for audio focus). Not yet
-    /// known: whether it is heard with the phone locked, and at what level.
+    /// Android (sound effects that never ask for audio focus). It follows
+    /// the ringer volume, which the app cannot set, so the copy it plays is
+    /// made louder. Not yet known: whether it is heard with the phone locked.
     @Published var system: Bool {
         didSet {
             UserDefaults.standard.set(system, forKey: Self.systemKey)
@@ -36,6 +37,9 @@ final class PressSound: ObservableObject {
     /// The longest sound the system sound service plays, in seconds
     /// (Apple's limit).
     private static let systemSoundLimit = 30.0
+    /// How hard the system copy is pushed into full level: above 1 the quiet
+    /// parts come up too, at the price of some distortion.
+    private static let systemDrive: Float = 4
 
     private static let enabledKey = "press-sound-enabled"
     private static let systemKey = "press-sound-system"
@@ -174,7 +178,7 @@ final class PressSound: ObservableObject {
     /// it, `play` falls back to the player.
     private func loadSystemSound() {
         do {
-            try Self.writeSystemCopy(of: custom ? Self.customURL : Self.clickURL, to: Self.systemURL)
+            let peak = try Self.writeSystemCopy(of: custom ? Self.customURL : Self.clickURL, to: Self.systemURL)
             var id: SystemSoundID = 0
             let status = AudioServicesCreateSystemSoundID(Self.systemURL as CFURL, &id)
             guard status == kAudioServicesNoError else {
@@ -182,21 +186,23 @@ final class PressSound: ObservableObject {
                 return
             }
             systemSound = id
-            log.add("sound: played as a system sound")
+            log.add("sound: played as a system sound; made louder, the original peaks at \(Int(peak * 100))%")
         } catch {
             log.add("sound: no system sound, using the player: \(error.localizedDescription)")
         }
     }
 
-    /// Writes `source` as 16-bit PCM in a CAF file, which the system sound
-    /// service plays; it does not take compressed files such as MP3.
-    private static func writeSystemCopy(of source: URL, to destination: URL) throws {
+    /// Writes `source`, made louder, as 16-bit PCM in a CAF file, which the
+    /// system sound service plays; it does not take compressed files such as
+    /// MP3. Returns the loudest level in `source`, where 1 is full level.
+    private static func writeSystemCopy(of source: URL, to destination: URL) throws -> Float {
         let input = try AVAudioFile(forReading: source)
         let format = input.processingFormat
         guard Double(input.length) / format.sampleRate <= systemSoundLimit,
             let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(input.length))
         else { throw CocoaError(.fileReadTooLarge) }
         try input.read(into: buffer)
+        let peak = try makeLouder(buffer)
         // The file is finished when it goes out of scope here.
         let output = try AVAudioFile(
             forWriting: destination,
@@ -209,6 +215,25 @@ final class PressSound: ObservableObject {
                 AVLinearPCMIsBigEndianKey: false,
             ])
         try output.write(from: buffer)
+        return peak
+    }
+
+    /// Brings the loudest point to full level and the rest up with it,
+    /// rounding peaks off (tanh) rather than cutting them. Returns the
+    /// loudest level before.
+    private static func makeLouder(_ buffer: AVAudioPCMBuffer) throws -> Float {
+        guard let channels = buffer.floatChannelData else { throw CocoaError(.featureUnsupported) }
+        let samples = (0..<Int(buffer.format.channelCount)).map {
+            UnsafeMutableBufferPointer(start: channels[$0], count: Int(buffer.frameLength))
+        }
+        let peak = samples.joined().reduce(Float(0)) { max($0, abs($1)) }
+        guard peak > 0 else { return peak }
+        for channel in samples {
+            for i in channel.indices {
+                channel[i] = tanh(channel[i] / peak * systemDrive) / tanh(systemDrive)
+            }
+        }
+        return peak
     }
 
     private static func writeClick(to url: URL) throws {
