@@ -482,13 +482,14 @@
   (via rsa) uses `alloc::sync::Arc`, which Rust provides only on targets with
   atomics. The S3 (Xtensa, Espressif's toolchain) is untested. Only compiled,
   not run: RSA-1024 key generation time and heap use on the chip are unmeasured.
-- **ESP32 box deferred, not declined.** The user chose the iPhone app route
-  (phase 07). The box would add what an app cannot: any player's now-playing via
-  AMS, notifications and caller names via ANCS, and playback that does not
-  depend on Spotify's SDK staying connected. Untested but desk-testable with
-  `roadsnitch-linux ams`: whether AMS play resumes Spotify after it has been
-  idle for a long time or closed by iOS. If built later, the app would feed
-  navigation to the box, since the dash has one key slot.
+- **ESP32 box deferred, not declined; a board is on order (2026-12-26).** The
+  user chose the iPhone app route (phase 07). The box would add what an app
+  cannot: any player's now-playing via AMS, notifications and caller names via
+  ANCS, and playback that does not depend on Spotify's SDK staying connected.
+  Untested but desk-testable with `roadsnitch-linux ams`: whether AMS play
+  resumes Spotify after it has been idle for a long time or closed by iOS. If
+  built later, the app would feed navigation to the box, since the dash has one
+  key slot.
 - **Music buttons re-laid, unverified at the bike (2026-12-20).** The rider's
   layout: left = previous track, right = next, up/down = volume, long press down
   = play/pause (`music::press`). Unverified: that the bike sends VOLUME MUTE
@@ -588,24 +589,26 @@
   even compiled: the music page opened empty after a launch while Spotify was
   not playing, so the track last shown is now kept across launches
   (`SpotifyController.lastTrack`).
-- **Messages on the dash: a lead, and a probe in the app to remove once run
-  (2026-12-20).** Honda's FAQ for the official app says its iPhone version reads
-  received messages aloud (and nothing more, "due to limitations of the iOS
-  system"). iOS lets no app read another app's notifications, so the likely
-  mechanism is the dash: an accessory can read them through Apple's notification
-  service (ANCS), which fits the "Share System Notifications" switch iOS shows
-  for the dash, and the dash would then hand them to the app. The CBR650R offers
-  three services the Android app never names (`CC036C66-…`, `146A0176-…`,
-  `E95A363A-…`, listed in `docs/protocol.md`), which is where that could happen.
-  All of this is inference; nothing has been observed. `DashLink` now logs those
-  services' characteristics and, once the session is ready, reads the readable
-  ones and subscribes to the notifying ones (`probe`, `unknownServices`); it
-  writes nothing to them and leaves the firmware-update service alone. If
-  messages do arrive there, the same path may carry calls with the caller's
-  name.
+- **Messages on the dash: not wanted in the app (the rider, 2026-12-26), maybe
+  on the ESP32 box, which can read them itself over ANCS.** So the test below
+  will not be run, and the probe in the app (`probe`, `unknownServices` in
+  `DashLink`) has no use left and can be removed. What was learned (2026-12-20):
+  Honda's FAQ for the official app says its iPhone version reads received
+  messages aloud (and nothing more, "due to limitations of the iOS system"). iOS
+  lets no app read another app's notifications, so the likely mechanism is the
+  dash: an accessory can read them through Apple's notification service (ANCS),
+  which fits the "Share System Notifications" switch iOS shows for the dash, and
+  the dash would then hand them to the app. The CBR650R offers three services
+  the Android app never names (`CC036C66-…`, `146A0176-…`, `E95A363A-…`, listed
+  in `docs/protocol.md`), which is where that could happen. All of this is
+  inference; nothing has been observed. `DashLink` now logs those services'
+  characteristics and, once the session is ready, reads the readable ones and
+  subscribes to the notifying ones (`probe`, `unknownServices`); it writes
+  nothing to them and leaves the firmware-update service alone. If messages do
+  arrive there, the same path may carry calls with the caller's name.
 
-  **The probe has heard something (read from the phone's log, 2026-12-22); keep
-  it.** At the bike the dash notified on two of those characteristics, unasked:
+  **The probe has heard something (read from the phone's log, 2026-12-22).** At
+  the bike the dash notified on two of those characteristics, unasked:
   - `85569FA7-…` (service `CC036C66-…`): 20-odd values over an afternoon, each
     `08 00` and then 16 bytes that look random, no two alike. Mostly one at a
     time, minutes apart; once six within two seconds.
