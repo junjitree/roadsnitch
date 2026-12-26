@@ -5,6 +5,14 @@ on the dash, playback from the handlebar buttons, and turn-by-turn screens.
 Spotify is the first music source; the pieces are built so other sources and
 features plug in.
 
+**This is a DIY project, not a finished product.** One rider built it for one
+bike and shares it for others who like to tinker. You install it yourself, make
+your own Spotify app and, for navigation, your own Google key, and refresh it
+every week with a free Apple ID. It may not work on your bike or phone, a change
+by Apple, Spotify or Google can break it, and there is no promise of support or
+fixes. Use it at your own risk, and set things up while stopped, not while
+riding.
+
 **Not affiliated with, endorsed by or supported by Honda.** It talks only to the
 dash's infotainment link, never to anything that changes how the bike runs, and
 never writes the dash's firmware updater. The dash holds one pairing at a time,
@@ -36,7 +44,8 @@ Spotify Premium, and the bike.
    With a free Apple ID the app must be refreshed in SideStore every 7 days.
 2. **Give it your own Spotify app.** Spotify only lets an app connect under the
    bundle ID its developer registered, and sideloading gives your copy a bundle
-   ID of its own, so no build comes with a client ID: you make one.
+   ID of its own, so no build comes with a client ID: you make one. The app's
+   Music page has these steps too, with buttons to copy what Spotify asks for.
    - Read your bundle ID on the About page of RoadSnitch's settings; it looks
      like `com.junjitree.roadsnitch.XXXXXXXXXX`.
    - In the

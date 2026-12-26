@@ -74,6 +74,46 @@ struct SettingsScreen: View {
         }
     }
 
+    /// The ID this copy was signed with. SideStore and AltStore may change
+    /// it when signing; Spotify and Google need the one actually used.
+    private var bundleID: String { Bundle.main.bundleIdentifier ?? "?" }
+
+    /// Numbered steps, a row each, for something set up on a website.
+    private func steps(_ steps: [LocalizedStringKey]) -> some View {
+        ForEach(steps.indices, id: \.self) { i in
+            Label {
+                Text(steps[i])
+            } icon: {
+                Text("\(i + 1)").foregroundStyle(Theme.blue)
+            }
+            .font(.subheadline)
+        }
+    }
+
+    /// A value a website asks for, to copy rather than type.
+    private func copied(_ title: String, _ value: String) -> some View {
+        Button {
+            UIPasteboard.general.string = value
+        } label: {
+            Label {
+                VStack(alignment: .leading) {
+                    Text("Copy the \(title)")
+                    Text(value).font(.footnote).foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "doc.on.doc")
+            }
+        }
+    }
+
+    /// A website the steps are done on.
+    @ViewBuilder
+    private func website(_ title: String, _ address: String) -> some View {
+        if let url = URL(string: address) {
+            Link(destination: url) { Label(title, systemImage: "safari") }
+        }
+    }
+
     /// How to connect to the dash chosen, or to go back from it.
     private var pairingSteps: String {
         switch (dash.slot, dash.savedDash) {
@@ -167,10 +207,29 @@ struct SettingsScreen: View {
             } header: {
                 Text("Your Spotify app")
             } footer: {
-                Text(
-                    "\(spotify.clientIDNote)\nThe client ID of your own app in Spotify's developer dashboard; "
-                        + "the README says how to make one."
-                )
+                Text("\(spotify.clientIDNote)\nThe client ID of your own app in Spotify's developer dashboard.")
+            }
+            // Until Spotify is connected with all it is asked for.
+            if !spotify.playlistsAllowed {
+                Section {
+                    steps([
+                        "Open Spotify's developer dashboard, sign in and create an app.",
+                        "Give it the redirect URI and the bundle ID below, and enable the **iOS** SDK.",
+                        "Copy the app's **Client ID** into the field above.",
+                        "Close RoadSnitch (swipe it away) and open it again.",
+                        "Tap **Connect Spotify** above, and once more if it asks, for your playlists.",
+                    ])
+                    website("Open Spotify's dashboard", "https://developer.spotify.com/dashboard")
+                    copied("redirect URI", SpotifyController.redirectURL.absoluteString)
+                    copied("bundle ID", bundleID)
+                } header: {
+                    Text("How to set it up")
+                } footer: {
+                    Text(
+                        "Needs Spotify Premium. For the handlebar to start Spotify while it is closed, delete Apple's "
+                            + "Music app: iOS hands it the first press otherwise."
+                    )
+                }
             }
         }
     }
@@ -228,6 +287,25 @@ struct SettingsScreen: View {
                     "Guidance by Google Maps, on your own API key. Google's terms forbid using it with a device built into a vehicle (Maps Platform Terms 3.2.3(f)); adding a key accepts that risk to your Google Cloud account."
                 )
             }
+            if !navigation.hasKey {
+                Section {
+                    steps([
+                        "Open Google Cloud, sign in, make a project and switch its billing on.",
+                        "Enable **Navigation SDK**, **Maps SDK for iOS** and **Places API (New)**.",
+                        "Create an API key, restricted to iOS apps with the bundle ID below.",
+                        "Paste the key into the field above and tap **Save key**.",
+                    ])
+                    website("Open Google Cloud", "https://console.cloud.google.com/")
+                    copied("bundle ID", bundleID)
+                } header: {
+                    Text("How to get a key")
+                } footer: {
+                    Text(
+                        "Google bills each destination past a free amount; a daily limit, shown here once there is a "
+                            + "key, keeps the count down. Music and weather work without a key."
+                    )
+                }
+            }
         }
     }
 
@@ -267,9 +345,7 @@ struct SettingsScreen: View {
             Section("Build") {
                 Text(version)
                 Text("Rust library \(String(cString: roadsnitch_version()))")
-                // SideStore and AltStore may change the bundle ID when
-                // signing; Spotify's dashboard needs the one actually used.
-                Text("Bundle ID: \(Bundle.main.bundleIdentifier ?? "?")")
+                Text("Bundle ID: \(bundleID)")
                     .textSelection(.enabled)
             }
             Section {
@@ -295,7 +371,7 @@ struct SettingsScreen: View {
             } header: {
                 Text("Connect to")
             } footer: {
-                Text("The simulator stands in for the dash on a Linux computer; the README says where it is.")
+                Text("The simulator stands in for the dash on a Linux computer; the README says how to run it.")
             }
             Section {
                 if navigation.hasKey {
