@@ -5,6 +5,10 @@ on the dash, playback from the handlebar buttons, and turn-by-turn screens.
 Spotify is the first music source; the pieces are built so other sources and
 features plug in.
 
+| Music                                                                                              | Playlists                                                          | Weather                                                      |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| ![A song and its artist on the bike's dash, under the playlist's name](docs/images/dash-music.jpg) | ![Choosing a playlist on the dash](docs/images/dash-playlists.jpg) | ![The weather now on the dash](docs/images/dash-weather.jpg) |
+
 **This is a DIY project, not a finished product.** One rider built it for one
 bike and shares it for others who like to tinker. You install it yourself, make
 your own Spotify app and, for navigation, your own Google key, and refresh it
