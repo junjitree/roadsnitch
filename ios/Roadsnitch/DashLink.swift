@@ -646,10 +646,10 @@ final class DashLink: NSObject, ObservableObject {
         return all.filter { p.contains($0.0) }.map(\.1).joined(separator: ", ")
     }
 
-    /// Bytes for the log. A screen carries road names and places, so what it
-    /// says is left out unless the log is live.
+    /// Bytes for the log. A screen carries road names and places, so only its
+    /// size is logged.
     private func logged(_ value: Data, _ what: String) -> String {
-        what == Self.screen && !log.live ? "\(value.count) bytes" : value.hex
+        what == Self.screen ? "\(value.count) bytes" : value.hex
     }
 
     /// Send a screen command and log its receipt.

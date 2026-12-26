@@ -45,8 +45,6 @@
   rider's call or a run on the phone:
   - _Places are kept on the phone for good._ The names of places routed to,
     starred or saved stay in UserDefaults, which Google's terms do not allow.
-    With the live log on (`EventLog.receiver`), the log also holds every
-    guidance screen, road names included; without it only their sizes.
   - _The player Spotify's servers report may not be this phone._
     `SpotifyController.readPlayer` takes any active device of the account as
     "Spotify is running": with Spotify playing on a computer at home, the dash
@@ -837,11 +835,10 @@
   once the public repo was fine, then to leave it for later; deleting needs
   `gh auth refresh -h github.com -s delete_repo` first. The research notes from
   it are kept locally in the gitignored `decompiled/roadsnitch-notes/`.
-- **Remove the temporary Wi-Fi → log receiver router rule.** For development
-  with SideStore's WireGuard tunnel on (Tailscale off), the rider's router got a
-  permit from the home Wi-Fi to the log receiver's home-network address, TCP
-  8766, above the rule that otherwise blocks Wi-Fi devices from the wired
-  machines (2026-12-20). Delete it once development no longer needs it; the app
-  then falls back to Tailscale only, as before. With refreshes going through the
-  LAN loopback, Tailscale stays on at home, so the permit now matters only when
-  WireGuard is back on.
+- **Remove what the live log needed (needs the rider's go-ahead).** The app no
+  longer sends its log anywhere (2026-12-26), so once a build with that is on
+  the phone these have no use: the router's temporary permit from the home Wi-Fi
+  to the log receiver, TCP 8766; the receiver's service on the home server; and
+  the `ROADSNITCH_LOG_SINK` repository secret. Builds up to 117 carry the
+  receiver's private addresses in their Info.plist and are still on the releases
+  page.
