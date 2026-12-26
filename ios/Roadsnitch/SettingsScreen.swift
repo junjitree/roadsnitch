@@ -74,6 +74,26 @@ struct SettingsScreen: View {
         }
     }
 
+    /// How to connect to the dash chosen, or to go back from it.
+    private var pairingSteps: String {
+        switch (dash.slot, dash.savedDash) {
+        case (.simulator, _):
+            "Start the simulator on the computer, scan, and pick the entry marked DASH."
+        case (.bike, nil):
+            """
+            1. Turn the ignition on and stay next to the bike.
+            2. On the dash, open General and choose "Reset Bluetooth pairing".
+            3. While the dash says it is proceeding, tap "Scan for the dash" and pick HONDA BTU.
+            4. Allow the pairing if iOS asks.
+
+            The dash remembers one app at a time, so this replaces Honda's until you reset the pairing again.
+            """
+        case (.bike, _):
+            "RoadSnitch connects by itself when the bike is on. To go back to Honda's app, forget the bike here "
+                + "and reset the Bluetooth pairing on the dash."
+        }
+    }
+
     private var bike: some View {
         page("Bike") {
             Section {
@@ -105,6 +125,8 @@ struct SettingsScreen: View {
                            role: .destructive, action: dash.forget)
                         .foregroundStyle(Theme.red)
                 }
+            } footer: {
+                Text(pairingSteps)
             }
         }
     }
