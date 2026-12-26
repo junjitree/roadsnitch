@@ -12,11 +12,11 @@ so using RoadSnitch replaces the official app until you reset the pairing.
 
 ## Status
 
-Music (Spotify) works on the bike: now-playing, playlists, play/pause, next and
-previous track, volume, with the phone locked, and reconnecting after the
-ignition. Navigation works against a fake dash at the desk and has only partly
-been tried on the bike. See [`docs/plan/00-index.md`](docs/plan/00-index.md) for
-the phases and [`docs/backlog.md`](docs/backlog.md) for what is open.
+Music (Spotify), navigation and weather work on the author's bike: now-playing,
+playlists and volume, turn-by-turn with routes started from the dash, with the
+phone locked, and reconnecting after the ignition. See
+[`docs/plan/00-index.md`](docs/plan/00-index.md) for the phases and
+[`docs/backlog.md`](docs/backlog.md) for what is open.
 
 ## Setting it up
 
@@ -37,7 +37,7 @@ Spotify Premium, and the bike.
 2. **Give it your own Spotify app.** Spotify only lets an app connect under the
    bundle ID its developer registered, and sideloading gives your copy a bundle
    ID of its own, so no build comes with a client ID: you make one.
-   - Open RoadSnitch's settings and read your bundle ID under "Build"; it looks
+   - Read your bundle ID on the About page of RoadSnitch's settings; it looks
      like `com.junjitree.roadsnitch.XXXXXXXXXX`.
    - In the
      [Spotify developer dashboard](https://developer.spotify.com/dashboard)
@@ -51,15 +51,17 @@ Spotify Premium, and the bike.
      Spotify while it is closed: iOS otherwise hands the first press to Music.
 3. **Pair the bike.** The dash keeps one pairing. On the dash, reset its
    Bluetooth pairing; while it shows that it is proceeding, tap "Scan for the
-   dash" in RoadSnitch's settings and pick it (it appears as `HONDA BTU …`). To
-   go back to the official app, reset the pairing on the dash again.
+   dash" on the Bike page of RoadSnitch's settings and pick it (it appears as
+   `HONDA BTU …`). To go back to the official app, reset the pairing on the dash
+   again.
 4. **For navigation, add your own Google key.** In Google Cloud make a project
    with billing switched on, enable "Navigation SDK", "Maps SDK for iOS" and
    "Places API (New)", and create an API key restricted to iOS apps with your
-   bundle ID. Paste it into RoadSnitch's settings; it is kept in the phone's
-   Keychain and never leaves it except to Google. Each route asks Google for one
-   destination, which is what Google bills; the settings have a daily limit on
-   them. Read the next section first. Without a key the app is a music page.
+   bundle ID. Paste it into the Navigation page of RoadSnitch's settings; it is
+   kept in the phone's Keychain and never leaves it except to Google. Each route
+   asks Google for one destination, which is what Google bills; the settings
+   have a daily limit on them. Read the next section first. Without a key the
+   app is a music page.
 
 ## Weather
 
