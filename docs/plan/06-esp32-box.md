@@ -6,6 +6,10 @@ dash, so the basics need no app, Spotify ID or Google key.
 Board: Seeed XIAO ESP32-S3 (BLE only). The program is in `box/`, apart from the
 workspace because it is built for another chip with Espressif's toolchain.
 
+Paused (2026-12-30), before trying it on the bike: the point was to not need the
+app, and without it the box gets only the text of each turn. The rider is happy
+with the app. The backlog has what was considered ("The box without the app").
+
 Steps:
 
 1. Blink: done (2026-12-30), seen on the board.

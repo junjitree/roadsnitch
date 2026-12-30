@@ -515,6 +515,22 @@
   off, but its turn was close by, so whether moving or nearness brought it is
   not known. Not tested: a first turn far away, long straights, highway speed,
   roundabouts, other languages, Live Activities on while moving.
+- **The box without the app: why it is paused, and what was considered
+  (2026-12-30).** The rider wants the app's navigation (distance, countdown,
+  arrival, first instruction) and no app; calls and messages alone are not worth
+  a box. None of the following was tried.
+  - _Box on the iPhone's hotspot, asking Google itself, with GPS._ Declined by
+    the rider: the hotspot costs phone battery. A SIM on the box means a data
+    plan.
+  - _GPS and a street map on the box,_ matching the street in Google's
+    notification to work out the distance. No key or internet, but no arrival
+    time, and unnamed roads and roundabouts would fail. The best one left.
+  - _Apple Maps or Waze,_ whose notifications may include distances. Cheapest to
+    check; the box logs the text of Google Maps only (`MAPS`).
+  - _A Shortcut that puts a route in a notification._ Needs GPS on the box and a
+    routing service.
+  - _Live Activities._ Apple forwards them to accessories only in the EU and
+    through a companion app. _CarPlay_ is out of this board's reach.
 - **Driving Google Maps from the desk.** `pymobiledevice3` replays a GPX file as
   the iPhone's location over USB (`remote tunneld` as root,
   `mounter auto-mount`, then `developer dvt simulate-location play`; Developer

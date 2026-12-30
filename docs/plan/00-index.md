@@ -34,8 +34,8 @@ Phases:
   `--all`; `info` only got as far as connecting (see the backlog)
 - 05 — AMS desk test: done — iPhone gives an LE-only accessory now-playing and
   control while audio stays on the AirPods, and reconnects on its own
-- [06 — ESP32 bridge box](06-esp32-box.md): in progress — the iPhone's music on
-  the simulated dash and its buttons back; next is the bike
+- [06 — ESP32 bridge box](06-esp32-box.md): paused (2026-12-30) — works with the
+  simulated dash, but cannot replace the app's navigation
 - [07 — iPhone app](07-iphone-app.md): in progress — Spotify on the dash works
   on the bike (now-playing, play/pause, next, volume, locked phone, reconnect
   after ignition); Apple Music and navigation after
