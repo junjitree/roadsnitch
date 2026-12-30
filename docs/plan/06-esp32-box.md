@@ -13,9 +13,11 @@ Steps:
    reconnecting after a restart work with Spotify (2026-12-30). Open: starting a
    closed Spotify, see the backlog.
 3. Notifications: in progress. A Messenger message and an incoming Messenger
-   call arrive over ANCS with app, category, title and text (2026-12-30). Open:
-   what Google Maps sends for a turn, which decides whether navigation can work
-   without a Google key.
+   call arrive over ANCS with app, category, title and text (2026-12-30). Google
+   Maps guiding a route showed a live card that did not arrive; with Live
+   Activities off, neither the lock screen nor the box got anything at a
+   standstill. Open: whether it sends notifications at real turns, which decides
+   whether navigation can work without a Google key.
 4. Box to dash: the simulator first, then the bike. Shows whether the chip copes
    with the dash's RSA handshake and with both connections at once.
 

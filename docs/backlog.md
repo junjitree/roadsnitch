@@ -472,16 +472,21 @@
   showed it under Other Devices after a Bluetooth off/on on the iPhone, twice;
   unclear whether a fresh accessory needs that. Service Changed is not watched,
   though the spec says AMS can come and go.
-- **Bridge board: ESP32-C6, not C3 or the original ESP32.** Needs LE-only
+- **Bridge board: LE-only chips, and not the C3.** The box needs LE-only
   behaviour toward the iPhone: in the AMS desk test a dual-mode T14 got
-  reconnected without its LE services resolving, so AMS was never found; with
-  BR/EDR off (`btmgmt bredr off`) pairing, now-playing, control and automatic
-  reconnect all worked. Among LE-only chips, `roadsnitch-proto` and
-  `roadsnitch-ams` build for `riscv32imac-unknown-none-elf` (C6), but
-  `roadsnitch-proto` fails on `riscv32imc-unknown-none-elf` (C3): crypto-bigint
-  (via rsa) uses `alloc::sync::Arc`, which Rust provides only on targets with
-  atomics. The S3 (Xtensa, Espressif's toolchain) is untested. Only compiled,
-  not run: RSA-1024 key generation time and heap use on the chip are unmeasured.
+  reconnected without its LE services resolving, so AMS was never found. The
+  ESP32-S3 in use does this well. `roadsnitch-proto` also builds for the C6
+  (`riscv32imac-unknown-none-elf`), but not for the C3
+  (`riscv32imc-unknown-none-elf`): crypto-bigint (via rsa) uses
+  `alloc::sync::Arc`, which Rust provides only on targets with atomics.
+- **The dash's RSA-1024 on the ESP32-S3 (measured 2026-12-30).** Thirteen runs
+  with Bluetooth off, `opt-level = "s"`: a key pair took 2.2 to 7.3 seconds, 3.2
+  in the middle, and decrypting an answer 0.41. It used about 12 KB of stack,
+  more than the main task has, and little heap. It holds one core long enough to
+  set off the task watchdog's warning, so it needs a thread of its own. It runs
+  once per pairing, not on reconnecting. Not measured with Bluetooth busy; and
+  the dash may not wait that long, though the key pair can be made before
+  connecting to it.
 - **ESP32 box started; the board arrived (2026-12-30, phase 06).** The user
   chose the iPhone app route (phase 07). The box would add what an app cannot:
   any player's now-playing via AMS, notifications and caller names via ANCS, and
