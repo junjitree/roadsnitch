@@ -13,6 +13,9 @@ pub mod inbound;
 pub mod screen;
 pub mod security;
 
+/// The random number traits [`security::KeyExchange`] takes.
+pub use rsa::rand_core;
+
 mod checksum;
 
 /// Errors from decoding what the TFT sent.

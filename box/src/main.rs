@@ -1,15 +1,17 @@
-//! RoadSnitch box: pairs with an iPhone, logs what it plays, and controls it
-//! with the board's B button: short press is play/pause, long press is next.
+//! RoadSnitch box: pairs with an iPhone, shows what it plays on the dash, and
+//! controls it with the handlebar. The board's B button does it too: short
+//! press is play/pause, long press is next.
 //! It also logs which notifications arrive. The light blinks until an iPhone is being followed, then stays on.
 
 mod button;
+mod dash;
 mod gatt;
 mod notices;
 mod phone;
 
 use std::{
     error::Error,
-    sync::mpsc::RecvTimeoutError,
+    sync::mpsc::{self, RecvTimeoutError},
     time::{Duration, Instant},
 };
 
@@ -22,6 +24,7 @@ use esp_idf_svc::{
     sys::link_patches,
 };
 use roadsnitch_ams::{NowPlaying, RemoteCommand};
+use roadsnitch_features::music::{self, Track};
 
 use crate::{
     button::{Button, Press},
@@ -52,6 +55,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let client = Client::take().ok_or("the Bluetooth client is taken")?;
     let events = phone::advertise()?;
+    let (tracks, to_draw) = mpsc::channel();
+    let (pressed, presses) = mpsc::channel();
+    dash::start(to_draw, pressed)?;
     let started = Instant::now();
     let mut player: Option<Player> = None;
     let mut notices: Option<Notices> = None;
@@ -76,11 +82,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                 player = None;
                 notices = None;
                 waiting = None;
+                tracks.send(dash::nothing())?;
             }
             Ok(Event::Notified { handle, value }) => {
                 if let Some(player) = &mut player {
                     match player.notified(&client, handle, &value) {
-                        Ok(Some(now)) => show(now),
+                        Ok(Some(now)) => {
+                            log_track(now);
+                            tracks.send(track(now))?;
+                        }
                         Ok(None) => {}
                         Err(error) => log::warn!("lost an update: {error}"),
                     }
@@ -144,15 +154,25 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         }
 
-        if let Some(press) = button.poll(boot.is_low()) {
+        let press = button.poll(boot.is_low()).map(|press| match press {
+            Press::Short => music::Press::TogglePlayPause,
+            Press::Long => music::Press::NextTrack,
+        });
+        let press = press.or_else(|| presses.try_recv().ok().and_then(music::press));
+        if let Some(press) = press {
             let closed = player.as_ref().is_some_and(|player| !player.open());
             let command = match press {
-                Press::Short if closed => {
+                music::Press::TogglePlayPause if closed => {
                     opening = Some(Instant::now() + OPENING);
                     RemoteCommand::Play
                 }
-                Press::Short => RemoteCommand::TogglePlayPause,
-                Press::Long => RemoteCommand::NextTrack,
+                music::Press::TogglePlayPause => RemoteCommand::TogglePlayPause,
+                music::Press::NextTrack => RemoteCommand::NextTrack,
+                music::Press::PreviousTrack => RemoteCommand::PreviousTrack,
+                music::Press::VolumeUp => RemoteCommand::VolumeUp,
+                music::Press::VolumeDown => RemoteCommand::VolumeDown,
+                // The box has one page so far.
+                music::Press::Menu => continue,
             };
             match &player {
                 Some(player) => match player.send(&client, command) {
@@ -168,7 +188,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 }
 
-fn show(now: &NowPlaying) {
+fn track(now: &NowPlaying) -> Track {
+    if now.title.is_empty() {
+        return dash::nothing();
+    }
+    Track {
+        app: now.app.clone(),
+        title: now.title.clone(),
+        artist: now.artist.clone(),
+        playing: now.playing(),
+    }
+}
+
+fn log_track(now: &NowPlaying) {
     log::info!(
         "{} {}: {} - {} ({}) at {:.0}s",
         if now.playing() { "playing" } else { "paused" },

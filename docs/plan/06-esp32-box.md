@@ -18,9 +18,10 @@ Steps:
    Activities off, neither the lock screen nor the box got anything at a
    standstill. Open: whether it sends notifications at real turns, which decides
    whether navigation can work without a Google key.
-4. Box to dash: the simulator first, then the bike. The chip is up to the dash's
-   RSA handshake (numbers in the backlog); whether it copes with both
-   connections at once is open.
+4. Box to dash: in progress. With the simulator the box pairs, claims the
+   buttons and draws a screen while the iPhone stays connected (2026-12-30). It
+   looks only for the simulator so far. Open: the bike, which has to be found by
+   name and may be less patient.
 
 Setup: `espup install --std --targets esp32s3`, `cargo install ldproxy`, and
 `espflash`. Then `cargo run --release` in `box/` builds, flashes and follows the

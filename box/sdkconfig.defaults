@@ -10,3 +10,6 @@ CONFIG_BT_NIMBLE_ENABLED=y
 CONFIG_BT_NIMBLE_NVS_PERSIST=y
 # The Bluetooth callbacks run on this task and log from it.
 CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=8192
+# The dash's pairing maths keeps core 1 busy for longer than the watchdog
+# allows; nothing else runs there.
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n
