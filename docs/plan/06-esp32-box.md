@@ -18,8 +18,9 @@ Steps:
    Activities off, neither the lock screen nor the box got anything at a
    standstill. Open: whether it sends notifications at real turns, which decides
    whether navigation can work without a Google key.
-4. Box to dash: the simulator first, then the bike. Shows whether the chip copes
-   with the dash's RSA handshake and with both connections at once.
+4. Box to dash: the simulator first, then the bike. The chip is up to the dash's
+   RSA handshake (numbers in the backlog); whether it copes with both
+   connections at once is open.
 
 Setup: `espup install --std --targets esp32s3`, `cargo install ldproxy`, and
 `espflash`. Then `cargo run --release` in `box/` builds, flashes and follows the
