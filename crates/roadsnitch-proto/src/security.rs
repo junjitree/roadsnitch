@@ -4,6 +4,7 @@
 use aes::Aes128;
 use aes::cipher::block_padding::{NoPadding, Pkcs7};
 use aes::cipher::{BlockModeDecrypt, BlockModeEncrypt, KeyInit};
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 use rsa::rand_core::TryCryptoRng;
 use rsa::traits::PublicKeyParts;
@@ -40,14 +41,15 @@ pub fn is_secured(status: &[u8]) -> bool {
 
 /// A fresh RSA key pair for one secure exchange.
 pub struct KeyExchange {
-    key: PrivateKey,
+    /// Boxed: a key pair is large next to everything it is passed around with.
+    key: Box<PrivateKey>,
 }
 
 impl KeyExchange {
     /// Generate the key pair. Slow on small CPUs; done once per pairing.
     pub fn new<R: TryCryptoRng + ?Sized>(rng: &mut R) -> Result<Self, rsa::Error> {
         Ok(Self {
-            key: PrivateKey::new(rng, RSA_BITS)?,
+            key: Box::new(PrivateKey::new(rng, RSA_BITS)?),
         })
     }
 
@@ -79,7 +81,7 @@ impl KeyExchange {
             expected: RESPONSE_LEN,
             actual: response.len(),
         })?;
-        let m = rsa::hazmat::rsa_decrypt_and_check(&self.key, Some(rng), &c)
+        let m = rsa::hazmat::rsa_decrypt_and_check(&*self.key, Some(rng), &c)
             .map_err(|_| Error::Decrypt)?;
         let plain = m.to_be_bytes();
         if plain.len() != RESPONSE_LEN {
@@ -169,7 +171,7 @@ mod tests {
         plain.extend_from_slice(&crc);
         let kx = exchange();
         let m = BoxedUint::from_be_slice(&plain, kx.key.n_bits_precision()).unwrap();
-        let c = rsa::hazmat::rsa_encrypt(&kx.key, &m).unwrap();
+        let c = rsa::hazmat::rsa_encrypt(&*kx.key, &m).unwrap();
         c.to_be_bytes().into_vec()
     }
 

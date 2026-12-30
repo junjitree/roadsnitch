@@ -1,63 +1,143 @@
-//! The TFT conversation: pairing, validation, and the setup that runs
-//! before screens are projected (see `docs/protocol.md`).
+//! Runs the shared dash conversation (`roadsnitch_proto::session`) over
+//! BlueZ, and reads the dash's vehicle information.
+
+use std::collections::HashMap;
+use std::pin::Pin;
 
 use bluer::Address;
-use roadsnitch_proto::assignment;
-use roadsnitch_proto::gatt::{assignment as assign_gatt, security, vehicle};
-use roadsnitch_proto::inbound;
+use futures::Stream;
+use roadsnitch_proto::gatt::vehicle;
 use roadsnitch_proto::screen::capability;
-use roadsnitch_proto::security::{KeyExchange, SessionKey, is_secured};
+use roadsnitch_proto::security::{KeyExchange, SessionKey};
+use roadsnitch_proto::session::{Answer, Ready, Session, Step};
 
 use crate::link::{Link, next_reply};
 use crate::{Result, hex, keystore};
 
+pub type Notifications = Pin<Box<dyn Stream<Item = Vec<u8>>>>;
+
 /// Run the secure exchange on a dash with an empty key slot and save the key.
 pub async fn pair(link: &Link, addr: Address) -> Result<()> {
-    let status = link.read(security::STATUS).await?;
-    if is_secured(&status) {
-        return Err("the dash already holds a key for another device: \
-             use General → \"Reset Bluetooth pairing\" on the dash, then retry"
-            .into());
-    }
-    println!("generating RSA key pair …");
-    let kx = KeyExchange::new(&mut rand::rng())?;
-    link.write(security::CONTROL_POINT, &kx.request()).await?;
-    let response = link.read(security::DATA_SOURCE).await?;
-    let key = kx.session_key(&mut rand::rng(), &response)?;
-    println!("session key received (CRC ok)");
-    let increment = validate(link, &key).await?;
-    let path = keystore::save(addr, &key)?;
-    println!(
-        "validated (increment ID {increment}); key saved to {}",
-        path.display()
-    );
+    let run = Run {
+        link,
+        addr,
+        pairing: true,
+        colors: false,
+    };
+    run.converse(None).await?;
     Ok(())
 }
 
-/// Prove we hold the key the dash has. Returns the TFT's increment ID.
-pub async fn validate(link: &Link, key: &SessionKey) -> Result<u32> {
-    link.write(security::CONTROL_POINT, &key.validation_request())
-        .await?;
-    let reply = link.read(security::DATA_SOURCE).await?;
-    Ok(key.validation_result(&reply)?)
-}
-
-/// Reconnect to a dash we paired with before.
-pub async fn resume(link: &Link, addr: Address) -> Result<()> {
-    let status = link.read(security::STATUS).await?;
+/// Reconnect to a dash we paired with before and set it up. Returns what the
+/// dash can show and the notifications turned on, by characteristic.
+pub async fn resume(
+    link: &Link,
+    addr: Address,
+    colors: bool,
+) -> Result<(Ready, HashMap<u128, Notifications>)> {
     let key = keystore::load(addr)?.ok_or("no saved key for this dash: run `pair` first")?;
-    if !is_secured(&status) {
-        return Err("the dash holds no key (was it reset?): run `pair` again".into());
-    }
-    let increment = validate(link, &key).await?;
-    println!("validated saved key (increment ID {increment})");
-    Ok(())
+    let run = Run {
+        link,
+        addr,
+        pairing: false,
+        colors,
+    };
+    run.converse(Some(key))
+        .await?
+        .ok_or_else(|| "setup ended early".into())
 }
 
-/// Read and print the Vehicle Information characteristics. Returns the
-/// display capability byte, if the dash has one.
-pub async fn vehicle_info(link: &Link) -> Result<Option<u8>> {
-    let mut capability = None;
+struct Run<'a> {
+    link: &'a Link,
+    addr: Address,
+    /// Pair, and stop once the key is accepted. Otherwise only the saved key
+    /// will do, and setup follows.
+    pairing: bool,
+    colors: bool,
+}
+
+impl Run<'_> {
+    /// Returns `None` if it was only to pair.
+    async fn converse(
+        &self,
+        saved: Option<SessionKey>,
+    ) -> Result<Option<(Ready, HashMap<u128, Notifications>)>> {
+        let link = self.link;
+        let mut notifications: HashMap<u128, Notifications> = HashMap::new();
+        let (mut session, mut step) = Session::new(saved, None, self.colors);
+        loop {
+            let value;
+            let answer = match step {
+                Step::Read(uuid) => match link.read(uuid).await {
+                    Ok(read) => {
+                        value = read;
+                        Answer::Value(&value)
+                    }
+                    Err(e) => {
+                        println!("  read failed: {e}");
+                        Answer::Failed
+                    }
+                },
+                Step::Write(uuid, write) => {
+                    link.write(uuid, &write).await?;
+                    Answer::Done
+                }
+                Step::Subscribe(uuid) => {
+                    notifications.insert(uuid, Box::pin(link.notify(uuid).await?));
+                    Answer::Done
+                }
+                Step::Ask(uuid, write) => {
+                    link.write(uuid, &write).await?;
+                    let replies = notifications.get_mut(&uuid).ok_or("not subscribed")?;
+                    match next_reply(replies).await {
+                        Some(reply) => {
+                            println!("    answer {}", hex(&reply));
+                            value = reply;
+                            Answer::Value(&value)
+                        }
+                        None => {
+                            println!("    no answer within timeout");
+                            Answer::Failed
+                        }
+                    }
+                }
+                Step::MakeKeys if self.pairing => {
+                    println!("generating RSA key pair …");
+                    Answer::Keys(KeyExchange::new(&mut rand::rng())?)
+                }
+                Step::MakeKeys => {
+                    return Err("the dash holds no key (was it reset?): run `pair` again".into());
+                }
+                Step::Save(key) => {
+                    let path = keystore::save(self.addr, &key)?;
+                    println!("session key received (CRC ok), saved to {}", path.display());
+                    Answer::Done
+                }
+                Step::Secured => {
+                    println!("the dash accepted our key");
+                    if self.pairing {
+                        return Ok(None);
+                    }
+                    Answer::Done
+                }
+                Step::Ready(ready) => {
+                    if ready.refused + ready.unanswered > 0 {
+                        println!(
+                            "warning: {} assignment(s) refused, {} unanswered; \
+                             buttons may not all report",
+                            ready.refused, ready.unanswered
+                        );
+                    }
+                    return Ok(Some((ready, notifications)));
+                }
+            };
+            step = session.answer(&mut rand::rng(), answer)?;
+        }
+    }
+}
+
+/// Read and print the Vehicle Information characteristics.
+pub async fn vehicle_info(link: &Link) -> Result<()> {
     for (name, uuid) in [
         ("series code", vehicle::SERIES_CODE),
         ("vehicle type", vehicle::VEHICLE_TYPE),
@@ -73,47 +153,17 @@ pub async fn vehicle_info(link: &Link) -> Result<Option<u8>> {
         match link.read(uuid).await {
             Ok(v) => {
                 println!("{name}: {} {:?}", hex(&v), String::from_utf8_lossy(&v));
-                if uuid == vehicle::DISPLAY_CAPABILITY {
-                    capability = v.first().copied();
+                if let (vehicle::DISPLAY_CAPABILITY, Some(c)) = (uuid, v.first()) {
+                    println!(
+                        "capabilities: indicators={} popups={} screens={}",
+                        c & capability::INDICATOR != 0,
+                        c & capability::POPUP != 0,
+                        c & capability::SCREEN != 0
+                    );
                 }
             }
             Err(e) => println!("{name}: read failed: {e}"),
         }
-    }
-    if let Some(c) = capability {
-        println!(
-            "capabilities: indicators={} popups={} screens={}",
-            c & capability::INDICATOR != 0,
-            c & capability::POPUP != 0,
-            c & capability::SCREEN != 0
-        );
-    }
-    Ok(capability)
-}
-
-/// Claim the buttons, printing the TFT's answer to each write.
-pub async fn assign(link: &Link, register_colors: bool) -> Result<()> {
-    let mut results = link.notify(assign_gatt::CONTROL).await?;
-    let mut failures = 0;
-    for write in assignment::setup_writes(register_colors) {
-        link.write(assign_gatt::CONTROL, &write).await?;
-        match next_reply(&mut results).await {
-            Some(raw) => match inbound::assignment_result(&raw) {
-                Ok(r) if r.ok() => println!("    ok (status {})", r.status),
-                Ok(r) => {
-                    failures += 1;
-                    println!("    FAILED {r:?}");
-                }
-                Err(e) => println!("    unreadable result {}: {e}", hex(&raw)),
-            },
-            None => println!("    no result within timeout"),
-        }
-    }
-    // No reply to wait for: the dash answered nothing on AssignmentControl
-    // at the bike.
-    link.write(assign_gatt::CONTROL, &assignment::END).await?;
-    if failures > 0 {
-        println!("warning: {failures} assignment(s) failed; buttons may not all report");
     }
     Ok(())
 }

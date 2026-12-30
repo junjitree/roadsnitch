@@ -12,6 +12,7 @@ pub mod gatt;
 pub mod inbound;
 pub mod screen;
 pub mod security;
+pub mod session;
 
 /// The random number traits [`security::KeyExchange`] takes.
 pub use rsa::rand_core;

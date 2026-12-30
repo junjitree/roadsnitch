@@ -136,7 +136,7 @@ async fn run() -> Result<()> {
                     "empty"
                 }
             );
-            session::vehicle_info(&link).await.map(|_| ())
+            session::vehicle_info(&link).await
         }
         "pair" => {
             let addr = args.address()?;
@@ -228,18 +228,13 @@ fn frames(track: &Track) {
 
 async fn show(addr: Address, mut track: Track, colors: bool, switch: bool) -> Result<()> {
     let link = Link::connect(&link::adapter().await?, addr).await?;
-    session::resume(&link, addr).await?;
-    let capability = session::vehicle_info(&link).await?.unwrap_or_else(|| {
-        println!("no display capability read; assuming screens only");
-        capability::SCREEN
-    });
-
-    let mut buttons = link.notify(data::FUNCTION_SOURCE).await?;
-    let mut receipts = link.notify(data::CONTROL_POINT).await?;
-    session::assign(&link, colors).await?;
+    let (ready, mut notifications) = session::resume(&link, addr, colors).await?;
+    let mut take = |uuid| notifications.remove(&uuid).ok_or("not subscribed");
+    let mut buttons = take(data::FUNCTION_SOURCE)?;
+    let mut receipts = take(data::CONTROL_POINT)?;
 
     let mut ids = ScreenIds::new();
-    for w in music::setup_writes(&mut ids, &track, capability, switch) {
+    for w in music::setup_writes(&mut ids, &track, ready.capability, switch) {
         send_screen(&link, &mut receipts, &w).await?;
     }
     println!("projecting; press handlebar buttons (Ctrl-C to quit)");
