@@ -1,0 +1,21 @@
+# 06 — ESP32 bridge box
+
+Goal: a small board that stays on the bike and sits between the iPhone and the
+dash, so the basics need no app, Spotify ID or Google key.
+
+Board: Seeed XIAO ESP32-S3 (BLE only). The program is in `box/`, apart from the
+workspace because it is built for another chip with Espressif's toolchain.
+
+Steps:
+
+1. Blink: done (2026-12-30), seen on the board.
+2. iPhone to box: pair, print now-playing over AMS, send play/pause and next.
+   Find out whether AMS play starts a closed Spotify.
+3. Notifications: print what ANCS delivers for a Messenger call and for Google
+   Maps turns. Decides whether navigation can work without a Google key.
+4. Box to dash: the simulator first, then the bike. Shows whether the chip copes
+   with the dash's RSA handshake and with both connections at once.
+
+Setup: `espup install --std --targets esp32s3`, `cargo install ldproxy`, and
+`espflash`. Then `cargo run --release` in `box/` builds, flashes and follows the
+log.

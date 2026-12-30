@@ -482,14 +482,18 @@
   (via rsa) uses `alloc::sync::Arc`, which Rust provides only on targets with
   atomics. The S3 (Xtensa, Espressif's toolchain) is untested. Only compiled,
   not run: RSA-1024 key generation time and heap use on the chip are unmeasured.
-- **ESP32 box deferred, not declined; a board is on order (2026-12-26).** The
-  user chose the iPhone app route (phase 07). The box would add what an app
-  cannot: any player's now-playing via AMS, notifications and caller names via
-  ANCS, and playback that does not depend on Spotify's SDK staying connected.
-  Untested but desk-testable with `roadsnitch-linux ams`: whether AMS play
-  resumes Spotify after it has been idle for a long time or closed by iOS. If
-  built later, the app would feed navigation to the box, since the dash has one
-  key slot.
+- **ESP32 box started; the board arrived (2026-12-30, phase 06).** The user
+  chose the iPhone app route (phase 07). The box would add what an app cannot:
+  any player's now-playing via AMS, notifications and caller names via ANCS, and
+  playback that does not depend on Spotify's SDK staying connected. Untested but
+  desk-testable with `roadsnitch-linux ams`: whether AMS play resumes Spotify
+  after it has been idle for a long time or closed by iOS. If built later, the
+  app would feed navigation to the box, since the dash has one key slot.
+- **`box/Cargo.lock` holds `libc` at 0.2.191.** 0.2.192 no longer declares
+  `flock` for ESP-IDF, which fails the build of `esp-idf-sys` 0.39.0
+  (esp-rs/esp-idf issue 673). `rustix` 1.1.7 needs that newer `libc`, so it is
+  held at 1.1.6. A plain `cargo update` in `box/` brings the failure back until
+  a fixed `esp-idf-sys` is out.
 - **Music buttons re-laid, unverified at the bike (2026-12-20).** The rider's
   layout: left = previous track, right = next, up/down = volume, long press down
   = play/pause (`music::press`). Unverified: that the bike sends VOLUME MUTE

@@ -1,0 +1,22 @@
+[package]
+name = "roadsnitch-box"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Built for another chip with another toolchain, so not part of the workspace.
+[workspace]
+
+[profile.dev]
+opt-level = "z"
+
+[profile.release]
+opt-level = "s"
+
+[dependencies]
+esp-idf-svc = "0.54.2"
+log = "0.4.35"
+
+[build-dependencies]
+embuild = { version = "0.33.8", features = ["espidf"] }
