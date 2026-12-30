@@ -9,8 +9,9 @@ workspace because it is built for another chip with Espressif's toolchain.
 Steps:
 
 1. Blink: done (2026-12-30), seen on the board.
-2. iPhone to box: pair, print now-playing over AMS, send play/pause and next.
-   Find out whether AMS play starts a closed Spotify.
+2. iPhone to box: in progress. Pairing, now-playing, play/pause, next and
+   reconnecting after a restart work with Spotify (2026-12-30). Open: starting a
+   closed Spotify, see the backlog.
 3. Notifications: print what ANCS delivers for a Messenger call and for Google
    Maps turns. Decides whether navigation can work without a Google key.
 4. Box to dash: the simulator first, then the bike. Shows whether the chip copes

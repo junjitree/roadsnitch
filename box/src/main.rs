@@ -1,28 +1,151 @@
-//! RoadSnitch box: for now it only blinks, to prove the toolchain and board.
+//! RoadSnitch box: pairs with an iPhone, logs what it plays, and controls it
+//! with the board's B button: short press is play/pause, long press is next.
+//! The light blinks until an iPhone is being followed, then stays on.
 
-use std::{thread, time::Duration};
+mod button;
+mod gatt;
+mod phone;
 
-use esp_idf_svc::{
-    hal::{gpio::PinDriver, peripherals::Peripherals},
-    log::EspLogger,
-    sys::{EspError, link_patches},
+use std::{
+    error::Error,
+    sync::mpsc::RecvTimeoutError,
+    time::{Duration, Instant},
 };
 
-const BLINK: Duration = Duration::from_millis(500);
+use esp_idf_svc::{
+    hal::{
+        gpio::{PinDriver, Pull},
+        peripherals::Peripherals,
+    },
+    log::EspLogger,
+    sys::link_patches,
+};
+use roadsnitch_ams::{NowPlaying, RemoteCommand};
 
-fn main() -> Result<(), EspError> {
+use crate::{
+    button::{Button, Press},
+    gatt::Client,
+    phone::{Event, Player},
+};
+
+const POLL: Duration = Duration::from_millis(10);
+const BLINK: Duration = Duration::from_millis(500);
+/// How often to look for AMS again; the iPhone may take a moment to offer it.
+const RETRY: Duration = Duration::from_secs(2);
+/// How long a closed player may take to open after a press.
+const OPENING: Duration = Duration::from_secs(20);
+
+fn main() -> Result<(), Box<dyn Error>> {
     link_patches();
     EspLogger::initialize_default();
 
-    // The XIAO's own light is on GPIO21 and lit when the pin is low.
-    let mut light = PinDriver::output(Peripherals::take()?.pins.gpio21)?;
-    log::info!("RoadSnitch box is awake");
+    let pins = Peripherals::take()?.pins;
+    // Both are active low: lit, and pressed, when the pin is low.
+    let mut light = PinDriver::output(pins.gpio21)?;
+    let boot = PinDriver::input(pins.gpio0, Pull::Up)?;
+    let mut button = Button::default();
+
+    let client = Client::take().ok_or("the Bluetooth client is taken")?;
+    let events = phone::advertise()?;
+    let started = Instant::now();
+    let mut player: Option<Player> = None;
+    // A paired iPhone that is not followed yet, and when to try next.
+    let mut waiting: Option<(u16, Instant)> = None;
+    // Set by a press with no player open: until when to press play again if
+    // one opens paused.
+    let mut opening: Option<Instant> = None;
+
     loop {
-        light.set_low()?;
-        log::info!("light on");
-        thread::sleep(BLINK);
-        light.set_high()?;
-        log::info!("light off");
-        thread::sleep(BLINK);
+        match events.recv_timeout(POLL) {
+            Ok(Event::Connected { conn }) => log::info!("iPhone connected ({conn}), pairing"),
+            Ok(Event::Secured { conn }) => {
+                log::info!("paired");
+                player = None;
+                waiting = Some((conn, Instant::now()));
+            }
+            Ok(Event::PairingFailed(error)) => log::warn!("pairing failed: {error}"),
+            Ok(Event::Disconnected(reason)) => {
+                log::info!("iPhone disconnected: {reason:?}");
+                player = None;
+                waiting = None;
+            }
+            Ok(Event::Notified { handle, value }) => {
+                if let Some(player) = &mut player {
+                    match player.notified(&client, handle, &value) {
+                        Ok(Some(now)) => show(now),
+                        Ok(None) => {}
+                        Err(error) => log::warn!("lost an update: {error}"),
+                    }
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Err("Bluetooth stopped".into()),
+        }
+
+        if let Some((conn, at)) = waiting
+            && at <= Instant::now()
+        {
+            waiting = Some((conn, Instant::now() + RETRY));
+            match Player::follow(&client, conn) {
+                Ok(Some(found)) => {
+                    log::info!("following the music");
+                    player = Some(found);
+                    waiting = None;
+                }
+                Ok(None) => log::info!("the iPhone does not offer its music yet"),
+                Err(error) => log::warn!("could not follow the music: {error}"),
+            }
+        }
+
+        if let Some(until) = opening
+            && let Some(player) = &player
+        {
+            if until <= Instant::now() {
+                log::info!("no player opened");
+                opening = None;
+            } else if player.open() {
+                opening = None;
+                if !player.playing() {
+                    log::info!("a player opened paused, pressing play again");
+                    if let Err(error) = player.send(&client, RemoteCommand::Play) {
+                        log::warn!("Play refused: {error}");
+                    }
+                }
+            }
+        }
+
+        if let Some(press) = button.poll(boot.is_low()) {
+            let closed = player.as_ref().is_some_and(|player| !player.open());
+            let command = match press {
+                Press::Short if closed => {
+                    opening = Some(Instant::now() + OPENING);
+                    RemoteCommand::Play
+                }
+                Press::Short => RemoteCommand::TogglePlayPause,
+                Press::Long => RemoteCommand::NextTrack,
+            };
+            match &player {
+                Some(player) => match player.send(&client, command) {
+                    Ok(()) => log::info!("sent {command:?}"),
+                    Err(error) => log::warn!("{command:?} refused: {error}"),
+                },
+                None => log::info!("{command:?} not sent: no iPhone"),
+            }
+        }
+
+        let blink = (started.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2);
+        light.set_level((!(player.is_some() || blink)).into())?;
     }
+}
+
+fn show(now: &NowPlaying) {
+    log::info!(
+        "{} {}: {} - {} ({}) at {:.0}s",
+        if now.playing() { "playing" } else { "paused" },
+        now.app,
+        now.title,
+        now.artist,
+        now.album,
+        now.playback.elapsed
+    );
 }

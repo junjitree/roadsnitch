@@ -489,6 +489,15 @@
   desk-testable with `roadsnitch-linux ams`: whether AMS play resumes Spotify
   after it has been idle for a long time or closed by iOS. If built later, the
   app would feed navigation to the box, since the dash has one key slot.
+- **The box cannot choose which closed app the iPhone starts.** AMS has no way
+  to name one. Seen on the desk (2026-12-30) with Spotify swiped away:
+  play/pause started nothing in the minutes the log ran on; Play woke another
+  player (Streamyfin), which closed again six seconds later. One try each. Not
+  tested: Spotify left paused in the background, and whether swiping it away is
+  why it was passed over.
+- **The box pairs with any phone that asks.** It has no screen or pairing
+  button, and is findable whenever no phone is connected. Fine on the desk; on
+  the bike, pairing should need a deliberate act such as holding a button.
 - **`box/Cargo.lock` holds `libc` at 0.2.191.** 0.2.192 no longer declares
   `flock` for ESP-IDF, which fails the build of `esp-idf-sys` 0.39.0
   (esp-rs/esp-idf issue 673). `rustix` 1.1.7 needs that newer `libc`, so it is

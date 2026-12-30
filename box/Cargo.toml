@@ -16,7 +16,9 @@ opt-level = "s"
 
 [dependencies]
 esp-idf-svc = "0.54.2"
+esp32-nimble = "0.14.0"
 log = "0.4.35"
+roadsnitch-ams = { version = "1.0.0", path = "../crates/roadsnitch-ams" }
 
 [build-dependencies]
 embuild = { version = "0.33.8", features = ["espidf"] }
