@@ -1,5 +1,5 @@
-//! The dash's side: finding it, pairing or proving we hold its key, and
-//! keeping the music screen on it (`docs/protocol.md`).
+//! The dash's side: finding it, running the shared conversation with it
+//! (`roadsnitch_proto::session`), and keeping the music screen on it.
 
 use std::{
     collections::HashMap,
@@ -13,32 +13,43 @@ use std::{
 use esp_idf_svc::{
     hal::{cpu::Core, task::block_on, task::thread::ThreadSpawnConfiguration},
     nvs::{EspDefaultNvs, EspDefaultNvsPartition},
-    sys::esp_fill_random,
+    sys::{
+        BLE_ATT_ERR_INSUFFICIENT_AUTHEN, BLE_ATT_ERR_INSUFFICIENT_ENC, BLE_HS_ERR_ATT_BASE,
+        esp_fill_random,
+    },
 };
-use esp32_nimble::{BLEAddress, BLEDevice, BLERemoteCharacteristic, BLEScan, utilities::BleUuid};
+use esp32_nimble::{
+    BLEAddress, BLEClient, BLEDevice, BLEError, BLERemoteCharacteristic, BLEScan,
+    utilities::BleUuid,
+};
 use roadsnitch_features::music::{self, Track};
 use roadsnitch_proto::{
-    assignment,
-    gatt::{assignment as assign, data, security, vehicle},
+    gatt::{NAME_PREFIX, data, security},
     inbound::{self, Function},
     rand_core::{TryCryptoRng, TryRng},
-    screen::{ScreenIds, capability},
-    security::{KeyExchange, SessionKey, is_secured},
+    screen::ScreenIds,
+    security::{KeyExchange, SessionKey},
+    session::{self, Answer, Ready, Session, Step},
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 const SCAN_MS: i32 = 10_000;
-/// Between attempts, so a dash that refuses us is not asked all the time.
+/// Between attempts to find or reach a dash.
 const RETRY: Duration = Duration::from_secs(5);
+/// Between attempts at a dash that turned us down, which may hold another
+/// device's key: each attempt takes its one connection from that device.
+const REFUSED_RETRY: Duration = Duration::from_secs(30);
 /// How long the dash may take to answer a write with a notification.
 const REPLY: Duration = Duration::from_secs(3);
-/// How often to look whether the dash is still there.
-const POLL: Duration = Duration::from_millis(500);
+/// How long to wait for a press before looking for a new track.
+const POLL: Duration = Duration::from_millis(100);
 /// The iPhone sends title and artist one by one; draw once they stop coming.
 const SETTLE: Duration = Duration::from_millis(150);
 /// The pairing maths alone was measured to use about 12 KB.
 const STACK: usize = 32 * 1024;
+/// How long a connection may take to close.
+const HANG_UP: Duration = Duration::from_secs(3);
 const NVS_NAMESPACE: &str = "dash-keys";
 
 /// Run the dash link on a thread of its own: draws the tracks it is sent and
@@ -67,10 +78,14 @@ pub fn start(tracks: Receiver<Track>, presses: Sender<Function>) -> Result<()> {
             track: nothing(),
         };
         loop {
+            let mut wait = RETRY;
             if let Err(error) = block_on(dash.run()) {
                 log::warn!("dash: {error}");
+                if error.is::<session::Error>() {
+                    wait = REFUSED_RETRY;
+                }
             }
-            thread::sleep(RETRY);
+            thread::sleep(wait);
         }
     });
     usual.set()?;
@@ -99,14 +114,15 @@ impl Dash {
     /// Find a dash and serve it until it is gone.
     async fn run(&mut self) -> Result<()> {
         let device = BLEDevice::take();
-        // Only the simulator advertises this service. The bike has to be
-        // found by its name (`gatt::NAME_PREFIX`); left out for now, so that
-        // a box on the desk does not take the bike from the app.
+        // The bike goes by its name; only the simulator advertises the service.
         let service = uuid(security::SERVICE);
         let Some(address) = BLEScan::new()
             .active_scan(true)
             .start(device, SCAN_MS, |found, data| {
-                data.is_advertising_service(&service).then(|| found.addr())
+                let named = data
+                    .name()
+                    .is_some_and(|name| name.starts_with(NAME_PREFIX.as_bytes()));
+                (named || data.is_advertising_service(&service)).then(|| found.addr())
             })
             .await?
         else {
@@ -120,70 +136,105 @@ impl Dash {
             None => Some(new_exchange()?),
         };
 
-        let mut client = device.new_client();
-        client.connect(&address).await?;
-        let mut link = Link::default();
-        for service in client.get_services().await? {
-            for found in service.get_characteristics().await? {
-                if let BleUuid::Uuid128(uuid) = found.uuid() {
-                    link.characteristics
-                        .insert(u128::from_le_bytes(uuid), found.clone());
+        let mut link = Link::new(device.new_client());
+        let result = async {
+            link.connect(&address).await?;
+            log::info!("dash connected");
+            let ready = self.converse(&mut link, &address, saved, exchange).await?;
+            self.serve(&mut link, ready).await
+        }
+        .await;
+        // Dropping the client would leave the connection open, and the dash
+        // busy with it.
+        link.hang_up();
+        result
+    }
+
+    /// Run the shared conversation until the dash is ready for screens.
+    async fn converse(
+        &self,
+        link: &mut Link,
+        address: &BLEAddress,
+        saved: Option<SessionKey>,
+        exchange: Option<KeyExchange>,
+    ) -> Result<Ready> {
+        let (mut session, mut step) = Session::new(saved, exchange, true);
+        loop {
+            let value;
+            let answer = match step {
+                Step::Read(uuid) => match link.read(uuid).await {
+                    Ok(read) => {
+                        value = read;
+                        Answer::Value(&value)
+                    }
+                    Err(error) if link.client.connected() => {
+                        log::warn!("dash: reading {uuid:032x}: {error}");
+                        Answer::Failed
+                    }
+                    Err(error) => return Err(error),
+                },
+                Step::Write(uuid, write) => {
+                    link.write(uuid, &write).await?;
+                    Answer::Done
                 }
-            }
+                Step::Subscribe(uuid) => {
+                    link.subscribe(uuid).await?;
+                    Answer::Done
+                }
+                Step::Ask(uuid, write) => match link.ask(uuid, &write).await? {
+                    Some(reply) => {
+                        value = reply;
+                        Answer::Value(&value)
+                    }
+                    None => Answer::Failed,
+                },
+                Step::MakeKeys => Answer::Keys(new_exchange()?),
+                Step::Save(key) => {
+                    self.keys.save(address, &key)?;
+                    log::info!("dash gave us a key");
+                    Answer::Done
+                }
+                Step::Secured => {
+                    log::info!("dash accepted our key");
+                    Answer::Done
+                }
+                Step::Ready(ready) => {
+                    log::info!("dash is set up: {ready:?}");
+                    return Ok(ready);
+                }
+            };
+            step = session.answer(&mut ChipRng, answer)?;
         }
-        log::info!("dash connected");
+    }
 
-        self.secure(&mut link, &address, saved, exchange).await?;
-        let capability = match link.read(vehicle::DISPLAY_CAPABILITY).await {
-            Ok(value) => value.first().copied().unwrap_or_default(),
-            Err(error) => {
-                log::warn!("dash: no display capability ({error}), assuming screens only");
-                capability::SCREEN
-            }
-        };
-        let results = link.subscribe(assign::CONTROL).await?;
-        let buttons = link.subscribe(data::FUNCTION_SOURCE).await?;
-        let receipts = link.subscribe(data::CONTROL_POINT).await?;
-
-        let mut refused = 0;
-        for write in assignment::setup_writes(true) {
-            link.write(assign::CONTROL, &write).await?;
-            match results.recv_timeout(REPLY) {
-                Ok(raw) => refused += usize::from(!inbound::assignment_result(&raw)?.ok()),
-                Err(_) => log::warn!("dash: no answer to an assignment"),
-            }
-        }
-        link.write(assign::CONTROL, &assignment::END).await?;
-        if refused > 0 {
-            log::warn!("dash: {refused} assignments refused");
-        }
-
+    /// Draw the music and pass on presses until the dash is gone.
+    async fn serve(&mut self, link: &mut Link, ready: Ready) -> Result<()> {
         let mut ids = ScreenIds::new();
         self.take_tracks();
-        for write in music::setup_writes(&mut ids, &self.track, capability, false) {
-            link.send(&receipts, &write).await?;
+        for write in music::setup_writes(&mut ids, &self.track, ready.capability, false) {
+            link.send(&write).await?;
         }
         log::info!("dash ready");
-
-        while client.connected() {
+        while link.client.connected() {
             let mut redraw = self.take_tracks();
-            match buttons.recv_timeout(POLL.min(SETTLE)) {
-                Ok(raw) => match inbound::button(&raw) {
+            if let Some(raw) = link.next(data::FUNCTION_SOURCE, POLL)? {
+                match inbound::button(&raw) {
                     // Back on the app's screen: put it up again.
-                    Ok(Function::ModeApp) => redraw = true,
-                    Ok(Function::ModeDash) => {}
+                    Ok(Function::ModeApp) => {
+                        log::info!("dash shows our screen");
+                        redraw = true;
+                    }
+                    Ok(Function::ModeDash) => log::info!("dash shows its own screen"),
                     Ok(function) => {
                         log::info!("dash: {function:?} pressed");
                         self.presses.send(function)?;
                     }
                     Err(error) => log::warn!("dash: unreadable press: {error}"),
-                },
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => break,
+                }
             }
             if redraw {
                 let write = music::screen(&self.track).encode(ids.take());
-                link.send(&receipts, &write).await?;
+                link.send(&write).await?;
             }
         }
         log::info!("dash gone");
@@ -201,34 +252,6 @@ impl Dash {
         }
         self.track != before
     }
-
-    /// Pair if the dash holds no key, else prove that we hold the same one.
-    async fn secure(
-        &self,
-        link: &mut Link,
-        address: &BLEAddress,
-        saved: Option<SessionKey>,
-        exchange: Option<KeyExchange>,
-    ) -> Result<()> {
-        let key = if is_secured(&link.read(security::STATUS).await?) {
-            saved.ok_or("it holds another device's key: reset Bluetooth pairing on the dash")?
-        } else {
-            // A saved key and an empty slot: the dash was reset.
-            let exchange = exchange.map_or_else(new_exchange, Ok)?;
-            link.write(security::CONTROL_POINT, &exchange.request())
-                .await?;
-            let reply = link.read(security::DATA_SOURCE).await?;
-            let key = exchange.session_key(&mut ChipRng, &reply)?;
-            self.keys.save(address, &key)?;
-            log::info!("dash paired");
-            key
-        };
-        link.write(security::CONTROL_POINT, &key.validation_request())
-            .await?;
-        key.validation_result(&link.read(security::DATA_SOURCE).await?)?;
-        log::info!("dash accepted our key");
-        Ok(())
-    }
 }
 
 fn new_exchange() -> Result<KeyExchange> {
@@ -243,21 +266,75 @@ fn uuid(uuid: u128) -> BleUuid {
     BleUuid::from_uuid128(uuid.to_le_bytes())
 }
 
-/// A connected dash's characteristics, by UUID.
-#[derive(Default)]
+/// A dash, its characteristics by UUID, and what it notifies.
 struct Link {
+    client: BLEClient,
     characteristics: HashMap<u128, BLERemoteCharacteristic>,
+    notifications: HashMap<u128, Receiver<Vec<u8>>>,
 }
 
 impl Link {
+    fn new(client: BLEClient) -> Self {
+        Self {
+            client,
+            characteristics: HashMap::new(),
+            notifications: HashMap::new(),
+        }
+    }
+
+    async fn connect(&mut self, address: &BLEAddress) -> Result<()> {
+        self.client.connect(address).await?;
+        for service in self.client.get_services().await? {
+            for found in service.get_characteristics().await? {
+                if let BleUuid::Uuid128(uuid) = found.uuid() {
+                    self.characteristics
+                        .insert(u128::from_le_bytes(uuid), found.clone());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn hang_up(&mut self) {
+        if let Err(error) = self.client.disconnect() {
+            log::warn!("dash: hanging up: {error}");
+        }
+        let started = Instant::now();
+        while self.client.connected() && started.elapsed() < HANG_UP {
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     fn characteristic(&mut self, uuid: u128) -> Result<&mut BLERemoteCharacteristic> {
         self.characteristics
             .get_mut(&uuid)
             .ok_or_else(|| format!("no characteristic {uuid:032x}").into())
     }
 
+    /// Pair the Bluetooth way if that is what `result` failed for. Returns
+    /// whether to try again.
+    async fn bond_if_asked<T>(
+        &mut self,
+        result: &std::result::Result<T, BLEError>,
+    ) -> Result<bool> {
+        const WANTS_BOND: [u32; 2] = [
+            BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_AUTHEN,
+            BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_ENC,
+        ];
+        if !matches!(result, Err(error) if WANTS_BOND.contains(&error.code())) {
+            return Ok(false);
+        }
+        log::info!("dash wants a Bluetooth pairing first");
+        self.client.secure_connection().await?;
+        Ok(true)
+    }
+
     async fn read(&mut self, uuid: u128) -> Result<Vec<u8>> {
-        Ok(self.characteristic(uuid)?.read_value().await?)
+        let mut result = self.characteristic(uuid)?.read_value().await;
+        if self.bond_if_asked(&result).await? {
+            result = self.characteristic(uuid)?.read_value().await;
+        }
+        Ok(result?)
     }
 
     /// Without response where the characteristic allows it: the dash refuses
@@ -265,11 +342,17 @@ impl Link {
     async fn write(&mut self, uuid: u128, value: &[u8]) -> Result<()> {
         let characteristic = self.characteristic(uuid)?;
         let response = !characteristic.can_write_no_response();
-        characteristic.write_value(value, response).await?;
-        Ok(())
+        let mut result = characteristic.write_value(value, response).await;
+        if self.bond_if_asked(&result).await? {
+            result = self
+                .characteristic(uuid)?
+                .write_value(value, response)
+                .await;
+        }
+        Ok(result?)
     }
 
-    async fn subscribe(&mut self, uuid: u128) -> Result<Receiver<Vec<u8>>> {
+    async fn subscribe(&mut self, uuid: u128) -> Result<()> {
         let (sender, values) = mpsc::channel();
         self.characteristic(uuid)?
             .on_notify(move |value| {
@@ -278,17 +361,33 @@ impl Link {
             })
             .subscribe_notify(true)
             .await?;
-        Ok(values)
+        self.notifications.insert(uuid, values);
+        Ok(())
+    }
+
+    /// The next notification, if one comes in time.
+    fn next(&self, uuid: u128, wait: Duration) -> Result<Option<Vec<u8>>> {
+        let values = self.notifications.get(&uuid).ok_or("not subscribed")?;
+        match values.recv_timeout(wait) {
+            Ok(value) => Ok(Some(value)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err("notifications ended".into()),
+        }
+    }
+
+    /// Write, and wait for the notification that answers it.
+    async fn ask(&mut self, uuid: u128, value: &[u8]) -> Result<Option<Vec<u8>>> {
+        // Those that came too late for the write they belong to.
+        while self.next(uuid, Duration::ZERO)?.is_some() {}
+        self.write(uuid, value).await?;
+        self.next(uuid, REPLY)
     }
 
     /// Send a screen command and wait for its receipt.
-    async fn send(&mut self, receipts: &Receiver<Vec<u8>>, command: &[u8]) -> Result<()> {
-        // Those that came too late for the command they belong to.
-        while receipts.try_recv().is_ok() {}
-        self.write(data::CONTROL_POINT, command).await?;
-        match receipts.recv_timeout(REPLY) {
-            Ok(raw) => log::info!("dash: {:?}", inbound::receipt(&raw)?),
-            Err(_) => log::warn!("dash: no receipt for a screen"),
+    async fn send(&mut self, command: &[u8]) -> Result<()> {
+        match self.ask(data::CONTROL_POINT, command).await? {
+            Some(raw) => log::info!("dash: {:?}", inbound::receipt(&raw)?),
+            None => log::warn!("dash: no receipt for a screen"),
         }
         Ok(())
     }

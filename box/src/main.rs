@@ -6,6 +6,7 @@
 mod button;
 mod dash;
 mod gatt;
+mod journal;
 mod notices;
 mod phone;
 
@@ -20,7 +21,6 @@ use esp_idf_svc::{
         gpio::{PinDriver, Pull},
         peripherals::Peripherals,
     },
-    log::EspLogger,
     sys::link_patches,
 };
 use roadsnitch_ams::{NowPlaying, RemoteCommand};
@@ -45,7 +45,7 @@ const OPENING: Duration = Duration::from_secs(20);
 
 fn main() -> Result<(), Box<dyn Error>> {
     link_patches();
-    EspLogger::initialize_default();
+    journal::start()?;
 
     let pins = Peripherals::take()?.pins;
     // Both are active low: lit, and pressed, when the pin is low.

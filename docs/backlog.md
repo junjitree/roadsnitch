@@ -511,6 +511,10 @@
 - **The box pairs with any phone that asks.** It has no screen or pairing
   button, and is findable whenever no phone is connected. Fine on the desk; on
   the bike, pairing should need a deliberate act such as holding a button.
+- **The box and the app compete for the dash.** It takes one connection and
+  holds one key, so whichever paired last has it. The other is refused; the box
+  then tries again every `REFUSED_RETRY`, each time taking the connection for a
+  moment. Until the two work together, unplug the box when riding with the app.
 - **`box/Cargo.lock` holds `libc` at 0.2.191.** 0.2.192 no longer declares
   `flock` for ESP-IDF, which fails the build of `esp-idf-sys` 0.39.0
   (esp-rs/esp-idf issue 673). `rustix` 1.1.7 needs that newer `libc`, so it is
@@ -528,10 +532,16 @@
   previous-track icon is known); and the paused state, which the screen now
   shows only as "Paused" in place of the artist (`SpotifyController.publish`),
   since no button draws it.
-- **Swift sequences the dash session; Rust only encodes.** The order of steps
-  (secure, capability, subscribe, assign, screens) is written twice: in
-  `roadsnitch-linux` (`show`) and in `DashLink.swift`. A sans-I/O session in
-  Rust would make it one copy; not done, to reach the bike sooner.
+- **The app still has its own copy of the dash session.** The order of steps
+  (secure, capability, subscribe, assign) is shared in
+  `roadsnitch_proto::session`, used by the box and `roadsnitch-linux`;
+  `DashLink.swift` (`session`, `secure`, `pair`, `assign`) is to follow once the
+  shared one has worked at the bike. It needs bindings in `roadsnitch-ffi`, and
+  another test at the bike.
+- **`roadsnitch-linux pair` and `show` not run since they moved to the shared
+  session (2026-12-30).** They compile, and the session itself is tested and
+  runs on the box, but the T14 was off, and one computer cannot be both the tool
+  and the simulator. Run both from the T14 against the simulator.
 - **iOS review loop (2 rounds) left these open.** Not fixed, LOW:
   `DashLink.session` can set a stale status (e.g. "Validating…") between a
   cancel and its next cancellation check; the `update` task is not tied to a

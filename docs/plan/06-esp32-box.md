@@ -19,9 +19,15 @@ Steps:
    standstill. Open: whether it sends notifications at real turns, which decides
    whether navigation can work without a Google key.
 4. Box to dash: in progress. With the simulator the box pairs, claims the
-   buttons and draws a screen while the iPhone stays connected (2026-12-30). It
-   looks only for the simulator so far. Open: the bike, which has to be found by
-   name and may be less patient.
+   buttons and draws a screen while the iPhone stays connected; a dash that was
+   reset is paired again, and one holding another device's key is left alone
+   (2026-12-30). It finds the bike by its name and pairs the Bluetooth way if
+   asked to; that last part was tried with a simulator changed to demand it, and
+   with one that had forgotten the pairing. Open: the bike itself.
+
+At the bike: the dash holds one key, so the box needs a Bluetooth reset on the
+dash first, and the app needs another reset to get the dash back. The box keeps
+its log in flash; `box/read-log.py` prints it, with the box on USB.
 
 Setup: `espup install --std --targets esp32s3`, `cargo install ldproxy`, and
 `espflash`. Then `cargo run --release` in `box/` builds, flashes and follows the
