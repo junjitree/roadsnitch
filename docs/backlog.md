@@ -504,6 +504,22 @@
   subscribes to them, apart from the pairing prompt. Until it is allowed ANCS is
   offered and the subscription succeeds, but nothing arrives, so the box cannot
   tell that state from a quiet phone. Seen on the desk (2026-12-30).
+- **What Google Maps tells the box (desk, 2026-12-30).** One simulated drive,
+  phone locked, Live Activities off, about 29 km/h. Each turn was one
+  notification of category Location, title "Navigation Guidance", and a message
+  such as "Turn right onto W 42nd St" or "Head toward 6th Ave". No distance,
+  arrival time or lane, and no updates while approaching. It came about 230 m
+  before the one turn that was measured, and was removed around the turn. A
+  missed turn was followed by new directions. Standing still after Start,
+  nothing came for over a minute; the first instruction came 2 s after moving
+  off, but its turn was close by, so whether moving or nearness brought it is
+  not known. Not tested: a first turn far away, long straights, highway speed,
+  roundabouts, other languages, Live Activities on while moving.
+- **Driving Google Maps from the desk.** `pymobiledevice3` replays a GPX file as
+  the iPhone's location over USB (`remote tunneld` as root,
+  `mounter auto-mount`, then `developer dvt simulate-location play`; Developer
+  Mode on). Hold the start with `set` in one session and leave it running under
+  `play`.
 - **Calls from the box: not tried.** An incoming Messenger call arrives as
   `IncomingCall` with a title. ANCS also has a positive and a negative action
   per notification, which could be accept and decline from the handlebar;

@@ -13,11 +13,10 @@ Steps:
    reconnecting after a restart work with Spotify (2026-12-30). Open: starting a
    closed Spotify, see the backlog.
 3. Notifications: in progress. A Messenger message and an incoming Messenger
-   call arrive over ANCS with app, category, title and text (2026-12-30). Google
-   Maps guiding a route showed a live card that did not arrive; with Live
-   Activities off, neither the lock screen nor the box got anything at a
-   standstill. Open: whether it sends notifications at real turns, which decides
-   whether navigation can work without a Google key.
+   call arrive over ANCS with app, category, title and text (2026-12-30). With
+   Live Activities off and the phone locked, Google Maps sends one for each
+   turn, so navigation can work without a Google key; what it leaves out is in
+   the backlog. Open: drawing the turns on the dash, and the first instruction.
 4. Box to dash: in progress. With the simulator the box pairs, claims the
    buttons and draws a screen while the iPhone stays connected; a dash that was
    reset is paired again, and one holding another device's key is left alone
