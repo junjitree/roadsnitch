@@ -1,9 +1,10 @@
 //! RoadSnitch box: pairs with an iPhone, logs what it plays, and controls it
 //! with the board's B button: short press is play/pause, long press is next.
-//! The light blinks until an iPhone is being followed, then stays on.
+//! It also logs which notifications arrive. The light blinks until an iPhone is being followed, then stays on.
 
 mod button;
 mod gatt;
+mod notices;
 mod phone;
 
 use std::{
@@ -25,13 +26,17 @@ use roadsnitch_ams::{NowPlaying, RemoteCommand};
 use crate::{
     button::{Button, Press},
     gatt::Client,
+    notices::{Notice, Notices},
     phone::{Event, Player},
 };
 
 const POLL: Duration = Duration::from_millis(10);
 const BLINK: Duration = Duration::from_millis(500);
-/// How often to look for AMS again; the iPhone may take a moment to offer it.
+/// How often to look for a service again; the iPhone may take a moment to
+/// offer it.
 const RETRY: Duration = Duration::from_secs(2);
+/// The only app whose text is logged; other people's messages are not ours.
+const MAPS: &str = "com.google.Maps";
 /// How long a closed player may take to open after a press.
 const OPENING: Duration = Duration::from_secs(20);
 
@@ -49,7 +54,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let events = phone::advertise()?;
     let started = Instant::now();
     let mut player: Option<Player> = None;
-    // A paired iPhone that is not followed yet, and when to try next.
+    let mut notices: Option<Notices> = None;
+    // A paired iPhone that is not fully followed yet, and when to try next.
     let mut waiting: Option<(u16, Instant)> = None;
     // Set by a press with no player open: until when to press play again if
     // one opens paused.
@@ -61,12 +67,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             Ok(Event::Secured { conn }) => {
                 log::info!("paired");
                 player = None;
+                notices = None;
                 waiting = Some((conn, Instant::now()));
             }
             Ok(Event::PairingFailed(error)) => log::warn!("pairing failed: {error}"),
             Ok(Event::Disconnected(reason)) => {
                 log::info!("iPhone disconnected: {reason:?}");
                 player = None;
+                notices = None;
                 waiting = None;
             }
             Ok(Event::Notified { handle, value }) => {
@@ -77,6 +85,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                         Err(error) => log::warn!("lost an update: {error}"),
                     }
                 }
+                if let Some(notices) = &mut notices
+                    && let Some(notice) = notices.notified(handle, &value)
+                {
+                    tell(&notice);
+                }
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Err("Bluetooth stopped".into()),
@@ -86,15 +99,32 @@ fn main() -> Result<(), Box<dyn Error>> {
             && at <= Instant::now()
         {
             waiting = Some((conn, Instant::now() + RETRY));
-            match Player::follow(&client, conn) {
-                Ok(Some(found)) => {
-                    log::info!("following the music");
-                    player = Some(found);
-                    waiting = None;
+            if player.is_none() {
+                match Player::follow(&client, conn) {
+                    Ok(Some(found)) => {
+                        log::info!("following the music");
+                        player = Some(found);
+                    }
+                    Ok(None) => log::info!("the iPhone does not offer its music yet"),
+                    Err(error) => log::warn!("could not follow the music: {error}"),
                 }
-                Ok(None) => log::info!("the iPhone does not offer its music yet"),
-                Err(error) => log::warn!("could not follow the music: {error}"),
             }
+            if notices.is_none() {
+                match Notices::follow(&client, conn) {
+                    Ok(Some(found)) => {
+                        log::info!("following notifications");
+                        notices = Some(found);
+                    }
+                    Ok(None) => log::info!("the iPhone does not offer notifications yet"),
+                    Err(error) => log::warn!("could not follow notifications: {error}"),
+                }
+            }
+            if player.is_some() && notices.is_some() {
+                waiting = None;
+            }
+        }
+        if let Some(notices) = &mut notices {
+            notices.ask(&client);
         }
 
         if let Some(until) = opening
@@ -148,4 +178,29 @@ fn show(now: &NowPlaying) {
         now.album,
         now.playback.elapsed
     );
+}
+
+fn tell(notice: &Notice) {
+    let Notice {
+        category,
+        change,
+        details,
+    } = notice;
+    if details.app == MAPS {
+        log::info!(
+            "{change:?} {category:?} from {}: [{}] [{}] [{}]",
+            details.app,
+            details.title,
+            details.subtitle,
+            details.message
+        );
+    } else {
+        log::info!(
+            "{change:?} {category:?} from {}: {} + {} + {} bytes of text",
+            details.app,
+            details.title.len(),
+            details.subtitle.len(),
+            details.message.len()
+        );
+    }
 }

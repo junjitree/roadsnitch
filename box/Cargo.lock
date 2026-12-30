@@ -1093,6 +1093,10 @@ name = "roadsnitch-ams"
 version = "1.0.0"
 
 [[package]]
+name = "roadsnitch-ancs"
+version = "1.0.0"
+
+[[package]]
 name = "roadsnitch-box"
 version = "0.0.0"
 dependencies = [
@@ -1101,6 +1105,7 @@ dependencies = [
  "esp32-nimble",
  "log",
  "roadsnitch-ams",
+ "roadsnitch-ancs",
 ]
 
 [[package]]

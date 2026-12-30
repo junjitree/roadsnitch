@@ -495,6 +495,14 @@
   player (Streamyfin), which closed again six seconds later. One try each. Not
   tested: Spotify left paused in the background, and whether swiping it away is
   why it was passed over.
+- **Notifications need a second Allow on the iPhone.** It asks once the box
+  subscribes to them, apart from the pairing prompt. Until it is allowed ANCS is
+  offered and the subscription succeeds, but nothing arrives, so the box cannot
+  tell that state from a quiet phone. Seen on the desk (2026-12-30).
+- **Calls from the box: not tried.** An incoming Messenger call arrives as
+  `IncomingCall` with a title. ANCS also has a positive and a negative action
+  per notification, which could be accept and decline from the handlebar;
+  whether Messenger offers them is not known.
 - **The box pairs with any phone that asks.** It has no screen or pairing
   button, and is findable whenever no phone is connected. Fine on the desk; on
   the bike, pairing should need a deliberate act such as holding a button.
